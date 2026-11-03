@@ -1,0 +1,165 @@
+import { relations, sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { account, user } from "./auth.ts";
+
+// Mirrors of Buffer data, read through the read-only client. Every row is
+// scoped to the Surge user whose Buffer grant read it, so two Surge users in
+// the same Buffer organization each get their own copy.
+
+/** A Buffer channel (one social profile: an Instagram account, a LinkedIn page…). */
+export const bufferChannels = pgTable(
+  "buffer_channels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    bufferChannelId: text("buffer_channel_id").notNull(),
+    organizationId: text("organization_id").notNull(),
+    name: text("name").notNull(),
+    displayName: text("display_name"),
+    /** Buffer `Service`: instagram, linkedin, facebook, twitter, … Kept as text: Buffer adds services. */
+    service: text("service").notNull(),
+    avatar: text("avatar"),
+    timezone: text("timezone"),
+    isDisconnected: boolean("is_disconnected").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [uniqueIndex("buffer_channels_user_channel_uq").on(t.userId, t.bufferChannelId)],
+);
+
+/** Buffer post asset, as stored in `posts.assets`. */
+export type PostAsset = {
+  type: string;
+  mimeType: string;
+  source: string;
+  thumbnail: string | null;
+};
+
+/** Buffer tag, as stored in `posts.tags`. */
+export type PostTag = { id: string; name: string };
+
+/** A Buffer post: draft, scheduled, sent or failed. */
+export const posts = pgTable(
+  "posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => bufferChannels.id, { onDelete: "cascade" }),
+    bufferPostId: text("buffer_post_id").notNull(),
+    organizationId: text("organization_id").notNull(),
+    /** Buffer `PostStatus` (draft, needs_approval, scheduled, sending, sent, error). Text, so a new status can't break sync. */
+    status: text("status").notNull(),
+    service: text("service").notNull(),
+    text: text("text").notNull(),
+    assets: jsonb("assets").$type<PostAsset[]>().default([]).notNull(),
+    tags: jsonb("tags").$type<PostTag[]>().default([]).notNull(),
+    externalLink: text("external_link"),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    bufferCreatedAt: timestamp("buffer_created_at", { withTimezone: true }).notNull(),
+    bufferUpdatedAt: timestamp("buffer_updated_at", { withTimezone: true }).notNull(),
+    /** sha256 of the fields a forecast depends on (text, channel, due time, assets). */
+    contentHash: text("content_hash").notNull(),
+    /** content_hash of the last forecast job queued; differs from content_hash until one is. */
+    forecastQueuedHash: text("forecast_queued_hash"),
+    /** Set when the post no longer appears in Buffer (deleted there). */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).defaultNow().notNull(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("posts_user_buffer_post_uq").on(t.userId, t.bufferPostId),
+    index("posts_user_status_idx").on(t.userId, t.status),
+    index("posts_channel_idx").on(t.channelId),
+    // Feed order: sent time, else due time, else creation time.
+    index("posts_user_sort_idx").on(
+      t.userId,
+      sql`coalesce(${t.sentAt}, ${t.dueAt}, ${t.bufferCreatedAt})`,
+    ),
+  ],
+);
+
+export const postChangeKind = pgEnum("post_change_kind", ["created", "updated", "deleted"]);
+
+/** One row per detected change to a post, from successive `buffer-sync` reads. */
+export const postChanges = pgTable(
+  "post_changes",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: postChangeKind("kind").notNull(),
+    changedFields: text("changed_fields").array().default(sql`'{}'::text[]`).notNull(),
+    /** Changed fields before and after (whole snapshot for `created`). */
+    before: jsonb("before").$type<Record<string, unknown>>(),
+    after: jsonb("after").$type<Record<string, unknown>>(),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("post_changes_post_idx").on(t.postId, t.detectedAt)],
+);
+
+export const bufferSyncStatus = pgEnum("buffer_sync_status", [
+  "pending",
+  "ok",
+  "error",
+  "reauth_required",
+]);
+
+/** Sync health per Buffer connection (Better Auth `account` row with providerId "buffer"). */
+export const bufferSyncState = pgTable("buffer_sync_state", {
+  accountId: text("account_id")
+    .primaryKey()
+    .references(() => account.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  status: bufferSyncStatus("status").default("pending").notNull(),
+  lastStartedAt: timestamp("last_started_at", { withTimezone: true }),
+  lastSucceededAt: timestamp("last_succeeded_at", { withTimezone: true }),
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
+  postsSeen: integer("posts_seen").default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const bufferChannelRelations = relations(bufferChannels, ({ many }) => ({
+  posts: many(posts),
+}));
+
+export const postRelations = relations(posts, ({ one, many }) => ({
+  channel: one(bufferChannels, { fields: [posts.channelId], references: [bufferChannels.id] }),
+  changes: many(postChanges),
+}));
+
+export const postChangeRelations = relations(postChanges, ({ one }) => ({
+  post: one(posts, { fields: [postChanges.postId], references: [posts.id] }),
+}));

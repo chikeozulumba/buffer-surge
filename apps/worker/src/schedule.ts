@@ -1,0 +1,74 @@
+import { type Db, schema } from "@surge/db";
+import type { BufferSyncPayload, ForecastPayload } from "@surge/shared";
+import type { Queue } from "bullmq";
+import { eq } from "drizzle-orm";
+import type { ForecastJob } from "./buffer-sync.ts";
+
+export const BUFFER_SYNC_EVERY_MS = 15 * 60 * 1000;
+
+const schedulerId = (accountId: string) => `buffer-sync-${accountId}`;
+
+export const syncJobOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 60_000 },
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
+
+/**
+ * Keep one 15-minute `buffer-sync` scheduler per Buffer connection, and run
+ * a first sync straight away for connections that have never synced (a
+ * user who just signed in shouldn't wait 15 minutes). Idempotent, so every
+ * worker process can run it.
+ */
+export async function reconcileBufferSync(db: Db, queue: Queue<BufferSyncPayload>) {
+  const connections = await db
+    .select({ id: schema.account.id, lastSucceededAt: schema.bufferSyncState.lastSucceededAt })
+    .from(schema.account)
+    .leftJoin(schema.bufferSyncState, eq(schema.bufferSyncState.accountId, schema.account.id))
+    .where(eq(schema.account.providerId, "buffer"));
+
+  const wanted = new Set(connections.map((c) => schedulerId(c.id)));
+  for (const s of await queue.getJobSchedulers()) {
+    if (s.key.startsWith("buffer-sync-") && !wanted.has(s.key))
+      await queue.removeJobScheduler(s.key);
+  }
+
+  let started = 0;
+  for (const c of connections) {
+    await queue.upsertJobScheduler(
+      schedulerId(c.id),
+      { every: BUFFER_SYNC_EVERY_MS },
+      { name: "sync", data: { connectionId: c.id }, opts: syncJobOptions },
+    );
+    if (!c.lastSucceededAt) {
+      // Fixed id: while this job exists (including failed, for removeOnFail.age), it isn't added twice.
+      await queue.add(
+        "sync",
+        { connectionId: c.id },
+        { ...syncJobOptions, jobId: `first-${c.id}` },
+      );
+      started++;
+    }
+  }
+  return { connections: connections.length, firstSyncs: started };
+}
+
+/** Queue forecasts; a job id per content hash means a re-read of the same post adds nothing. */
+export function forecastEnqueuer(queue: Queue<ForecastPayload>) {
+  return async (jobs: ForecastJob[]) => {
+    await queue.addBulk(
+      jobs.map(({ contentHash, ...data }) => ({
+        name: "forecast",
+        data,
+        opts: {
+          jobId: `forecast-${data.postId}-${contentHash.slice(0, 16)}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 30_000 },
+          removeOnComplete: { age: 24 * 3600 },
+          removeOnFail: { age: 7 * 24 * 3600 },
+        },
+      })),
+    );
+  };
+}

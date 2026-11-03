@@ -9,11 +9,12 @@ import {
   bufferHandlers,
   type TokenRequest,
 } from "./fixtures/buffer.ts";
-import { createTestApp, TEST_ORIGIN } from "./test-utils.ts";
+import { createTestApp, jar, startSignIn as start, TEST_ORIGIN } from "./test-utils.ts";
 
 const record = { tokenRequests: [] as TokenRequest[], graphql: [] as unknown[] };
 const server = setupServer(...bufferHandlers(record));
 const { app, db, sql } = createTestApp();
+const startSignIn = (cookies: ReturnType<typeof jar>) => start(app, cookies);
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(async () => {
@@ -25,36 +26,6 @@ afterAll(async () => {
   server.close();
   await sql.end();
 });
-
-/** Cookie jar: merges Set-Cookie headers into a Cookie header value. */
-function jar() {
-  const cookies = new Map<string, string>();
-  return {
-    take(res: Response) {
-      for (const c of res.headers.getSetCookie()) {
-        const [pair = ""] = c.split(";");
-        const i = pair.indexOf("=");
-        const name = pair.slice(0, i);
-        const value = pair.slice(i + 1);
-        if (/max-age=0/i.test(c) || value === "") cookies.delete(name);
-        else cookies.set(name, value);
-      }
-    },
-    header: () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-  };
-}
-
-async function startSignIn(cookies: ReturnType<typeof jar>) {
-  const res = await app.request("/api/auth/sign-in/social", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: TEST_ORIGIN },
-    body: JSON.stringify({ provider: "buffer", callbackURL: "/posts", errorCallbackURL: "/login" }),
-  });
-  expect(res.status).toBe(200);
-  cookies.take(res);
-  const { url } = (await res.json()) as { url: string };
-  return new URL(url);
-}
 
 describe("api", () => {
   it("responds to health checks without a session", async () => {

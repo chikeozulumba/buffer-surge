@@ -14,5 +14,50 @@ export function createTestApp() {
     BUFFER_CLIENT_ID: "surge-test-client",
     BUFFER_CLIENT_SECRET: "surge-test-secret",
   });
-  return { app: createApp({ auth, log: false }), db, sql, auth };
+  return { app: createApp({ auth, db, log: false }), db, sql, auth };
+}
+
+type TestApp = ReturnType<typeof createApp>;
+
+/** Cookie jar: merges Set-Cookie headers into a Cookie header value. */
+export function jar() {
+  const cookies = new Map<string, string>();
+  return {
+    take(res: Response) {
+      for (const c of res.headers.getSetCookie()) {
+        const [pair = ""] = c.split(";");
+        const i = pair.indexOf("=");
+        const name = pair.slice(0, i);
+        const value = pair.slice(i + 1);
+        if (/max-age=0/i.test(c) || value === "") cookies.delete(name);
+        else cookies.set(name, value);
+      }
+    },
+    header: () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+  };
+}
+
+export async function startSignIn(app: TestApp, cookies: ReturnType<typeof jar>) {
+  const res = await app.request("/api/auth/sign-in/social", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: TEST_ORIGIN },
+    body: JSON.stringify({ provider: "buffer", callbackURL: "/posts", errorCallbackURL: "/login" }),
+  });
+  if (res.status !== 200) throw new Error(`sign-in start failed: ${res.status}`);
+  cookies.take(res);
+  const { url } = (await res.json()) as { url: string };
+  return new URL(url);
+}
+
+/** Run the whole Sign in with Buffer flow (Buffer mocked by MSW) and return the session cookies. */
+export async function signIn(app: TestApp) {
+  const cookies = jar();
+  const authorize = await startSignIn(app, cookies);
+  const callback = await app.request(
+    `/api/auth/callback/buffer?code=valid-code&state=${authorize.searchParams.get("state")}`,
+    { headers: { cookie: cookies.header() } },
+  );
+  if (callback.status !== 302) throw new Error(`callback failed: ${callback.status}`);
+  cookies.take(callback);
+  return cookies;
 }

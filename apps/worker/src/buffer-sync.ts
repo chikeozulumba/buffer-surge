@@ -1,0 +1,438 @@
+import { createHash } from "node:crypto";
+import {
+  BufferApiError,
+  type BufferPost,
+  BufferReauthRequiredError,
+  createBufferClient,
+  type QueryName,
+  type QueryResult,
+  type QueryVariables,
+} from "@surge/buffer-client";
+import { type Db, type Sql, schema } from "@surge/db";
+import type { PostAsset, PostTag } from "@surge/db/schema";
+import { type ForecastPayload, statusGroup } from "@surge/shared";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+
+import type { TokenManager } from "./buffer-tokens.ts";
+
+/** Newest-first pages read per organization per sync (50 posts each). */
+export const MAX_PAGES_PER_ORG = 20;
+
+/** Sent posts older than this are imported but not forecast: their 7-day window is over. */
+const FORECAST_SENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type ForecastJob = ForecastPayload & { contentHash: string };
+
+export type SyncDeps = {
+  db: Db;
+  sql: Sql;
+  tokens: TokenManager;
+  enqueueForecasts: (jobs: ForecastJob[]) => Promise<void>;
+  fetch?: typeof fetch;
+  now?: () => Date;
+  maxPagesPerOrg?: number;
+};
+
+export type SyncResult =
+  | { status: "skipped"; reason: "missing" | "locked" | "reauth_required" }
+  | {
+      status: "ok";
+      channels: number;
+      postsSeen: number;
+      created: number;
+      updated: number;
+      deleted: number;
+      forecastsQueued: number;
+    };
+
+// ── Post snapshots and diffs ───────────────────────────────────────────
+
+type Snapshot = {
+  status: string;
+  text: string;
+  channelId: string;
+  dueAt: string | null;
+  sentAt: string | null;
+  externalLink: string | null;
+  assets: PostAsset[];
+  tags: PostTag[];
+};
+
+const TRACKED = [
+  "status",
+  "text",
+  "channelId",
+  "dueAt",
+  "sentAt",
+  "externalLink",
+  "assets",
+  "tags",
+] as const satisfies readonly (keyof Snapshot)[];
+
+const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+const toDate = (s: string | null | undefined) => (s ? new Date(s) : null);
+
+function snapshotFromBuffer(p: BufferPost, channelId: string): Snapshot {
+  return {
+    status: p.status,
+    text: p.text,
+    channelId,
+    dueAt: iso(toDate(p.dueAt)),
+    sentAt: iso(toDate(p.sentAt)),
+    externalLink: p.externalLink ?? null,
+    assets: p.assets.map((a) => ({
+      type: a.type,
+      mimeType: a.mimeType,
+      source: a.source,
+      thumbnail: a.thumbnail ?? null,
+    })),
+    tags: p.tags.map((t) => ({ id: t.id, name: t.name })),
+  };
+}
+
+type StoredPost = typeof schema.posts.$inferSelect;
+
+function snapshotFromRow(r: StoredPost): Snapshot {
+  return {
+    status: r.status,
+    text: r.text,
+    channelId: r.channelId,
+    dueAt: iso(r.dueAt),
+    sentAt: iso(r.sentAt),
+    externalLink: r.externalLink,
+    assets: r.assets,
+    tags: r.tags,
+  };
+}
+
+/** JSON with sorted object keys: jsonb doesn't keep key order, so plain JSON.stringify can't compare. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+function diff(before: Snapshot, after: Snapshot) {
+  const fields = TRACKED.filter((k) => canonical(before[k]) !== canonical(after[k]));
+  const pick = (s: Snapshot) => Object.fromEntries(fields.map((k) => [k, s[k]]));
+  return { fields: [...fields], before: pick(before), after: pick(after) };
+}
+
+/** Hash of what a forecast depends on: a change here means a new forecast. */
+export function forecastHash(s: Snapshot): string {
+  const input = {
+    text: s.text,
+    channelId: s.channelId,
+    dueAt: s.dueAt,
+    assets: s.assets.map((a) => [a.type, a.source]),
+  };
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+function forecastable(s: Snapshot, now: Date): boolean {
+  const group = statusGroup(s.status);
+  if (group === "draft" || group === "scheduled") return true;
+  if (group === "sent" && s.sentAt) {
+    return now.getTime() - Date.parse(s.sentAt) < FORECAST_SENT_WINDOW_MS;
+  }
+  return false;
+}
+
+// ── Sync ───────────────────────────────────────────────────────────────
+
+/**
+ * Read one Buffer connection's channels and posts, upsert them, record
+ * changes in `post_changes`, and queue forecasts for new or changed posts.
+ * Read-only towards Buffer: it only sends allow-listed queries.
+ */
+export async function syncBufferConnection(deps: SyncDeps, accountId: string): Promise<SyncResult> {
+  const { db, now = () => new Date() } = deps;
+
+  const [conn] = await db
+    .select({ userId: schema.account.userId, updatedAt: schema.account.updatedAt })
+    .from(schema.account)
+    .where(and(eq(schema.account.id, accountId), eq(schema.account.providerId, "buffer")));
+  if (!conn) return { status: "skipped", reason: "missing" };
+
+  const [state] = await db
+    .select()
+    .from(schema.bufferSyncState)
+    .where(eq(schema.bufferSyncState.accountId, accountId));
+  // The grant was revoked: wait until the user signs in again (which rewrites the account row).
+  if (
+    state?.status === "reauth_required" &&
+    state.lastErrorAt &&
+    conn.updatedAt <= state.lastErrorAt
+  ) {
+    return { status: "skipped", reason: "reauth_required" };
+  }
+
+  // One sync per connection at a time, across every worker process.
+  const lock = await deps.sql.reserve();
+  try {
+    const [row] = await lock<{ locked: boolean }[]>`
+      select pg_try_advisory_lock(hashtext(${`buffer-sync:${accountId}`})) as locked`;
+    if (!row?.locked) return { status: "skipped", reason: "locked" };
+    try {
+      await db
+        .insert(schema.bufferSyncState)
+        .values({ accountId, userId: conn.userId, lastStartedAt: now() })
+        .onConflictDoUpdate({
+          target: schema.bufferSyncState.accountId,
+          set: { lastStartedAt: now() },
+        });
+      try {
+        const result = await runSync(deps, accountId, conn.userId, now);
+        await db
+          .update(schema.bufferSyncState)
+          .set({
+            status: "ok",
+            lastSucceededAt: now(),
+            lastError: null,
+            consecutiveFailures: 0,
+            postsSeen: result.postsSeen,
+          })
+          .where(eq(schema.bufferSyncState.accountId, accountId));
+        return result;
+      } catch (err) {
+        const reauth = err instanceof BufferReauthRequiredError;
+        await db
+          .update(schema.bufferSyncState)
+          .set({
+            status: reauth ? "reauth_required" : "error",
+            lastErrorAt: now(),
+            lastError: err instanceof Error ? err.message.slice(0, 500) : String(err),
+            consecutiveFailures: (state?.consecutiveFailures ?? 0) + 1,
+          })
+          .where(eq(schema.bufferSyncState.accountId, accountId));
+        throw err;
+      }
+    } finally {
+      await lock`select pg_advisory_unlock(hashtext(${`buffer-sync:${accountId}`}))`;
+    }
+  } finally {
+    lock.release();
+  }
+}
+
+async function runSync(
+  deps: SyncDeps,
+  accountId: string,
+  userId: string,
+  now: () => Date,
+): Promise<Extract<SyncResult, { status: "ok" }>> {
+  const { db, tokens } = deps;
+  const maxPages = deps.maxPagesPerOrg ?? MAX_PAGES_PER_ORG;
+
+  // Every Buffer call goes through here: one retry with a refreshed token on 401.
+  async function buffer<N extends QueryName>(
+    name: N,
+    variables: QueryVariables<N>,
+  ): Promise<QueryResult<N>> {
+    const client = (accessToken: string) =>
+      createBufferClient({ accessToken, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+    const token = await tokens.getAccessToken(accountId);
+    try {
+      return await client(token).query(name, variables);
+    } catch (err) {
+      if (!(err instanceof BufferApiError && err.isUnauthorized)) throw err;
+      return client(await tokens.forceRefresh(accountId, token)).query(name, variables);
+    }
+  }
+
+  const totals = { channels: 0, postsSeen: 0, created: 0, updated: 0, deleted: 0 };
+  const forecasts: ForecastJob[] = [];
+
+  const { account } = await buffer("organizations", {});
+  for (const org of account.organizations) {
+    const { channels } = await buffer("channels", { organizationId: org.id });
+
+    // Read every page before writing, so a failed read leaves the database untouched.
+    const seen: BufferPost[] = [];
+    let after: string | null | undefined;
+    let complete = false;
+    for (let page = 0; page < maxPages; page++) {
+      const { posts } = await buffer("posts", { organizationId: org.id, after });
+      seen.push(...posts.edges.map((e) => e.node));
+      after = posts.pageInfo.endCursor;
+      if (!posts.pageInfo.hasNextPage || !after) {
+        complete = true;
+        break;
+      }
+    }
+
+    await db.transaction(async (tx) => {
+      const channelIds = new Map<string, string>();
+      for (const ch of channels) {
+        const values = {
+          organizationId: ch.organizationId,
+          name: ch.name,
+          displayName: ch.displayName ?? null,
+          service: ch.service,
+          avatar: ch.avatar ?? null,
+          timezone: ch.timezone ?? null,
+          isDisconnected: ch.isDisconnected,
+        };
+        const [saved] = await tx
+          .insert(schema.bufferChannels)
+          .values({ userId, bufferChannelId: ch.id, ...values })
+          .onConflictDoUpdate({
+            target: [schema.bufferChannels.userId, schema.bufferChannels.bufferChannelId],
+            set: values,
+          })
+          .returning({ id: schema.bufferChannels.id });
+        if (saved) channelIds.set(ch.id, saved.id);
+      }
+      totals.channels += channels.length;
+
+      const existing = new Map(
+        (
+          await tx
+            .select()
+            .from(schema.posts)
+            .where(and(eq(schema.posts.userId, userId), eq(schema.posts.organizationId, org.id)))
+        ).map((r) => [r.bufferPostId, r]),
+      );
+
+      const syncedAt = now();
+      const seenIds = new Set<string>();
+      const unchanged: string[] = [];
+
+      for (const p of seen) {
+        const channelId = channelIds.get(p.channelId);
+        if (!channelId || seenIds.has(p.id)) continue; // channel outside this org, or a repeat across pages
+        seenIds.add(p.id);
+        totals.postsSeen++;
+
+        const snap = snapshotFromBuffer(p, channelId);
+        const hash = forecastHash(snap);
+        const columns = {
+          channelId,
+          status: snap.status,
+          service: p.channelService,
+          text: snap.text,
+          assets: snap.assets,
+          tags: snap.tags,
+          externalLink: snap.externalLink,
+          dueAt: toDate(snap.dueAt),
+          sentAt: toDate(snap.sentAt),
+          bufferCreatedAt: new Date(p.createdAt),
+          bufferUpdatedAt: new Date(p.updatedAt),
+          contentHash: hash,
+          lastSyncedAt: syncedAt,
+        };
+
+        const prev = existing.get(p.id);
+        if (!prev) {
+          const [saved] = await tx
+            .insert(schema.posts)
+            .values({ userId, bufferPostId: p.id, organizationId: org.id, ...columns })
+            .returning({ id: schema.posts.id });
+          if (!saved) continue;
+          await tx.insert(schema.postChanges).values({
+            postId: saved.id,
+            userId,
+            kind: "created",
+            changedFields: [],
+            after: snap,
+          });
+          totals.created++;
+          if (forecastable(snap, syncedAt)) {
+            forecasts.push({ postId: saved.id, reason: "new", contentHash: hash });
+          }
+          continue;
+        }
+
+        // Queue until a forecast for this exact content is in the queue (a
+        // failed enqueue last time is retried here).
+        if (prev.forecastQueuedHash !== hash && forecastable(snap, syncedAt)) {
+          forecasts.push({
+            postId: prev.id,
+            reason: prev.forecastQueuedHash ? "changed" : "new",
+            contentHash: hash,
+          });
+        }
+
+        const change = diff(snapshotFromRow(prev), snap);
+        const restored = prev.deletedAt !== null;
+        if (!change.fields.length && !restored) {
+          unchanged.push(prev.id);
+          continue;
+        }
+        await tx
+          .update(schema.posts)
+          .set({ ...columns, deletedAt: null })
+          .where(eq(schema.posts.id, prev.id));
+        await tx.insert(schema.postChanges).values({
+          postId: prev.id,
+          userId,
+          kind: "updated",
+          changedFields: restored ? [...change.fields, "deletedAt"] : change.fields,
+          before: restored ? { ...change.before, deletedAt: iso(prev.deletedAt) } : change.before,
+          after: restored ? { ...change.after, deletedAt: null } : change.after,
+        });
+        totals.updated++;
+      }
+
+      if (unchanged.length) {
+        await tx
+          .update(schema.posts)
+          .set({ lastSyncedAt: syncedAt })
+          .where(inArray(schema.posts.id, unchanged));
+      }
+
+      // Posts Buffer no longer returns were deleted there. If the read stopped
+      // at the page cap, only posts inside the window it covered count.
+      const oldestSeen = seen.reduce<number>(
+        (min, p) => Math.min(min, Date.parse(p.createdAt)),
+        Number.POSITIVE_INFINITY,
+      );
+      const gone = [...existing.values()].filter(
+        (r) =>
+          !seenIds.has(r.bufferPostId) &&
+          r.deletedAt === null &&
+          (complete || r.bufferCreatedAt.getTime() >= oldestSeen),
+      );
+      if (gone.length) {
+        await tx
+          .update(schema.posts)
+          .set({ deletedAt: syncedAt })
+          .where(
+            and(
+              inArray(
+                schema.posts.id,
+                gone.map((r) => r.id),
+              ),
+              isNull(schema.posts.deletedAt),
+            ),
+          );
+        await tx.insert(schema.postChanges).values(
+          gone.map((r) => ({
+            postId: r.id,
+            userId,
+            kind: "deleted" as const,
+            changedFields: ["deletedAt"],
+            before: { deletedAt: null },
+            after: { deletedAt: syncedAt.toISOString() },
+          })),
+        );
+        totals.deleted += gone.length;
+      }
+    });
+  }
+
+  // After commit, so the ML worker never sees a post id that isn't there yet.
+  // Only then mark them queued: if enqueueing fails, the next sync retries.
+  if (forecasts.length) {
+    await deps.enqueueForecasts(forecasts);
+    for (const f of forecasts) {
+      await db
+        .update(schema.posts)
+        .set({ forecastQueuedHash: f.contentHash })
+        .where(eq(schema.posts.id, f.postId));
+    }
+  }
+  return { status: "ok", ...totals, forecastsQueued: forecasts.length };
+}

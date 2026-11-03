@@ -1,14 +1,54 @@
+import { z } from "zod";
 import { QUERIES, type QueryName, type QueryResult, type QueryVariables } from "./queries.ts";
 
 export const BUFFER_API_URL = "https://api.buffer.com";
 
 export class BufferApiError extends Error {
   readonly status: number | undefined;
-  constructor(message: string, status?: number) {
+  /** GraphQL `extensions.code` of the first error, e.g. UNAUTHENTICATED or RATE_LIMIT_EXCEEDED. */
+  readonly code: string | undefined;
+  /** Seconds from a 429's Retry-After header. */
+  readonly retryAfter: number | undefined;
+  constructor(
+    message: string,
+    opts: {
+      status?: number | undefined;
+      code?: string | undefined;
+      retryAfter?: number | undefined;
+    } = {},
+  ) {
     super(message);
     this.name = "BufferApiError";
-    this.status = status;
+    this.status = opts.status;
+    this.code = opts.code;
+    this.retryAfter = opts.retryAfter;
   }
+
+  /** The access token was rejected: refresh it and try once more. */
+  get isUnauthorized(): boolean {
+    return this.status === 401 || this.code === "UNAUTHENTICATED" || this.code === "UNAUTHORIZED";
+  }
+
+  get isRateLimited(): boolean {
+    return this.status === 429 || this.code === "RATE_LIMIT_EXCEEDED";
+  }
+}
+
+const graphqlBody = z.object({
+  data: z.unknown().optional(),
+  errors: z
+    .array(
+      z.object({
+        message: z.string().optional(),
+        extensions: z.object({ code: z.string().optional() }).loose().optional(),
+      }),
+    )
+    .optional(),
+});
+
+function retryAfterSeconds(res: Response): number | undefined {
+  const v = Number(res.headers.get("retry-after"));
+  return Number.isFinite(v) && v > 0 ? v : undefined;
 }
 
 export class BufferMutationError extends Error {
@@ -18,8 +58,8 @@ export class BufferMutationError extends Error {
   }
 }
 
-// Strip comments and string literals, then look for a mutation (or
-// subscription) operation anywhere in the document.
+// Strip comments and string literals, then look for a mutation or
+// subscription operation anywhere in the document.
 export function assertReadOnly(document: string): void {
   const code = document.replace(/#[^\n]*/g, "").replace(/"(?:\\.|[^"\\])*"/g, '""');
   if (/\b(mutation|subscription)\b/i.test(code)) throw new BufferMutationError();
@@ -59,13 +99,20 @@ export function createBufferClient({
       },
       body: JSON.stringify({ query: entry.document, variables: vars }),
     });
-    if (!res.ok) throw new BufferApiError(`Buffer API responded ${res.status}`, res.status);
-
-    const body = (await res.json()) as { data?: unknown; errors?: { message?: string }[] };
-    if (body.errors?.length) {
-      throw new BufferApiError(body.errors.map((e) => e.message ?? "error").join("; "));
+    const parsed = graphqlBody.safeParse(await res.json().catch(() => null));
+    const errors = parsed.success ? (parsed.data.errors ?? []) : [];
+    if (!res.ok || errors.length) {
+      const message = errors.length
+        ? errors.map((e) => e.message ?? "error").join("; ")
+        : `Buffer API responded ${res.status}`;
+      throw new BufferApiError(message, {
+        status: res.ok ? undefined : res.status,
+        code: errors[0]?.extensions?.code,
+        retryAfter: retryAfterSeconds(res),
+      });
     }
-    return entry.result.parse(body.data) as QueryResult<N>;
+    if (!parsed.success) throw new BufferApiError("Buffer API returned an invalid body");
+    return entry.result.parse(parsed.data.data) as QueryResult<N>;
   }
 
   return { query };

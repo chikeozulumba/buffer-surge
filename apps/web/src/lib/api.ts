@@ -1,0 +1,38 @@
+import {
+  channelsResponse,
+  type PostsQuery,
+  postDetail,
+  postsResponse,
+  syncStatusResponse,
+} from "@surge/shared/posts";
+import type { z } from "zod";
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** GET a same-origin /api path (the Worker forwards it with cookies) and validate the body. */
+async function getJson<T extends z.ZodType>(path: string, schema: T): Promise<z.infer<T>> {
+  const res = await fetch(path, {
+    credentials: "include",
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw new ApiError(res.status, `GET ${path} → ${res.status}`);
+  return schema.parse(await res.json());
+}
+
+export const api = {
+  posts(query: PostsQuery = {}) {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) if (v !== undefined) qs.set(k, String(v));
+    return getJson(`/api/posts${qs.size ? `?${qs}` : ""}`, postsResponse);
+  },
+  post: (id: string) => getJson(`/api/posts/${encodeURIComponent(id)}`, postDetail),
+  channels: () => getJson("/api/channels", channelsResponse),
+  syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
+};

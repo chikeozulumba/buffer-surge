@@ -1,0 +1,62 @@
+import { randomUUID } from "node:crypto";
+import { schema } from "@surge/db";
+import { type BufferSyncPayload, type ForecastPayload, QUEUES } from "@surge/shared";
+import { Queue } from "bullmq";
+import { eq } from "drizzle-orm";
+import { afterAll, describe, expect, it } from "vitest";
+import { createRedis } from "./redis.ts";
+import { BUFFER_SYNC_EVERY_MS, forecastEnqueuer, reconcileBufferSync } from "./schedule.ts";
+import { cleanup, createConnection, createTestDb } from "./test-utils.ts";
+
+const { db, sql } = createTestDb();
+const connection = createRedis(process.env.REDIS_URL ?? "redis://localhost:6379");
+const prefix = `surge-test-${randomUUID().slice(0, 8)}`;
+const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection, prefix });
+const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection, prefix });
+
+afterAll(async () => {
+  await syncQueue.obliterate({ force: true });
+  await forecastQueue.obliterate({ force: true });
+  await Promise.all([syncQueue.close(), forecastQueue.close()]);
+  connection.disconnect();
+  await cleanup(db);
+  await sql.end();
+});
+
+describe("reconcileBufferSync", () => {
+  it("schedules every connection every 15 minutes and starts a first sync once", async () => {
+    const { accountId } = await createConnection(db);
+    await reconcileBufferSync(db, syncQueue);
+    await reconcileBufferSync(db, syncQueue);
+
+    const scheduler = await syncQueue.getJobScheduler(`buffer-sync-${accountId}`);
+    expect(scheduler).toMatchObject({ every: BUFFER_SYNC_EVERY_MS });
+    const first = await syncQueue.getJob(`first-${accountId}`);
+    expect(first?.data).toEqual({ connectionId: accountId });
+
+    // Signed-out (deleted) connections lose their scheduler.
+    await db.delete(schema.account).where(eq(schema.account.id, accountId));
+    await reconcileBufferSync(db, syncQueue);
+    expect(await syncQueue.getJobScheduler(`buffer-sync-${accountId}`)).toBeUndefined();
+  });
+});
+
+describe("forecastEnqueuer", () => {
+  it("adds one job per post and content hash", async () => {
+    const enqueue = forecastEnqueuer(forecastQueue);
+    const postId = randomUUID();
+    const job = { postId, reason: "new" as const, contentHash: "a".repeat(64) };
+    await enqueue([job]);
+    await enqueue([job]);
+    await enqueue([{ ...job, reason: "changed", contentHash: "b".repeat(64) }]);
+
+    const jobs = await forecastQueue.getJobs(["waiting", "delayed", "prioritized"]);
+    expect(jobs.map((j) => j.data).filter((d) => d.postId === postId)).toEqual(
+      expect.arrayContaining([
+        { postId, reason: "new" },
+        { postId, reason: "changed" },
+      ]),
+    );
+    expect(jobs.filter((j) => j.data.postId === postId)).toHaveLength(2);
+  });
+});

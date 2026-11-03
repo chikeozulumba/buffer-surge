@@ -21,7 +21,10 @@ export const BUFFER_TOKENS = {
 
 export type TokenRequest = Record<string, string>;
 
-export function bufferHandlers(record: { tokenRequests: TokenRequest[]; graphql: unknown[] }) {
+export function bufferHandlers(
+  record: { tokenRequests: TokenRequest[]; graphql: unknown[] },
+  account: typeof BUFFER_ACCOUNT = BUFFER_ACCOUNT,
+) {
   return [
     http.post(BUFFER_TOKEN_URL, async ({ request }) => {
       const form = Object.fromEntries(new URLSearchParams(await request.text()));
@@ -36,7 +39,7 @@ export function bufferHandlers(record: { tokenRequests: TokenRequest[]; graphql:
       if (request.headers.get("authorization") !== `Bearer ${BUFFER_TOKENS.access_token}`) {
         return HttpResponse.json({ errors: [{ message: "Unauthorized" }] }, { status: 401 });
       }
-      return HttpResponse.json({ data: { account: BUFFER_ACCOUNT } });
+      return HttpResponse.json({ data: { account } });
     }),
   ];
 }

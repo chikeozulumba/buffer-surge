@@ -56,3 +56,48 @@ describe("createBufferClient", () => {
     await expect(client.query("account")).rejects.toThrow("Unauthorized");
   });
 });
+
+describe("errors", () => {
+  it("flags rejected tokens and rate limits", async () => {
+    const unauthorized = createBufferClient({
+      accessToken: "tok",
+      fetch: vi.fn(async () =>
+        Response.json({ errors: [{ message: "Unauthorized" }] }, { status: 401 }),
+      ),
+    });
+    await expect(unauthorized.query("account")).rejects.toMatchObject({
+      isUnauthorized: true,
+      status: 401,
+    });
+
+    const limited = createBufferClient({
+      accessToken: "tok",
+      fetch: vi.fn(async () =>
+        Response.json(
+          {
+            errors: [
+              {
+                message: "Too many requests from this client. Please try again later.",
+                extensions: { code: "RATE_LIMIT_EXCEEDED", window: "15m" },
+              },
+            ],
+          },
+          { status: 429, headers: { "retry-after": "120" } },
+        ),
+      ),
+    });
+    await expect(limited.query("account")).rejects.toMatchObject({
+      isRateLimited: true,
+      retryAfter: 120,
+      code: "RATE_LIMIT_EXCEEDED",
+    });
+  });
+
+  it("validates variables against the allow-list entry", async () => {
+    const fetchMock = vi.fn();
+    const client = createBufferClient({ accessToken: "tok", fetch: fetchMock });
+    // @ts-expect-error organizationId is required
+    await expect(client.query("channels", {})).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

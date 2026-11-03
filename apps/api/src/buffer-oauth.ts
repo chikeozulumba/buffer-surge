@@ -1,14 +1,14 @@
-import { createBufferClient } from "@surge/buffer-client";
+import {
+  BUFFER_AUTHORIZE_URL,
+  BUFFER_SCOPES,
+  BUFFER_TOKEN_URL,
+  createBufferClient,
+} from "@surge/buffer-client";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 
-// Buffer OAuth 2.0 (authorization code + PKCE). https://developers.buffer.com/guides/authentication
-export const BUFFER_AUTHORIZE_URL = "https://auth.buffer.com/auth";
-export const BUFFER_TOKEN_URL = "https://auth.buffer.com/token";
-
-// Read-only by design: Surge never writes to Buffer. offline_access returns a
-// refresh token so the sync worker can keep reading after the hour-long
-// access token expires.
-export const BUFFER_SCOPES = ["account:read", "posts:read", "offline_access"] as const;
+// Buffer OAuth 2.0 (authorization code + PKCE). Endpoints and the read-only
+// scopes live in @surge/buffer-client, shared with the worker's token refresh.
+export { BUFFER_AUTHORIZE_URL, BUFFER_SCOPES, BUFFER_TOKEN_URL };
 
 export function bufferProvider(opts: {
   clientId: string;

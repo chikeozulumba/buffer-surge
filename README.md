@@ -41,6 +41,25 @@ Tests never call Buffer: `apps/api/src/fixtures/buffer.ts` serves the token endp
 
 `packages/buffer-client` is the only way to talk to Buffer's GraphQL API. It sends allow-listed read queries only, and any mutation throws.
 
+## Buffer sync (`buffer-sync`)
+
+The worker (`apps/worker`) mirrors each user's Buffer channels and posts into Postgres every 15 minutes, and straight away after a first sign-in.
+
+- **Scheduling:** every minute the worker reconciles one BullMQ job scheduler per Buffer connection (`buffer-sync-<accountId>`, every 15 min), removes schedulers for deleted connections, and queues a first sync for connections that have never synced.
+- **Reading:** `organizations` → `channels` → `posts` (newest first, 50 per page, at most 20 pages per organization), all allow-listed read queries in `packages/buffer-client/src/queries.ts`. Every page is read before anything is written.
+- **Writing:** posts are upserted per user. Each difference from the stored copy becomes a `post_changes` row (`created`, `updated` with the changed fields before and after, or `deleted` when a post no longer appears in Buffer). If the read stopped at the page cap, only posts inside the window it covered can be marked deleted.
+- **Forecasts:** new or changed drafts and scheduled posts, and posts sent in the last 7 days, get a `forecast` job (`reason: new | changed`). The job id includes the hash of the forecast inputs (text, channel, due time, attachments), so re-reading an unchanged post queues nothing. `posts.forecast_queued_hash` records what was queued, so a failed enqueue is retried on the next sync.
+- **One sync at a time:** a Postgres advisory lock per connection.
+- **Errors:** a 401 refreshes the token and retries once. A 429 delays the job by Buffer's `Retry-After` without using up a retry. A revoked grant sets `buffer_sync_state.status = reauth_required` and stops the sync until the user signs in again; `/posts` then shows a "Reconnect Buffer" banner.
+
+**Token refresh.** Buffer access tokens last about an hour, and refresh tokens are single-use (reusing one revokes the grant). Only `apps/worker/src/buffer-tokens.ts` refreshes them. It takes `SELECT … FOR UPDATE` on the `account` row and re-reads it under the lock, so concurrent workers never send the same refresh token twice. The new pair is written back encrypted the same way Better Auth stores it, so the worker needs `BETTER_AUTH_SECRET`, `BUFFER_CLIENT_ID` and `BUFFER_CLIENT_SECRET`.
+
+**Tables** (`packages/db/src/schema/buffer.ts`): `buffer_channels`, `posts`, `post_changes`, `buffer_sync_state`. Buffer's post status is stored verbatim (`draft`, `needs_approval`, `scheduled`, `sending`, `sent`, `error`). `@surge/shared` groups statuses into the Drafts, Scheduled, Sent and Failed tabs.
+
+**API** (session-scoped): `GET /api/posts?status=&channelId=&cursor=&limit=` (keyset-paginated, with counts per tab), `GET /api/posts/:id` (with change history), `GET /api/channels`, `GET /api/sync-status`.
+
+Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including single-use refresh tokens. `packages/buffer-client/src/read-only.test.ts` proves that a mutation is refused before any request is sent, and that no source file in the repo contains a GraphQL mutation.
+
 ## UI
 
 `packages/ui` (`@surge/ui`) is the design system, ported from MeetPay's:
@@ -59,13 +78,14 @@ cd services/ml && uv run ruff check . && uv run ruff format --check . && uv run 
 
 ## Layout
 
-| Path              | What                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------ |
-| `apps/web`        | React + Vite SPA; `worker/` is the Cloudflare Worker that proxies `/api/*`           |
-| `apps/api`        | Hono API on Node (Better Auth, routes, exports)                                      |
-| `apps/worker`     | BullMQ workers (Buffer sync, trends, metric snapshots, re-checks)                    |
-| `services/ml`     | Python forecasting service (BullMQ `forecast` / `train` queues)                      |
-| `packages/db`     | Drizzle schema, migrations, custom SQL in `sql/pre` and `sql/post`                   |
-| `packages/shared` | zod schemas, queue names and payloads (mirrored in `services/ml/surge_ml/queues.py`) |
+| Path                     | What                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `apps/web`               | React + Vite SPA; `worker/` is the Cloudflare Worker that proxies `/api/*`           |
+| `apps/api`               | Hono API on Node (Better Auth, routes, exports)                                      |
+| `apps/worker`            | BullMQ workers (Buffer sync, trends, metric snapshots, re-checks)                    |
+| `services/ml`            | Python forecasting service (BullMQ `forecast` / `train` queues)                      |
+| `packages/db`            | Drizzle schema, migrations, custom SQL in `sql/pre` and `sql/post`                   |
+| `packages/shared`        | zod schemas, queue names and payloads (mirrored in `services/ml/surge_ml/queues.py`) |
+| `packages/buffer-client` | read-only Buffer GraphQL client (query allow-list) and OAuth token refresh           |
 
 Node apps run TypeScript directly with Node's built-in type stripping, so there's no build step for the API or workers. Imports use `.ts` extensions.

@@ -1,7 +1,9 @@
+import { postStatusGroup } from "@surge/shared/posts";
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  Link,
   Outlet,
   redirect,
   useNavigate,
@@ -9,10 +11,14 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { AppShell } from "@/components/AppShell";
+import { ErrorAlert } from "@/components/ui";
 import { Toaster } from "@/components/ui/sonner";
+import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
 import { LoginPage } from "./routes/login";
 import { PlaceholderPage, SettingsPage } from "./routes/placeholder";
+import { PostPage } from "./routes/post";
+import { loadPosts, PostsPage } from "./routes/posts";
 
 type RouterContext = { getSession: () => Promise<SessionData | null> };
 
@@ -95,15 +101,54 @@ const connectRoute = createRoute({
     />
   ),
 });
+// Loaders: a 401 means the session ended mid-visit, so go back to sign-in.
+async function authed<T>(load: () => Promise<T>, href: string): Promise<T> {
+  try {
+    return await load();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      throw redirect({ to: "/login", search: { redirect: href } });
+    }
+    throw err;
+  }
+}
+
+function LoadError() {
+  return <ErrorAlert>Couldn't load this page. Check your connection and try again.</ErrorAlert>;
+}
+
 const postsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/posts",
-  component: placeholder("Posts", "Drafts, scheduled and sent posts from Buffer will appear here."),
+  validateSearch: z.object({
+    status: postStatusGroup.optional().catch(undefined),
+    channel: z.uuid().optional().catch(undefined),
+  }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps, location }) => authed(() => loadPosts(deps), location.href),
+  errorComponent: LoadError,
+  component: function Posts() {
+    return <PostsPage data={postsRoute.useLoaderData()} search={postsRoute.useSearch()} />;
+  },
 });
 const postRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/posts/$id",
-  component: placeholder("Post", "Forecast band, drivers, country map and best slots."),
+  loader: ({ params, location }) => authed(() => api.post(params.id), location.href),
+  errorComponent: function PostError({ error }) {
+    if (error instanceof ApiError && error.status === 404) {
+      return (
+        <ErrorAlert>
+          This post isn't in Surge. It may belong to another account.{" "}
+          <Link to="/posts">Back to posts</Link>
+        </ErrorAlert>
+      );
+    }
+    return <LoadError />;
+  },
+  component: function Post() {
+    return <PostPage post={postRoute.useLoaderData()} />;
+  },
 });
 const trendsRoute = createRoute({
   getParentRoute: () => appRoute,

@@ -1,76 +1,78 @@
+import { button } from "@pulse/ui";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Form } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { AuthCard } from "@/components/AuthCard";
+import { TextField } from "@/components/TextField";
+import { Spinner } from "@/components/ui";
+import { toast } from "@/components/ui/sonner";
 import { authClient } from "@/lib/auth-client";
 import { type FieldErrors, parseForm, signUpSchema } from "@/lib/auth-schemas";
-import { AuthLayout } from "./auth-layout";
 
 export function SignUpPage() {
   const navigate = useNavigate();
   const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError(null);
     const parsed = parseForm(signUpSchema, event.currentTarget);
     if (parsed.errors) return setErrors(parsed.errors);
     setErrors({});
-    setLoading(true);
+    setBusy(true);
     const { error } = await authClient.signUp.email(parsed.data);
-    setLoading(false);
-    if (error) return setFormError(error.message ?? "Sign-up failed. Try again.");
+    setBusy(false);
+    if (error) {
+      toast.error("Couldn't create your account", {
+        description: error.message ?? "Something went wrong. Try again.",
+      });
+      return;
+    }
     await router.invalidate();
     await navigate({ to: "/connect" });
   }
 
   return (
-    <AuthLayout
-      title="Create your account"
-      subtitle="Forecast how your Buffer posts will perform."
+    <AuthCard
       footer={
         <>
-          Already have an account?{" "}
-          <Link
-            className="font-medium text-foreground underline-offset-4 hover:underline"
-            to="/login"
-          >
-            Sign in
-          </Link>
+          Already have an account? <Link to="/login">Sign in</Link>
         </>
       }
+      subtitle="Forecast how your Buffer posts will perform."
+      title="Create your account"
     >
-      <Form className="flex flex-col gap-4" errors={errors} noValidate onSubmit={onSubmit}>
-        {formError && (
-          <Alert variant="error">
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-        <Field className="w-full" name="name">
-          <FieldLabel>Full name</FieldLabel>
-          <Input autoComplete="name" type="text" />
-          <FieldError />
-        </Field>
-        <Field className="w-full" name="email">
-          <FieldLabel>Email</FieldLabel>
-          <Input autoComplete="email" type="email" />
-          <FieldError />
-        </Field>
-        <Field className="w-full" name="password">
-          <FieldLabel>Password</FieldLabel>
-          <Input autoComplete="new-password" type="password" />
-          <FieldError />
-        </Field>
-        <Button className="mt-2 w-full" loading={loading} type="submit">
-          Create account
-        </Button>
-      </Form>
-    </AuthLayout>
+      <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
+        <TextField
+          autoComplete="name"
+          error={errors.name?.[0]}
+          label="Full name"
+          name="name"
+          type="text"
+        />
+        <TextField
+          autoComplete="email"
+          error={errors.email?.[0]}
+          label="Email"
+          name="email"
+          type="email"
+        />
+        <TextField
+          autoComplete="new-password"
+          error={errors.password?.[0]}
+          hint="8 to 128 characters."
+          label="Password"
+          name="password"
+          type="password"
+        />
+        <button
+          className={button({ variant: "primary", block: true })}
+          disabled={busy}
+          type="submit"
+        >
+          {busy ? <Spinner /> : "Create account"}
+        </button>
+      </form>
+    </AuthCard>
   );
 }

@@ -1,0 +1,313 @@
+/* Pulse design tokens for Tailwind, ported from MeetPay's design system
+   (meet-paystack-addon/packages/ui). Flat and friendly: white cards with
+   hairlines on a grey canvas, pill-shaped buttons, generous corners, and
+   statuses as soft tinted pills.
+   Font: Google Sans (variable, self-hosted via Fontsource) for body,
+   labels, figures and headings. Import "@fontsource-variable/google-sans"
+   in the app before this file.
+
+   Usage: @import "tailwindcss"; then @import this file, and
+   @source the package's src/ so recipes.ts classes are generated. */
+
+@theme {
+  --font-sans: "Google Sans Variable", "Google Sans", system-ui, sans-serif;
+  --font-display: "Google Sans Variable", "Google Sans", system-ui, sans-serif;
+
+  /* Brand: "Violet & Mint" from webgradients.com/palette
+       Primary   #8b5cf6  violet (ring); #7c4ddf for buttons/links (AA 5.3:1)
+       Dark      #0f172a  text and headings
+       Surface   #f7fdfb  page canvas (mint white)
+       Accent    #2dd4bf  mint: charts, secondary highlights
+       Highlight #ece6fe  soft violet tint, selected items (derived) */
+  --color-pitch: #0f172a; /* headings and dark surfaces */
+  /* Text on a pitch, primary or danger fill. White in the light theme;
+     dark in the dark themes, where those fills are bright. */
+  --color-on-pitch: #ffffff;
+  --color-on-primary: #ffffff;
+  --color-on-danger: #ffffff;
+  --color-primary: #7c4ddf; /* 5.3:1 on white */
+  --color-primary-hover: #6a3bcc; /* 5.6:1 on highlight */
+  --color-brand-border: #6a3bcc;
+  --color-brand-border-hover: #5b2fb5;
+  --color-ring: #8b5cf6;
+  --color-accent: #2dd4bf;
+  --color-highlight: #ece6fe;
+  --color-highlight-line: #d3c6fb;
+
+  /* Warm accent for guidance and warnings (alert("warn")). */
+  --color-butter: #ffd84d;
+  --color-butter-deep: #f2c200;
+
+  --color-ink: #0f172a;
+  --color-ink-2: #3c4759;
+  --color-ink-3: #5d6878; /* 5.5:1 on canvas */
+  --color-line: #e3e9e7;
+  --color-line-strong: #cfd8d5;
+  /* Page canvas: the palette's mint-white surface so white cards stand off it. */
+  --color-canvas: #f7fdfb;
+  --color-canvas-strong: #eaf3f0;
+  --color-paper: #ffffff;
+
+  /* Status colours: text, a hairline, and a soft tint of the same hue for
+     pills and alerts (pill()/badge()/alert() in recipes.ts). Kept apart
+     from the brand violet so "good" never reads as "selected". */
+  --color-success: #067647;
+  --color-success-line: #a6dcbf;
+  --color-warn: #8a5a00;
+  --color-warn-line: #ead193;
+  --color-danger: #b42318;
+  --color-danger-hover: #912018;
+  --color-danger-line: #f1b8b1;
+  --color-neutral: #3c4759;
+  --color-neutral-line: #cfd8d5;
+
+  /* Type scale: every font size in both apps is one of these. Line height
+     stays at the body's 1.5; tighter headings and figures set leading-*. */
+  --text-xs: 12px; /* captions, badges, table headers */
+  --text-xs--line-height: 1.5;
+  --text-sm: 13px; /* labels, secondary text */
+  --text-sm--line-height: 1.5;
+  --text-base: 14px; /* body, controls */
+  --text-base--line-height: 1.5;
+  --text-md: 16px; /* section titles, large buttons */
+  --text-md--line-height: 1.5;
+  --text-lg: 20px; /* stat values, notice headings */
+  --text-lg--line-height: 1.5;
+  --text-xl: 24px; /* page and dialog titles */
+  --text-xl--line-height: 1.5;
+  --text-2xl: 32px; /* side panel total */
+  --text-2xl--line-height: 1.5;
+  --text-display: 44px; /* headline amounts */
+  --text-display--line-height: 1.5;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  /* Corner hierarchy: outer surfaces curve most, and each nested level
+     steps down so corners stay concentric. Use these, not raw sizes.
+       dialog 24 > card 20 (= sidebar rail) > tile 14 > control 10.
+     Buttons and status pills are fully round (rounded-full). */
+  --radius-dialog: 24px; /* modals */
+  --radius-card: 20px; /* cards, panels, banners, table cards */
+  --radius-tile: 14px; /* rows and option cards inside a card, popovers */
+  --radius-control-lg: 12px; /* 50px+ buttons and fields */
+  --radius-control: 10px; /* 40px buttons, inputs, dropdowns, alerts */
+  --radius-control-sm: 8px; /* 28–32px buttons, menu items */
+
+  /* Flat design: the only shadow is the keyboard focus ring. Floating
+     surfaces (menus, dialogs, toasts) use a line-strong hairline instead. */
+  --shadow-focus: 0 0 0 3px rgb(124 77 223 / 25%);
+
+  --animate-menu-in: menu-in 0.12s ease-out;
+  --animate-pulse-dot: pulse-dot 1.6s infinite;
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes pulse-dot {
+    50% {
+      opacity: 0.25;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+  /* Headings use the display family (also Google Sans). */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+  /* Tailwind's border default is currentColor; Pulse's hairline is line. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop {
+    border-color: var(--color-line);
+  }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  /* Body text is 14px, set here rather than on :root so 1rem stays 16px
+     and Tailwind's rem-based spacing scale keeps its usual values. */
+  body {
+    font-size: var(--text-base);
+    background: var(--color-canvas);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 700;
+  }
+  a {
+    color: var(--color-primary);
+  }
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+  /* Dropdowns: one chevron everywhere instead of each browser's arrow.
+     The end padding is !important so it beats the input recipe's px-*
+     and the chevron never sits on the text. */
+  select:not([multiple]) {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6880' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 9l-6 6-6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 16px;
+    padding-inline-end: 32px !important;
+    text-overflow: ellipsis;
+  }
+  /* Checkboxes: a rounded square in the brand colour when ticked, with a
+     check that follows the theme's on-primary colour. */
+  input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 1.5px solid var(--color-line-strong);
+    border-radius: 5px;
+    background: var(--color-paper);
+    cursor: pointer;
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+  }
+  input[type="checkbox"]::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: var(--color-on-primary);
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transform: scale(0);
+    transition: transform 120ms;
+  }
+  input[type="checkbox"]:hover:not(:disabled) {
+    border-color: var(--color-ink-3);
+  }
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+  }
+  input[type="checkbox"]:checked::before {
+    transform: scale(1);
+  }
+  input[type="checkbox"]:indeterminate::before {
+    height: 2.5px;
+    border-radius: 2px;
+    mask: none;
+    transform: scale(1);
+  }
+  input[type="checkbox"]:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+/* Native <select> with the shared chevron. */
+@utility select-chevron {
+  appearance: none;
+  padding-right: 32px;
+  background:
+    var(--color-paper)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6880' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 9l-6 6-6-6'/%3E%3C/svg%3E")
+    no-repeat right 10px center / 16px;
+}
+
+/* ── Dark themes ──────────────────────────────────────────────────────
+   Set on <html data-theme="…"> by apps/web/src/lib/theme.ts.
+     dark   deep slate from the palette's Dark (#0f172a), easy on the eyes
+     black  pitch black (#000) surfaces, for OLED screens
+   Only colours change; the scale, radii and type are shared. The brand
+   violet steps up a shade (and the mint brightens) so both read on dark. */
+:root[data-theme="dark"],
+:root[data-theme="black"] {
+  color-scheme: dark;
+
+  --color-pitch: #f4f6fb;
+  --color-on-pitch: #0f172a;
+  --color-primary: #a78bfa;
+  --color-primary-hover: #c4b5fd;
+  --color-on-primary: #160b33;
+  --color-brand-border: #a78bfa;
+  --color-brand-border-hover: #c4b5fd;
+  --color-ring: #a78bfa;
+  --color-accent: #5eead4;
+  --color-highlight: #231b42;
+  --color-highlight-line: #3a2d6b;
+
+  --color-ink: #e7ebf3;
+  --color-ink-2: #aab4c8;
+  --color-ink-3: #8a95ab;
+  --color-line: #1e2636;
+  --color-line-strong: #2c3547;
+  --color-canvas: #0b1120;
+  --color-canvas-strong: #111827;
+  --color-paper: #111a2b;
+
+  --color-success: #3fd28f;
+  --color-success-line: #1d5a3f;
+  --color-warn: #f2b53d;
+  --color-warn-line: #5a4514;
+  --color-danger: #ff7a6e;
+  --color-danger-hover: #ff978d;
+  --color-danger-line: #6a2a24;
+  --color-on-danger: #1a0503;
+  --color-neutral: #a3adc0;
+  --color-neutral-line: #364055;
+
+  --shadow-focus: 0 0 0 3px rgb(167 139 250 / 35%);
+}
+
+:root[data-theme="black"] {
+  --color-on-pitch: #000000;
+  --color-pitch: #ffffff;
+  --color-highlight: #170f2e;
+  --color-ink: #ededed;
+  --color-ink-2: #a9a9a9;
+  --color-ink-3: #8a8a8a;
+  --color-line: #1d1d1d;
+  --color-line-strong: #2b2b2b;
+  --color-canvas: #000000;
+  --color-canvas-strong: #0c0c0c;
+  --color-paper: #0a0a0a;
+  --color-neutral-line: #2e2e2e;
+}

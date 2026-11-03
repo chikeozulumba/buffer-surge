@@ -4,17 +4,27 @@ import {
   createRouter,
   Outlet,
   redirect,
+  useNavigate,
+  useRouter,
 } from "@tanstack/react-router";
 import { z } from "zod";
+import { AppShell } from "@/components/AppShell";
+import { Toaster } from "@/components/ui/sonner";
 import { authClient, type SessionData } from "@/lib/auth-client";
-import { AppLayout } from "./routes/app-layout";
 import { LoginPage } from "./routes/login";
-import { PlaceholderPage } from "./routes/placeholder";
+import { PlaceholderPage, SettingsPage } from "./routes/placeholder";
 import { SignUpPage } from "./routes/signup";
 
 type RouterContext = { getSession: () => Promise<SessionData | null> };
 
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: () => (
+    <>
+      <Outlet />
+      <Toaster />
+    </>
+  ),
+});
 
 const redirectIfSignedIn = async ({ context }: { context: RouterContext }) => {
   if (await context.getSession()) throw redirect({ to: "/posts" });
@@ -48,7 +58,18 @@ const appRoute = createRoute({
   },
   component: function App() {
     const { session } = appRoute.useRouteContext();
-    return <AppLayout session={session} />;
+    const navigate = useNavigate();
+    const router = useRouter();
+    async function signOut() {
+      await authClient.signOut();
+      await router.invalidate();
+      await navigate({ to: "/login" });
+    }
+    return (
+      <AppShell onSignOut={signOut} user={session.user}>
+        <Outlet />
+      </AppShell>
+    );
   },
 });
 
@@ -67,9 +88,8 @@ const placeholder = (title: string, description: string) => () => (
 const connectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/connect",
-  component: placeholder(
-    "Buffer connection",
-    "Connect a Buffer API key (read-only) to import posts.",
+  component: () => (
+    <SettingsPage description={"Connect a Buffer API key (read-only) to import posts."} />
   ),
 });
 const postsRoute = createRoute({
@@ -95,7 +115,7 @@ const exportsRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/settings",
-  component: placeholder("Settings", "Account settings."),
+  component: () => <SettingsPage description="Your name, email and password." />,
 });
 
 const routeTree = rootRoute.addChildren([

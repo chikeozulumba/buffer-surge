@@ -14,11 +14,7 @@
       "!**/drizzle/meta",
       "!services",
       "!**/*.gen.*",
-      "!**/worker-configuration.d.ts",
-      "!apps/web/src/components/ui",
-      "!apps/web/src/hooks",
-      "!apps/web/src/lib/composer-*.ts",
-      "!apps/web/src/lib/utils.ts"
+      "!**/worker-configuration.d.ts"
     ]
   },
   "formatter": {
@@ -47,5 +43,17 @@
     "parser": {
       "tailwindDirectives": true
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/ui/src/theme.css"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    }
+  ]
 }

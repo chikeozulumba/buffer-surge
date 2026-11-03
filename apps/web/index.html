@@ -3,6 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7fdfb" />
+    <script>
+      // Apply the saved theme before first paint (see src/lib/theme.ts).
+      (() => {
+        let theme = "light";
+        try {
+          const saved = localStorage.getItem("pulse.theme");
+          const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+          theme = ["light", "dark", "black"].includes(saved) ? saved : dark ? "dark" : "light";
+        } catch {}
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme === "light" ? "light" : "dark";
+      })();
+    </script>
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <title>Pulse</title>
   </head>
   <body>

@@ -9,7 +9,7 @@ This tab tells a Claude coding agent (e.g. Claude Code) how to build Pulse on yo
 - **No secrets in code.** Read them from `.env`; keep `.env.example` current.
 - **Ask before** adding a dependency not listed here, changing the schema outside a migration, or calling paid APIs (X, trend vendor, LLMs) outside recorded test fixtures.
 - **One milestone at a time.** Finish with typecheck, lint and tests passing, then commit as `M<n>: <summary>`.
-- **UI work:** install the coss ui agent skill (`npx skills add cosscom/ui`) and use coss's `llms.txt` before writing components.
+- **UI work:** use the Pulse design system in `packages/ui` (ported from MeetPay's: tokens in `theme.css`, class recipes in `recipes.ts`). Google Sans (Fontsource), the "Violet & Mint" palette from webgradients.com, Hugeicons, Sonner toasts (`apps/web/src/components/ui/sonner.tsx`), and a white top bar for navigation. Don't add a component library.
 - **Code style:** TypeScript strict mode, zod at every boundary, no `any`; Python typed, formatted with ruff.
 
 ## Machine prerequisites
@@ -24,7 +24,7 @@ This tab tells a Claude coding agent (e.g. Claude Code) how to build Pulse on yo
 ```text
 pulse/
 ├─ apps/
-│  ├─ web/            React + Vite SPA with coss ui; worker/index.ts forwards /api/* to Railway
+│  ├─ web/            React + Vite SPA on @pulse/ui; worker/index.ts forwards /api/* to Railway
 │  ├─ api/            Hono API on Node: routes, Better Auth, exports
 │  └─ worker/         BullMQ workers: Buffer sync, trend polling, metric snapshots, re-checks
 ├─ services/
@@ -32,6 +32,7 @@ pulse/
 ├─ packages/
 │  ├─ db/             Drizzle schema, migrations (incl. TimescaleDB + pgvector SQL), seed data
 │  ├─ shared/         zod schemas, types, queue names and job payloads
+│  ├─ ui/             design system: Tailwind v4 tokens (theme.css) and class recipes
 │  ├─ buffer-client/  read-only Buffer GraphQL client with a query allow-list
 │  └─ sources/        Google Trends RSS, trend-vendor adapter, X API client
 ├─ docker-compose.yml   timescale/timescaledb-ha:pg18 + redis:7-alpine
@@ -71,12 +72,12 @@ In development the Vite dev server (with the Cloudflare plugin) runs the same Wo
 
 ### Front end (`apps/web`)
 
-1. Scaffold with `npm create vite@latest -- web --template react-ts`, add `@cloudflare/vite-plugin` and `wrangler`, then run `pnpm dlx shadcn@latest init @coss/style`.
-2. coss's font setup assumes a Next.js `layout.tsx`. In Vite, load Inter and Geist Mono with Fontsource and set `--font-sans` and `--font-mono` in the global CSS.
+1. Vite + React + TypeScript with `@cloudflare/vite-plugin` and `wrangler`. Styling is Tailwind v4 on `@pulse/ui` (`@import "@pulse/ui/theme.css"` and `@source` the package so recipes generate).
+2. Google Sans is self-hosted with `@fontsource-variable/google-sans` and set as `--font-sans` and `--font-display` in `theme.css`. Themes: light, dark and pitch black via `<html data-theme>` (`src/lib/theme.ts`).
 3. `wrangler.jsonc`: `main: "worker/index.ts"`, `assets.not_found_handling: "single-page-application"`, `assets.run_worker_first: ["/api/*"]`. The Worker is a tiny Hono app that forwards `/api/*` to `API_ORIGIN`, keeping method, body, headers and cookies.
 4. Routes (TanStack Router): `/signup`, `/login`, `/connect`, `/posts`, `/posts/:id`, `/trends`, `/exports`, `/settings`.
-5. Sign-up form (coss ui Form and Field): full name, email and password, validated with zod (name 1–100 characters, a valid email, password 8–128 characters), then `authClient.signUp.email({ name, email, password })`. Sign-in form: email and password, then `authClient.signIn.email({ email, password })`. No social sign-in buttons.
-6. `/posts/:id` shows the 7-day forecast band, drivers, country map, best slots, sensitive-moment flag, and forecast vs actual. Charts use Recharts with coss CSS variables; the map uses d3-geo with world-atlas TopoJSON.
+5. Sign-up form (`TextField` on the `field`/`input` recipes; field errors inline, request failures as Sonner toasts): full name, email and password, validated with zod (name 1–100 characters, a valid email, password 8–128 characters), then `authClient.signUp.email({ name, email, password })`. Sign-in form: email and password, then `authClient.signIn.email({ email, password })`. No social sign-in buttons.
+6. `/posts/:id` shows the 7-day forecast band, drivers, country map, best slots, sensitive-moment flag, and forecast vs actual. Charts use Recharts with the `@pulse/ui` colour tokens (primary violet, accent mint); the map uses d3-geo with world-atlas TopoJSON.
 7. Auth client: `createAuthClient({ baseURL: window.location.origin })`.
 
 ### API (`apps/api`)

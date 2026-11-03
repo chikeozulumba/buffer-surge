@@ -1,71 +1,71 @@
+import { button } from "@pulse/ui";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Form } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { AuthCard } from "@/components/AuthCard";
+import { TextField } from "@/components/TextField";
+import { Spinner } from "@/components/ui";
+import { toast } from "@/components/ui/sonner";
 import { authClient } from "@/lib/auth-client";
 import { type FieldErrors, parseForm, signInSchema } from "@/lib/auth-schemas";
-import { AuthLayout } from "./auth-layout";
 
 export function LoginPage({ redirectTo }: { redirectTo?: string | undefined }) {
   const navigate = useNavigate();
   const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError(null);
     const parsed = parseForm(signInSchema, event.currentTarget);
     if (parsed.errors) return setErrors(parsed.errors);
     setErrors({});
-    setLoading(true);
+    setBusy(true);
     const { error } = await authClient.signIn.email(parsed.data);
-    setLoading(false);
-    if (error) return setFormError("That email and password don't match an account.");
+    setBusy(false);
+    if (error) {
+      toast.error("Couldn't sign you in", {
+        description: "That email and password don't match an account.",
+      });
+      return;
+    }
     await router.invalidate();
-    await navigate({ to: redirectTo?.startsWith("/") ? redirectTo : "/posts" });
+    const safe = redirectTo?.startsWith("/") && !redirectTo.startsWith("//");
+    await navigate({ to: safe ? redirectTo : "/posts" });
   }
 
   return (
-    <AuthLayout
-      title="Sign in"
-      subtitle="Welcome back."
+    <AuthCard
       footer={
         <>
-          New to Pulse?{" "}
-          <Link
-            className="font-medium text-foreground underline-offset-4 hover:underline"
-            to="/signup"
-          >
-            Create an account
-          </Link>
+          New to Pulse? <Link to="/signup">Create an account</Link>
         </>
       }
+      subtitle="Welcome back."
+      title="Sign in"
     >
-      <Form className="flex flex-col gap-4" errors={errors} noValidate onSubmit={onSubmit}>
-        {formError && (
-          <Alert variant="error">
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-        <Field className="w-full" name="email">
-          <FieldLabel>Email</FieldLabel>
-          <Input autoComplete="email" type="email" />
-          <FieldError />
-        </Field>
-        <Field className="w-full" name="password">
-          <FieldLabel>Password</FieldLabel>
-          <Input autoComplete="current-password" type="password" />
-          <FieldError />
-        </Field>
-        <Button className="mt-2 w-full" loading={loading} type="submit">
-          Sign in
-        </Button>
-      </Form>
-    </AuthLayout>
+      <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
+        <TextField
+          autoComplete="email"
+          error={errors.email?.[0]}
+          label="Email"
+          name="email"
+          type="email"
+        />
+        <TextField
+          autoComplete="current-password"
+          error={errors.password?.[0]}
+          label="Password"
+          name="password"
+          type="password"
+        />
+        <button
+          className={button({ variant: "primary", block: true })}
+          disabled={busy}
+          type="submit"
+        >
+          {busy ? <Spinner /> : "Sign in"}
+        </button>
+      </form>
+    </AuthCard>
   );
 }

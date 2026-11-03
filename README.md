@@ -39,7 +39,12 @@ pnpm db:generate --name <change>
 
 ## UI
 
-`apps/web` uses [coss ui](https://coss.com/ui) (Base UI + Tailwind v4). Add components with `pnpm dlx shadcn@latest add @coss/<name>`. Vendored files under `src/components/ui` are excluded from Biome. The coss agent skill lives in `.agents/skills/coss`.
+`packages/ui` (`@pulse/ui`) is the design system, ported from MeetPay's:
+
+- `theme.css`: Tailwind v4 tokens (colour, type scale, radii, focus ring) for light, dark and pitch-black themes. The palette is "Violet & Mint" from [webgradients.com/palette](https://webgradients.com/palette): primary `#8b5cf6` (`#7c4ddf` for text and buttons, AA), dark `#0f172a`, surface `#f7fdfb`, accent `#2dd4bf`.
+- `recipes.ts`: class recipes (`button()`, `input()`, `field`, `card()`, `badge()`, `alert()`, `pageTitle`, `tabs`, `table`…). Use them in `className`, merged with `cn()` from `apps/web/src/lib/utils.ts` when overriding.
+
+In `apps/web`: Google Sans via Fontsource, Hugeicons (`src/components/icons.tsx`), Sonner toasts styled in `src/components/ui/sonner.tsx` (`toast.success(title, { description })`), the theme switcher in the account menu (`src/lib/theme.ts`), and `AppShell` with a white top bar (a bottom tab bar on phones).
 
 ## Checks
 

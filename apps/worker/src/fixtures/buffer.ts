@@ -17,7 +17,18 @@ export type FakePost = {
   externalLink: string | null;
   assets: { type: string; mimeType: string; source: string; thumbnail: string | null }[];
   tags: { id: string; name: string }[];
+  metrics?: { name: string; type: string; unit: string; value: number }[] | null;
+  metricsUpdatedAt?: string | null;
 };
+
+/** Metrics in the shape Buffer's PostMetric returns (name, type, unit, value). */
+export const SENT_METRICS = [
+  { name: "impressions", type: "impressions", unit: "count", value: 1840 },
+  { name: "reach", type: "reach", unit: "count", value: 1312 },
+  { name: "likes", type: "likes", unit: "count", value: 96 },
+  { name: "comments", type: "comments", unit: "count", value: 7 },
+  { name: "engagementRate", type: "engagementRate", unit: "percentage", value: 5.6 },
+];
 
 export const ORG = { id: "org_1", name: "Ada's Studio" };
 
@@ -97,6 +108,8 @@ export function samplePosts(): FakePost[] {
       createdAt: at(-48),
       updatedAt: at(-30),
       externalLink: "https://linkedin.com/posts/1",
+      metrics: SENT_METRICS,
+      metricsUpdatedAt: at(-1),
     },
     {
       ...base,
@@ -131,6 +144,8 @@ export function createFakeBuffer() {
     graphql: [] as { query: string; variables: Record<string, unknown> }[],
     /** Delay token responses so concurrent refreshes overlap. */
     tokenDelayMs: 0,
+    /** Make the SentPostMetrics read fail. */
+    metricsFail: false,
   };
 
   const handlers = [
@@ -181,6 +196,36 @@ export function createFakeBuffer() {
       if (body.query.startsWith("query Channels")) {
         return HttpResponse.json({ data: { channels: CHANNELS } });
       }
+      if (body.query.startsWith("query SentPostMetrics")) {
+        if (state.metricsFail) {
+          return HttpResponse.json({ errors: [{ message: "metrics unavailable" }] });
+        }
+        const sent = state.posts
+          .filter((p) => p.status === "sent")
+          .sort((a, b) => (b.dueAt ?? "").localeCompare(a.dueAt ?? ""));
+        const after = body.variables.after as string | null | undefined;
+        const start = after ? sent.findIndex((p) => p.id === after) + 1 : 0;
+        const first = Number(body.variables.first ?? 50);
+        const page = sent.slice(start, start + first);
+        return HttpResponse.json({
+          data: {
+            posts: {
+              pageInfo: {
+                hasNextPage: start + first < sent.length,
+                endCursor: page.at(-1)?.id ?? null,
+              },
+              edges: page.map((p) => ({
+                node: {
+                  id: p.id,
+                  sentAt: p.sentAt,
+                  metricsUpdatedAt: p.metricsUpdatedAt ?? null,
+                  metrics: p.metrics ?? null,
+                },
+              })),
+            },
+          },
+        });
+      }
       if (body.query.startsWith("query Posts")) {
         const sorted = [...state.posts].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         const after = body.variables.after as string | null | undefined;
@@ -194,7 +239,7 @@ export function createFakeBuffer() {
                 hasNextPage: start + first < sorted.length,
                 endCursor: page.at(-1)?.id ?? null,
               },
-              edges: page.map((node) => ({ node })),
+              edges: page.map(({ metrics: _m, metricsUpdatedAt: _u, ...node }) => ({ node })),
             },
           },
         });

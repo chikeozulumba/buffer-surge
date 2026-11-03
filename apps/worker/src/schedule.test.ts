@@ -1,11 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { schema } from "@surge/db";
-import { type BufferSyncPayload, type ForecastPayload, QUEUES } from "@surge/shared";
+import {
+  type BufferSyncPayload,
+  type ForecastPayload,
+  type MetricSnapshotPayload,
+  QUEUES,
+} from "@surge/shared";
 import { Queue } from "bullmq";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
+import { snapshotJobsFor } from "./metric-snapshot.ts";
 import { createRedis } from "./redis.ts";
-import { BUFFER_SYNC_EVERY_MS, forecastEnqueuer, reconcileBufferSync } from "./schedule.ts";
+import {
+  BUFFER_SYNC_EVERY_MS,
+  forecastEnqueuer,
+  metricSnapshotEnqueuer,
+  reconcileBufferSync,
+} from "./schedule.ts";
 import { cleanup, createConnection, createTestDb } from "./test-utils.ts";
 
 const { db, sql } = createTestDb();
@@ -13,11 +24,13 @@ const connection = createRedis(process.env.REDIS_URL ?? "redis://localhost:6379"
 const prefix = `surge-test-${randomUUID().slice(0, 8)}`;
 const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection, prefix });
 const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection, prefix });
+const metricQueue = new Queue<MetricSnapshotPayload>(QUEUES.metricSnapshot, { connection, prefix });
 
 afterAll(async () => {
   await syncQueue.obliterate({ force: true });
   await forecastQueue.obliterate({ force: true });
-  await Promise.all([syncQueue.close(), forecastQueue.close()]);
+  await metricQueue.obliterate({ force: true });
+  await Promise.all([syncQueue.close(), forecastQueue.close(), metricQueue.close()]);
   connection.disconnect();
   await cleanup(db);
   await sql.end();
@@ -58,5 +71,24 @@ describe("forecastEnqueuer", () => {
       ]),
     );
     expect(jobs.filter((j) => j.data.postId === postId)).toHaveLength(2);
+  });
+});
+
+describe("metricSnapshotEnqueuer", () => {
+  it("queues each day as a delayed job, once", async () => {
+    const now = new Date("2026-11-03T12:00:00Z");
+    const postId = randomUUID();
+    const jobs = snapshotJobsFor(postId, new Date("2026-11-03T11:00:00Z"), now);
+    const enqueue = metricSnapshotEnqueuer(metricQueue, () => now);
+    await enqueue(jobs);
+    await enqueue(jobs);
+
+    const delayed = (await metricQueue.getJobs(["delayed"])).filter(
+      (j) => j.data.postId === postId,
+    );
+    expect(delayed).toHaveLength(8);
+    const day0 = delayed.find((j) => j.data.day === 0);
+    expect(day0?.data).toEqual({ postId, day: 0 });
+    expect(day0?.opts.delay).toBe(23 * 3_600_000);
   });
 });

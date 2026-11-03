@@ -60,6 +60,14 @@ The worker (`apps/worker`) mirrors each user's Buffer channels and posts into Po
 
 Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including single-use refresh tokens. `packages/buffer-client/src/read-only.test.ts` proves that a mutation is refused before any request is sent, and that no source file in the repo contains a GraphQL mutation.
 
+## Metric snapshots (`metric-snapshot`)
+
+`post_metrics_daily` holds each sent post's metrics at the end of each of its first 8 days. Day `d` is captured at `sent_at + (d + 1) × 24 h`, so day 0 is the first 24 hours. There's one row per metric (`impressions`, `likes`, …, as Buffer names them), with cumulative values.
+
+- **Reading:** during each `buffer-sync`, if an organization has posts sent in the last 8 days, one extra allow-listed read (`SentPostMetrics`: sent posts, most recently due first, stopping at the 8-day cutoff) refreshes `posts.metrics`, `metrics_updated_at` (Buffer's) and `metrics_synced_at` (Surge's). This read is best-effort: if it fails, the post sync still finishes.
+- **Scheduling:** when the sync sees a post sent inside the window, it adds one delayed `metric-snapshot` job per remaining day (`{postId, day}`), then records `posts.snapshots_scheduled_for = sent_at`. A day whose capture time passed more than an hour ago is skipped rather than recorded late. Job ids include `sent_at`, so a re-sent post gets a fresh set.
+- **Snapshot:** the job copies the post's latest metrics into `post_metrics_daily` (upsert, so re-running a day overwrites it). It makes no Buffer call. `synced_at` and `buffer_updated_at` on each row say how fresh the numbers were, so the models can drop stale ones.
+
 ## Trends (`trends-rss`, `trends-keyword`)
 
 - **Source:** Google Trends' Trending Now RSS feed only (`https://trends.google.com/trending/rss?geo=XX`), parsed by `packages/sources/src/google-trends-rss.ts`. Surge never scrapes Trends pages.
@@ -72,6 +80,10 @@ Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including sin
 - **Web:** `/trends` defaults to the browser's country if it's in the list (else US). Each trend has a live expiry ring, expired ones drop off the list, and the page reloads after each hourly refresh.
 
 Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending-now-us.xml`), served by MSW.
+
+## Known limit: Buffer API budget
+
+Buffer's limits for OAuth app clients grow slowly with the number of users: per 24 h, a base of 500 requests plus 25 per authorized user; per 15 min, 100 plus 10 per user (see Buffer's "Rate Limits" guide). A `buffer-sync` costs at least 3 requests (organizations, channels, posts), plus one for metrics when there are recently sent posts. At every 15 minutes that's about 290–380 requests per user per day, so the daily budget runs out with **2 or more users**. Fixing this needs a product decision on sync frequency; see the M4 notes.
 
 ## UI
 

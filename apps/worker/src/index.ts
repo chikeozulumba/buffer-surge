@@ -4,6 +4,8 @@ import {
   type BufferSyncPayload,
   bufferSyncPayload,
   type ForecastPayload,
+  type MetricSnapshotPayload,
+  metricSnapshotPayload,
   QUEUES,
   type TrendsKeywordPayload,
   type TrendsRssPayload,
@@ -15,8 +17,14 @@ import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullm
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { loadEnv } from "./env.ts";
+import { takeMetricSnapshot } from "./metric-snapshot.ts";
 import { createRedis } from "./redis.ts";
-import { forecastEnqueuer, reconcileBufferSync, reconcileTrends } from "./schedule.ts";
+import {
+  forecastEnqueuer,
+  metricSnapshotEnqueuer,
+  reconcileBufferSync,
+  reconcileTrends,
+} from "./schedule.ts";
 import { keywordInterestJob, pollTrendingNow } from "./trends.ts";
 
 const env = loadEnv();
@@ -33,13 +41,18 @@ const tokens = createTokenManager({
 const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection });
 const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection });
 const enqueueForecasts = forecastEnqueuer(forecastQueue);
+const metricQueue = new Queue<MetricSnapshotPayload>(QUEUES.metricSnapshot, { connection });
+const enqueueMetricSnapshots = metricSnapshotEnqueuer(metricQueue);
 
 const bufferSync = new Worker<BufferSyncPayload>(
   QUEUES.bufferSync,
   async (job: Job<BufferSyncPayload>, token?: string) => {
     const { connectionId } = bufferSyncPayload.parse(job.data);
     try {
-      return await syncBufferConnection({ db, sql, tokens, enqueueForecasts }, connectionId);
+      return await syncBufferConnection(
+        { db, sql, tokens, enqueueForecasts, enqueueMetricSnapshots },
+        connectionId,
+      );
     } catch (err) {
       // Revoked grant: retrying can't help until the user signs in again.
       if (err instanceof BufferReauthRequiredError) throw new UnrecoverableError(err.message);
@@ -55,6 +68,18 @@ const bufferSync = new Worker<BufferSyncPayload>(
 );
 bufferSync.on("failed", (job, err) =>
   console.error(`buffer-sync ${job?.data.connectionId ?? "?"} failed: ${err.message}`),
+);
+
+// ── Metric snapshots (M4) ────────────────────────────────────────────
+const metricSnapshot = new Worker<MetricSnapshotPayload>(
+  QUEUES.metricSnapshot,
+  async (job) => takeMetricSnapshot({ db }, metricSnapshotPayload.parse(job.data)),
+  { connection, concurrency: 8 },
+);
+metricSnapshot.on("failed", (job, err) =>
+  console.error(
+    `metric-snapshot ${job?.data.postId ?? "?"} d${job?.data.day ?? "?"} failed: ${err.message}`,
+  ),
 );
 
 // ── Trends (M3) ──────────────────────────────────────────────────────
@@ -102,13 +127,14 @@ const reconcileTimer = setInterval(reconcile, 60_000);
 
 console.log(`worker started (redis ${connection.options.host}:${connection.options.port})`);
 
-// M4 metric-snapshot consumers register here.
 const closables: { close: () => Promise<void> }[] = [
   bufferSync,
+  metricSnapshot,
   trendsRss,
   trendsKeyword,
   syncQueue,
   forecastQueue,
+  metricQueue,
   trendsRssQueue,
 ];
 

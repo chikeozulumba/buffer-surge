@@ -2,11 +2,14 @@ import { relations, sql } from "drizzle-orm";
 import {
   bigserial,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -52,6 +55,9 @@ export type PostAsset = {
   thumbnail: string | null;
 };
 
+/** One Buffer post metric (impressions, likes, …), as stored in `posts.metrics`. */
+export type PostMetric = { name: string; type: string; unit: string; value: number };
+
 /** Buffer tag, as stored in `posts.tags`. */
 export type PostTag = { id: string; name: string };
 
@@ -83,6 +89,14 @@ export const posts = pgTable(
     contentHash: text("content_hash").notNull(),
     /** content_hash of the last forecast job queued; differs from content_hash until one is. */
     forecastQueuedHash: text("forecast_queued_hash"),
+    /** Latest metrics Buffer reports for a sent post (refreshed by buffer-sync while it's recent). */
+    metrics: jsonb("metrics").$type<PostMetric[]>(),
+    /** Buffer's metricsUpdatedAt: when Buffer last refreshed those numbers. */
+    metricsUpdatedAt: timestamp("metrics_updated_at", { withTimezone: true }),
+    /** When Surge last read the metrics from Buffer. */
+    metricsSyncedAt: timestamp("metrics_synced_at", { withTimezone: true }),
+    /** The sent_at that metric-snapshot jobs were scheduled for (rescheduled if it changes). */
+    snapshotsScheduledFor: timestamp("snapshots_scheduled_for", { withTimezone: true }),
     /** Set when the post no longer appears in Buffer (deleted there). */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).defaultNow().notNull(),
@@ -97,6 +111,37 @@ export const posts = pgTable(
       t.userId,
       sql`coalesce(${t.sentAt}, ${t.dueAt}, ${t.bufferCreatedAt})`,
     ),
+  ],
+);
+
+/**
+ * A sent post's metrics at the end of each of its first 8 days (day 0 =
+ * the first 24 hours after sent_at), one row per metric. Values are
+ * cumulative, as Buffer reports them. Filled by the metric-snapshot job.
+ */
+export const postMetricsDaily = pgTable(
+  "post_metrics_daily",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: smallint("day").notNull(),
+    metric: text("metric").notNull(),
+    type: text("type").notNull(),
+    unit: text("unit").notNull(),
+    value: doublePrecision("value").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    /** posts.metrics_synced_at at capture: how fresh the numbers were. */
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
+    /** Buffer's metricsUpdatedAt at capture. */
+    bufferUpdatedAt: timestamp("buffer_updated_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.day, t.metric] }),
+    index("post_metrics_daily_user_idx").on(t.userId),
   ],
 );
 
@@ -158,6 +203,11 @@ export const bufferChannelRelations = relations(bufferChannels, ({ many }) => ({
 export const postRelations = relations(posts, ({ one, many }) => ({
   channel: one(bufferChannels, { fields: [posts.channelId], references: [bufferChannels.id] }),
   changes: many(postChanges),
+  dailyMetrics: many(postMetricsDaily),
+}));
+
+export const postMetricsDailyRelations = relations(postMetricsDaily, ({ one }) => ({
+  post: one(posts, { fields: [postMetricsDaily.postId], references: [posts.id] }),
 }));
 
 export const postChangeRelations = relations(postChanges, ({ one }) => ({

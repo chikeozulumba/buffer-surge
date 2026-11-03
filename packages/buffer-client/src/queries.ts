@@ -46,6 +46,21 @@ export const bufferChannel = z.object({
 });
 export type BufferChannel = z.infer<typeof bufferChannel>;
 
+export const bufferPostMetric = z.object({
+  name: z.string().min(1),
+  type: z.string(),
+  unit: z.string(),
+  value: z.number(),
+});
+
+export const bufferSentPostMetrics = z.object({
+  id: z.string().min(1),
+  sentAt: dateTime.nullable().optional(),
+  metricsUpdatedAt: dateTime.nullable().optional(),
+  metrics: z.array(bufferPostMetric).nullable().optional(),
+});
+export type BufferSentPostMetrics = z.infer<typeof bufferSentPostMetrics>;
+
 /** Page size for `posts`; kept small enough to stay far under Buffer's query complexity limit. */
 export const POSTS_PAGE_SIZE = 50;
 
@@ -127,6 +142,43 @@ export const QUERIES = {
           endCursor: cursor.nullable().optional(),
         }),
         edges: z.array(z.object({ node: bufferPost })),
+      }),
+    }),
+  },
+
+  /**
+   * Metrics of sent posts in an organization, most recently due first, so a
+   * reader can stop once it's past the 8-day snapshot window (scope posts:read).
+   */
+  sentPostMetrics: {
+    document: `query SentPostMetrics($organizationId: OrganizationId!, $first: Int!, $after: String) {
+  posts(
+    first: $first
+    after: $after
+    input: {
+      organizationId: $organizationId
+      filter: { status: [sent] }
+      sort: [{ field: dueAt, direction: desc }]
+    }
+  ) {
+    pageInfo { hasNextPage endCursor }
+    edges { node { id sentAt metricsUpdatedAt metrics { name type unit value } } }
+  }
+}`,
+    variables: z
+      .object({
+        organizationId: z.string().min(1),
+        first: z.number().int().min(1).max(100).default(POSTS_PAGE_SIZE),
+        after: cursor.nullable().optional(),
+      })
+      .strict(),
+    result: z.object({
+      posts: z.object({
+        pageInfo: z.object({
+          hasNextPage: z.boolean(),
+          endCursor: cursor.nullable().optional(),
+        }),
+        edges: z.array(z.object({ node: bufferSentPostMetrics })),
       }),
     }),
   },

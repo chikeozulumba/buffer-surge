@@ -6,18 +6,21 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type ForecastJob, syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { createFakeBuffer, type FakeBuffer, FIXTURE_NOW } from "./fixtures/buffer.ts";
+import type { MetricSnapshotJob } from "./metric-snapshot.ts";
 import { cleanup, createConnection, createTestDb, TEST_CLIENT, TEST_SECRET } from "./test-utils.ts";
 
 const server = setupServer();
 const { db, sql } = createTestDb();
 let buffer: FakeBuffer;
 let queued: ForecastJob[];
+let snapshots: MetricSnapshotJob[];
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
   buffer = createFakeBuffer();
   server.resetHandlers(...buffer.handlers);
   queued = [];
+  snapshots = [];
 });
 afterAll(async () => {
   server.close();
@@ -32,6 +35,9 @@ function deps(overrides: { enqueueForecasts?: (jobs: ForecastJob[]) => Promise<v
     tokens: createTokenManager({ db, secret: TEST_SECRET, ...TEST_CLIENT }),
     enqueueForecasts: async (jobs: ForecastJob[]) => {
       queued.push(...jobs);
+    },
+    enqueueMetricSnapshots: async (jobs: MetricSnapshotJob[]) => {
+      snapshots.push(...jobs);
     },
     now: () => FIXTURE_NOW,
     ...overrides,
@@ -99,6 +105,7 @@ describe("buffer-sync", () => {
       "Organizations",
       "Channels",
       "Posts",
+      "SentPostMetrics",
     ]);
     expect(JSON.stringify(buffer.state.graphql)).not.toMatch(/mutation/i);
   });

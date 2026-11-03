@@ -2,6 +2,7 @@ import { type Db, schema } from "@surge/db";
 import {
   type BufferSyncPayload,
   type ForecastPayload,
+  type MetricSnapshotPayload,
   TREND_COUNTRIES,
   TRENDS_POLL_EVERY_MS,
   type TrendsRssPayload,
@@ -9,6 +10,7 @@ import {
 import type { Queue } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { ForecastJob } from "./buffer-sync.ts";
+import type { MetricSnapshotJob } from "./metric-snapshot.ts";
 
 export const BUFFER_SYNC_EVERY_MS = 15 * 60 * 1000;
 
@@ -126,3 +128,27 @@ export const trendsJobOptions = {
   removeOnComplete: { age: 24 * 3600, count: 500 },
   removeOnFail: { age: 7 * 24 * 3600 },
 } as const;
+
+/** Delayed metric-snapshot jobs, one per post and day; ids make re-adding a no-op. */
+export function metricSnapshotEnqueuer(
+  queue: Queue<MetricSnapshotPayload>,
+  now: () => Date = () => new Date(),
+) {
+  return async (jobs: MetricSnapshotJob[]) => {
+    await queue.addBulk(
+      jobs.map(({ runAt, jobId, ...data }) => ({
+        name: "snapshot",
+        data,
+        opts: {
+          jobId,
+          delay: Math.max(0, runAt.getTime() - now().getTime()),
+          attempts: 3,
+          backoff: { type: "exponential", delay: 5 * 60_000 },
+          // Kept past the 8-day window, so a re-add while it's pending or done is ignored.
+          removeOnComplete: { age: 10 * 24 * 3600 },
+          removeOnFail: { age: 10 * 24 * 3600 },
+        },
+      })),
+    );
+  };
+}

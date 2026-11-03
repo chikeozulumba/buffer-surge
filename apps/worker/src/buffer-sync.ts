@@ -11,12 +11,16 @@ import {
 import { type Db, type Sql, schema } from "@surge/db";
 import type { PostAsset, PostTag } from "@surge/db/schema";
 import { type ForecastPayload, statusGroup } from "@surge/shared";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 
 import type { TokenManager } from "./buffer-tokens.ts";
+import { METRIC_WINDOW_MS, type MetricSnapshotJob, snapshotJobsFor } from "./metric-snapshot.ts";
 
 /** Newest-first pages read per organization per sync (50 posts each). */
 export const MAX_PAGES_PER_ORG = 20;
+
+/** Pages of sent-post metrics read per organization per sync. */
+const MAX_METRICS_PAGES = 4;
 
 /** Sent posts older than this are imported but not forecast: their 7-day window is over. */
 const FORECAST_SENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,6 +32,7 @@ export type SyncDeps = {
   sql: Sql;
   tokens: TokenManager;
   enqueueForecasts: (jobs: ForecastJob[]) => Promise<void>;
+  enqueueMetricSnapshots: (jobs: MetricSnapshotJob[]) => Promise<void>;
   fetch?: typeof fetch;
   now?: () => Date;
   maxPagesPerOrg?: number;
@@ -43,6 +48,8 @@ export type SyncResult =
       updated: number;
       deleted: number;
       forecastsQueued: number;
+      metricsUpdated: number;
+      snapshotsScheduled: number;
     };
 
 // ── Post snapshots and diffs ───────────────────────────────────────────
@@ -242,7 +249,78 @@ async function runSync(
     }
   }
 
-  const totals = { channels: 0, postsSeen: 0, created: 0, updated: 0, deleted: 0 };
+  const totals = {
+    channels: 0,
+    postsSeen: 0,
+    created: 0,
+    updated: 0,
+    deleted: 0,
+    metricsUpdated: 0,
+  };
+
+  /**
+   * Refresh the latest metrics of posts sent in the snapshot window, with one
+   * extra read only when the organization has such posts. Best-effort: a
+   * failure here is logged and doesn't fail the post sync (except token and
+   * rate-limit errors, which would fail every other read too).
+   */
+  async function syncSentMetrics(organizationId: string): Promise<number> {
+    const syncedAt = now();
+    const cutoff = new Date(syncedAt.getTime() - METRIC_WINDOW_MS);
+    const p = schema.posts;
+    const [recent] = await db
+      .select({ id: p.id })
+      .from(p)
+      .where(
+        and(
+          eq(p.userId, userId),
+          eq(p.organizationId, organizationId),
+          eq(p.status, "sent"),
+          isNull(p.deletedAt),
+          gte(p.sentAt, cutoff),
+        ),
+      )
+      .limit(1);
+    if (!recent) return 0;
+
+    let updated = 0;
+    let after: string | null | undefined;
+    try {
+      for (let page = 0; page < MAX_METRICS_PAGES; page++) {
+        const { posts } = await buffer("sentPostMetrics", { organizationId, after });
+        let pastWindow = false;
+        for (const { node } of posts.edges) {
+          if (node.sentAt && Date.parse(node.sentAt) < cutoff.getTime()) {
+            pastWindow = true;
+            continue;
+          }
+          if (!node.metrics) continue;
+          const saved = await db
+            .update(p)
+            .set({
+              metrics: node.metrics.map(({ name, type, unit, value }) => ({
+                name,
+                type,
+                unit,
+                value,
+              })),
+              metricsUpdatedAt: toDate(node.metricsUpdatedAt),
+              metricsSyncedAt: syncedAt,
+            })
+            .where(and(eq(p.userId, userId), eq(p.bufferPostId, node.id)))
+            .returning({ id: p.id });
+          updated += saved.length;
+        }
+        after = posts.pageInfo.endCursor;
+        if (pastWindow || !posts.pageInfo.hasNextPage || !after) break;
+      }
+    } catch (err) {
+      if (err instanceof BufferReauthRequiredError) throw err;
+      if (err instanceof BufferApiError && (err.isRateLimited || err.isUnauthorized)) throw err;
+      console.warn(`buffer-sync: post metrics for org ${organizationId} failed: ${String(err)}`);
+    }
+    return updated;
+  }
   const forecasts: ForecastJob[] = [];
 
   const { account } = await buffer("organizations", {});
@@ -421,6 +499,8 @@ async function runSync(
         totals.deleted += gone.length;
       }
     });
+
+    totals.metricsUpdated += await syncSentMetrics(org.id);
   }
 
   // After commit, so the ML worker never sees a post id that isn't there yet.
@@ -434,5 +514,29 @@ async function runSync(
         .where(eq(schema.posts.id, f.postId));
     }
   }
-  return { status: "ok", ...totals, forecastsQueued: forecasts.length };
+
+  // Snapshot jobs for posts newly sent (or re-sent) inside the 8-day window.
+  const p = schema.posts;
+  const sent = await db
+    .select({ id: p.id, sentAt: p.sentAt })
+    .from(p)
+    .where(
+      and(
+        eq(p.userId, userId),
+        eq(p.status, "sent"),
+        isNull(p.deletedAt),
+        gte(p.sentAt, new Date(now().getTime() - METRIC_WINDOW_MS)),
+        or(isNull(p.snapshotsScheduledFor), ne(p.snapshotsScheduledFor, p.sentAt)),
+      ),
+    );
+  let snapshotsScheduled = 0;
+  for (const post of sent) {
+    if (!post.sentAt) continue;
+    const jobs = snapshotJobsFor(post.id, post.sentAt, now());
+    if (jobs.length) await deps.enqueueMetricSnapshots(jobs);
+    await db.update(p).set({ snapshotsScheduledFor: post.sentAt }).where(eq(p.id, post.id));
+    snapshotsScheduled += jobs.length;
+  }
+
+  return { status: "ok", ...totals, forecastsQueued: forecasts.length, snapshotsScheduled };
 }

@@ -17,6 +17,31 @@ const LATE_GRACE_MS = 60 * 60 * 1000;
 export const captureTime = (sentAt: Date, day: number) =>
   new Date(sentAt.getTime() + (day + 1) * DAY_MS);
 
+/** Metrics are read this long before a snapshot (more than an hourly sync's gap). */
+export const METRICS_LEAD_MS = 75 * 60 * 1000;
+
+/**
+ * Whether a sync should spend a Buffer read on sent-post metrics: some post
+ * in the window has none yet, or one of its snapshots falls within the next
+ * 75 minutes and its metrics were read before that lead window opened.
+ */
+export function metricsReadDue(
+  posts: { sentAt: Date | null; metricsSyncedAt: Date | null }[],
+  now: Date,
+): boolean {
+  return posts.some(({ sentAt, metricsSyncedAt }) => {
+    if (!sentAt) return false;
+    if (!metricsSyncedAt) return true;
+    for (let day = 0; day < METRIC_DAYS; day++) {
+      const at = captureTime(sentAt, day).getTime();
+      if (at > now.getTime() && at - now.getTime() <= METRICS_LEAD_MS) {
+        return metricsSyncedAt.getTime() < at - METRICS_LEAD_MS;
+      }
+    }
+    return false;
+  });
+}
+
 export type MetricSnapshotJob = MetricSnapshotPayload & { runAt: Date; jobId: string };
 
 /**

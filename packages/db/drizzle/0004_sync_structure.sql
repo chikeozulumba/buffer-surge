@@ -1,0 +1,1 @@
+ALTER TABLE "buffer_sync_state" ADD COLUMN "structure_synced_at" timestamp with time zone;

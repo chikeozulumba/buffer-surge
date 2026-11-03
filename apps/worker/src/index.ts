@@ -25,6 +25,7 @@ import {
   reconcileBufferSync,
   reconcileTrends,
 } from "./schedule.ts";
+import { syncDecision } from "./sync-cadence.ts";
 import { keywordInterestJob, pollTrendingNow } from "./trends.ts";
 
 const env = loadEnv();
@@ -48,6 +49,9 @@ const bufferSync = new Worker<BufferSyncPayload>(
   QUEUES.bufferSync,
   async (job: Job<BufferSyncPayload>, token?: string) => {
     const { connectionId } = bufferSyncPayload.parse(job.data);
+    // Scheduled ticks come every 15 min; idle connections sync hourly (sync-cadence.ts).
+    const decision = await syncDecision(db, connectionId, new Date());
+    if (!decision.due) return { status: "skipped", reason: decision.reason };
     try {
       return await syncBufferConnection(
         { db, sql, tokens, enqueueForecasts, enqueueMetricSnapshots },

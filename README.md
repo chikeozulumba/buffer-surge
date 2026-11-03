@@ -43,9 +43,9 @@ Tests never call Buffer: `apps/api/src/fixtures/buffer.ts` serves the token endp
 
 ## Buffer sync (`buffer-sync`)
 
-The worker (`apps/worker`) mirrors each user's Buffer channels and posts into Postgres every 15 minutes, and straight away after a first sign-in.
+The worker (`apps/worker`) mirrors each user's Buffer channels and posts into Postgres: every 15 minutes while a post is due or just sent, hourly otherwise, and straight away after a first sign-in.
 
-- **Scheduling:** every minute the worker reconciles one BullMQ job scheduler per Buffer connection (`buffer-sync-<accountId>`, every 15 min), removes schedulers for deleted connections, and queues a first sync for connections that have never synced.
+- **Scheduling:** every minute the worker reconciles one BullMQ job scheduler per Buffer connection (`buffer-sync-<accountId>`, ticking every 15 min; see the cadence rules below), removes schedulers for deleted connections, and queues a first sync for connections that have never synced.
 - **Reading:** `organizations` → `channels` → `posts` (newest first, 50 per page, at most 20 pages per organization), all allow-listed read queries in `packages/buffer-client/src/queries.ts`. Every page is read before anything is written.
 - **Writing:** posts are upserted per user. Each difference from the stored copy becomes a `post_changes` row (`created`, `updated` with the changed fields before and after, or `deleted` when a post no longer appears in Buffer). If the read stopped at the page cap, only posts inside the window it covered can be marked deleted.
 - **Forecasts:** new or changed drafts and scheduled posts, and posts sent in the last 7 days, get a `forecast` job (`reason: new | changed`). The job id includes the hash of the forecast inputs (text, channel, due time, attachments), so re-reading an unchanged post queues nothing. `posts.forecast_queued_hash` records what was queued, so a failed enqueue is retried on the next sync.
@@ -81,9 +81,15 @@ Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including sin
 
 Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending-now-us.xml`), served by MSW.
 
-## Known limit: Buffer API budget
+## Buffer API budget and sync cadence
 
-Buffer's limits for OAuth app clients grow slowly with the number of users: per 24 h, a base of 500 requests plus 25 per authorized user; per 15 min, 100 plus 10 per user (see Buffer's "Rate Limits" guide). A `buffer-sync` costs at least 3 requests (organizations, channels, posts), plus one for metrics when there are recently sent posts. At every 15 minutes that's about 290–380 requests per user per day, so the daily budget runs out with **2 or more users**. Fixing this needs a product decision on sync frequency; see the M4 notes.
+Buffer's limits for OAuth app clients grow slowly with the number of users: per 24 h, a base of 500 requests plus 25 per authorized user; per 15 min, 100 plus 10 per user (see Buffer's "Rate Limits" guide). So `buffer-sync` is adaptive (`apps/worker/src/sync-cadence.ts`):
+
+- **Cadence:** the scheduler fires every 15 minutes. A tick syncs only when the connection is _hot_ (a scheduled post due within ±3 h, or a post sent in the last 3 h). Otherwise the connection syncs once its last sync is an hour old. A connection that has never synced, or whose last sync failed, syncs straight away.
+- **Structure:** organizations and channels are re-read every 6 hours, or at once when a post names a channel Surge hasn't seen. Most syncs are a single `Posts` read.
+- **Metrics:** the `SentPostMetrics` read happens only when a post in the 8-day window has no metrics yet, or one of its snapshots is due within 75 minutes.
+
+Measured on the fixtures (`sync-cadence.test.ts`), a day with one hot window costs **43 requests** (33 syncs). At about 45 a day, the 24 h budget (500 + 25 per user) covers roughly **25 users**. More than that needs a higher limit from Buffer, or slower syncing for idle accounts.
 
 ## UI
 

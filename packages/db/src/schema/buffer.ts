@@ -190,6 +190,8 @@ export const bufferSyncState = pgTable("buffer_sync_state", {
   lastError: text("last_error"),
   consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
   postsSeen: integer("posts_seen").default(0).notNull(),
+  /** When organizations and channels were last read (they're re-read every 6 hours). */
+  structureSyncedAt: timestamp("structure_synced_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .$onUpdate(() => new Date())

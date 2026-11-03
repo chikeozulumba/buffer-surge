@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   BufferApiError,
+  type BufferChannel,
   type BufferPost,
   BufferReauthRequiredError,
   createBufferClient,
@@ -14,10 +15,18 @@ import { type ForecastPayload, statusGroup } from "@surge/shared";
 import { and, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 
 import type { TokenManager } from "./buffer-tokens.ts";
-import { METRIC_WINDOW_MS, type MetricSnapshotJob, snapshotJobsFor } from "./metric-snapshot.ts";
+import {
+  METRIC_WINDOW_MS,
+  type MetricSnapshotJob,
+  metricsReadDue,
+  snapshotJobsFor,
+} from "./metric-snapshot.ts";
 
 /** Newest-first pages read per organization per sync (50 posts each). */
 export const MAX_PAGES_PER_ORG = 20;
+
+/** Organizations and channels are re-read at most this often. */
+export const STRUCTURE_TTL_MS = 6 * 60 * 60 * 1000;
 
 /** Pages of sent-post metrics read per organization per sync. */
 const MAX_METRICS_PAGES = 4;
@@ -50,6 +59,8 @@ export type SyncResult =
       forecastsQueued: number;
       metricsUpdated: number;
       snapshotsScheduled: number;
+      /** Organizations and channels were re-read this time. */
+      structureRefreshed: boolean;
     };
 
 // ── Post snapshots and diffs ───────────────────────────────────────────
@@ -191,10 +202,17 @@ export async function syncBufferConnection(deps: SyncDeps, accountId: string): P
           set: { lastStartedAt: now() },
         });
       try {
-        const result = await runSync(deps, accountId, conn.userId, now);
+        const result = await runSync(
+          deps,
+          accountId,
+          conn.userId,
+          now,
+          state?.structureSyncedAt ?? null,
+        );
         await db
           .update(schema.bufferSyncState)
           .set({
+            ...(result.structureRefreshed ? { structureSyncedAt: now() } : {}),
             status: "ok",
             lastSucceededAt: now(),
             lastError: null,
@@ -229,6 +247,7 @@ async function runSync(
   accountId: string,
   userId: string,
   now: () => Date,
+  structureSyncedAt: Date | null,
 ): Promise<Extract<SyncResult, { status: "ok" }>> {
   const { db, tokens } = deps;
   const maxPages = deps.maxPagesPerOrg ?? MAX_PAGES_PER_ORG;
@@ -268,8 +287,8 @@ async function runSync(
     const syncedAt = now();
     const cutoff = new Date(syncedAt.getTime() - METRIC_WINDOW_MS);
     const p = schema.posts;
-    const [recent] = await db
-      .select({ id: p.id })
+    const recent = await db
+      .select({ sentAt: p.sentAt, metricsSyncedAt: p.metricsSyncedAt })
       .from(p)
       .where(
         and(
@@ -279,9 +298,9 @@ async function runSync(
           isNull(p.deletedAt),
           gte(p.sentAt, cutoff),
         ),
-      )
-      .limit(1);
-    if (!recent) return 0;
+      );
+    // Spend the read only when a snapshot is coming up (or a post has none yet).
+    if (!metricsReadDue(recent, syncedAt)) return 0;
 
     let updated = 0;
     let after: string | null | undefined;
@@ -323,9 +342,29 @@ async function runSync(
   }
   const forecasts: ForecastJob[] = [];
 
-  const { account } = await buffer("organizations", {});
-  for (const org of account.organizations) {
-    const { channels } = await buffer("channels", { organizationId: org.id });
+  // Organizations and channels change rarely: re-read them every 6 hours,
+  // or at once when a post names a channel Surge hasn't seen.
+  const structureFresh =
+    !!structureSyncedAt && now().getTime() - structureSyncedAt.getTime() < STRUCTURE_TTL_MS;
+  let structureRefreshed = false;
+  let orgIds: string[];
+  if (structureFresh) {
+    const rows = await db
+      .selectDistinct({ id: schema.bufferChannels.organizationId })
+      .from(schema.bufferChannels)
+      .where(eq(schema.bufferChannels.userId, userId));
+    orgIds = rows.map((r) => r.id);
+  } else {
+    const { account } = await buffer("organizations", {});
+    orgIds = account.organizations.map((o) => o.id);
+    structureRefreshed = true;
+  }
+
+  for (const orgId of orgIds) {
+    const org = { id: orgId };
+    let channels: BufferChannel[] | null = structureRefreshed
+      ? (await buffer("channels", { organizationId: org.id })).channels
+      : null;
 
     // Read every page before writing, so a failed read leaves the database untouched.
     const seen: BufferPost[] = [];
@@ -341,9 +380,28 @@ async function runSync(
       }
     }
 
+    const stored = await db
+      .select({ id: schema.bufferChannels.id, bufferId: schema.bufferChannels.bufferChannelId })
+      .from(schema.bufferChannels)
+      .where(
+        and(
+          eq(schema.bufferChannels.userId, userId),
+          eq(schema.bufferChannels.organizationId, org.id),
+        ),
+      );
+    if (!channels) {
+      const known = new Set(stored.map((c) => c.bufferId));
+      if (seen.some((p) => !known.has(p.channelId))) {
+        channels = (await buffer("channels", { organizationId: org.id })).channels;
+      }
+    }
+    const readChannels = channels;
+
     await db.transaction(async (tx) => {
-      const channelIds = new Map<string, string>();
-      for (const ch of channels) {
+      const channelIds = new Map<string, string>(
+        readChannels ? [] : stored.map((c) => [c.bufferId, c.id]),
+      );
+      for (const ch of readChannels ?? []) {
         const values = {
           organizationId: ch.organizationId,
           name: ch.name,
@@ -363,7 +421,7 @@ async function runSync(
           .returning({ id: schema.bufferChannels.id });
         if (saved) channelIds.set(ch.id, saved.id);
       }
-      totals.channels += channels.length;
+      totals.channels += channelIds.size;
 
       const existing = new Map(
         (
@@ -538,5 +596,11 @@ async function runSync(
     snapshotsScheduled += jobs.length;
   }
 
-  return { status: "ok", ...totals, forecastsQueued: forecasts.length, snapshotsScheduled };
+  return {
+    status: "ok",
+    ...totals,
+    forecastsQueued: forecasts.length,
+    snapshotsScheduled,
+    structureRefreshed,
+  };
 }

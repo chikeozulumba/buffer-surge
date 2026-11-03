@@ -5,6 +5,7 @@ import {
   postsResponse,
   syncStatusResponse,
 } from "@surge/shared/posts";
+import { type TrendCountry, trendsResponse } from "@surge/shared/trends";
 import type { z } from "zod";
 
 export class ApiError extends Error {
@@ -35,4 +36,6 @@ export const api = {
   post: (id: string) => getJson(`/api/posts/${encodeURIComponent(id)}`, postDetail),
   channels: () => getJson("/api/channels", channelsResponse),
   syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
+  trends: (country: TrendCountry) =>
+    getJson(`/api/trends?country=${encodeURIComponent(country)}`, trendsResponse),
 };

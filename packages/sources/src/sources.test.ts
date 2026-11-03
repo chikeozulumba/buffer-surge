@@ -1,0 +1,108 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it, vi } from "vitest";
+import {
+  fetchTrendingNow,
+  parseTrendingNowRss,
+  TRENDING_NOW_RSS_URL,
+  TrendsFeedError,
+} from "./google-trends-rss.ts";
+import { createFakeTrendVendor, normalizeTerm } from "./trend-vendor.ts";
+
+// Recorded from the live feed (geo=US) on 2026-11-03.
+const fixture = () => readFile(new URL("./fixtures/trending-now-us.xml", import.meta.url), "utf8");
+
+const doc = (items: string) =>
+  `<?xml version="1.0"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel><title>Daily Search Trends</title>${items}</channel></rss>`;
+
+describe("parseTrendingNowRss", () => {
+  it("parses the recorded feed", async () => {
+    const items = parseTrendingNowRss(await fixture());
+    expect(items).toHaveLength(10);
+    expect(items[0]).toMatchObject({
+      title: "supreme court",
+      approxTraffic: 500,
+      pictureSource: "CNN",
+    });
+    expect(items[0]?.startedAt.toISOString()).toBe("2026-11-03T22:50:00.000Z");
+    expect(items[0]?.news.length).toBeGreaterThan(0);
+    expect(items[0]?.news[0]).toMatchObject({ source: "CNN" });
+    expect(items[0]?.news[0]?.url).toMatch(/^https:\/\/www\.cnn\.com\//);
+    // The channel's own <title> isn't an item.
+    expect(items.map((i) => i.title)).not.toContain("Daily Search Trends");
+    expect(items.every((i) => i.approxTraffic !== null && i.approxTraffic >= 200)).toBe(true);
+  });
+
+  it("decodes entities and CDATA, and reads thousands separators", () => {
+    const [item] = parseTrendingNowRss(
+      doc(`<item>
+        <title>Tom &amp; Jerry &#8211; caf&#xE9;</title>
+        <ht:approx_traffic>2,000+</ht:approx_traffic>
+        <pubDate>Tue, 3 Nov 2026 10:00:00 +0000</pubDate>
+        <ht:news_item>
+          <ht:news_item_title><![CDATA[Fans <3 the reboot]]></ht:news_item_title>
+          <ht:news_item_url>https://example.com/a?x=1&amp;y=2</ht:news_item_url>
+          <ht:news_item_source/>
+        </ht:news_item>
+      </item>`),
+    );
+    expect(item).toMatchObject({
+      title: "Tom & Jerry – café",
+      approxTraffic: 2000,
+      picture: null,
+      news: [{ title: "Fans <3 the reboot", url: "https://example.com/a?x=1&y=2", source: null }],
+    });
+  });
+
+  it("drops items it can't read instead of failing the whole feed", () => {
+    const items = parseTrendingNowRss(
+      doc(`<item><title></title><pubDate>Tue, 3 Nov 2026 10:00:00 +0000</pubDate></item>
+           <item><title>no date</title></item>
+           <item><title>ok</title><pubDate>Tue, 3 Nov 2026 10:00:00 +0000</pubDate></item>`),
+    );
+    expect(items.map((i) => i.title)).toEqual(["ok"]);
+  });
+
+  it("rejects documents that aren't the feed", () => {
+    expect(() => parseTrendingNowRss("<html><body>Sign in</body></html>")).toThrow(TrendsFeedError);
+  });
+});
+
+describe("fetchTrendingNow", () => {
+  it("requests the RSS feed for the country", async () => {
+    const xml = await fixture();
+    const f = vi.fn(async (_url: string | URL | Request) => new Response(xml));
+    await fetchTrendingNow("gb", { fetch: f });
+    expect(f.mock.calls[0]?.[0]).toBe(`${TRENDING_NOW_RSS_URL}?geo=GB`);
+  });
+
+  it("surfaces HTTP errors", async () => {
+    const f = vi.fn(async () => new Response("slow down", { status: 429 }));
+    await expect(fetchTrendingNow("US", { fetch: f })).rejects.toMatchObject({ status: 429 });
+  });
+});
+
+describe("fake trend vendor", () => {
+  const now = () => new Date("2026-11-03T12:34:00Z");
+  const vendor = createFakeTrendVendor({ now });
+
+  it("returns repeatable hourly sample data scaled to 0–100", async () => {
+    const a = await vendor.keywordInterest("Supreme Court", "us", { hours: 48 });
+    const b = await vendor.keywordInterest(" supreme   court ", "US", { hours: 48 });
+    expect(a.points.map((p) => p.value)).toEqual(b.points.map((p) => p.value));
+    expect(a).toMatchObject({ country: "US", vendor: "fake", sample: true });
+    expect(a.points).toHaveLength(48);
+    expect(Math.max(...a.points.map((p) => p.value))).toBe(100);
+    expect(a.points.at(-1)?.ts.toISOString()).toBe("2026-11-03T12:00:00.000Z");
+    expect(a.points[1]?.ts.getTime()).toBe((a.points[0]?.ts.getTime() ?? 0) + 3_600_000);
+  });
+
+  it("differs by term and country", async () => {
+    const us = await vendor.keywordInterest("ken burns", "US", { hours: 24 });
+    const gb = await vendor.keywordInterest("ken burns", "GB", { hours: 24 });
+    expect(us.points.map((p) => p.value)).not.toEqual(gb.points.map((p) => p.value));
+  });
+
+  it("normalizes terms", () => {
+    expect(normalizeTerm("  Green  Bay\tPackers ")).toBe("green bay packers");
+  });
+});

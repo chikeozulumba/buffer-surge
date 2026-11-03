@@ -1,4 +1,5 @@
 import { postStatusGroup } from "@surge/shared/posts";
+import { trendCountry } from "@surge/shared/trends";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -19,6 +20,7 @@ import { LoginPage } from "./routes/login";
 import { PlaceholderPage, SettingsPage } from "./routes/placeholder";
 import { PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
+import { defaultCountry, TrendsPage } from "./routes/trends";
 
 type RouterContext = { getSession: () => Promise<SessionData | null> };
 
@@ -153,7 +155,14 @@ const postRoute = createRoute({
 const trendsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/trends",
-  component: placeholder("Trends", "Trending searches by country, refreshed hourly."),
+  validateSearch: z.object({ country: trendCountry.optional().catch(undefined) }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps, location }) =>
+    authed(() => api.trends(deps.country ?? defaultCountry()), location.href),
+  errorComponent: LoadError,
+  component: function Trends() {
+    return <TrendsPage data={trendsRoute.useLoaderData()} />;
+  },
 });
 const exportsRoute = createRoute({
   getParentRoute: () => appRoute,

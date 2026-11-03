@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { Auth } from "./auth.ts";
 import { postsRoutes } from "./routes/posts.ts";
+import { type TrendsDeps, trendsRoutes } from "./routes/trends.ts";
 
 type Session = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
 
@@ -13,7 +14,17 @@ export type AppEnv = {
   };
 };
 
-export function createApp({ auth, db, log = true }: { auth: Auth; db: Db; log?: boolean }) {
+export function createApp({
+  auth,
+  db,
+  trends,
+  log = true,
+}: {
+  auth: Auth;
+  db: Db;
+  trends: TrendsDeps;
+  log?: boolean;
+}) {
   const app = new Hono<AppEnv>().basePath("/api");
   if (log) app.use(logger());
 
@@ -36,6 +47,7 @@ export function createApp({ auth, db, log = true }: { auth: Auth; db: Db; log?: 
   });
 
   app.route("/", postsRoutes(db));
+  app.route("/", trendsRoutes(db, trends));
 
   return app;
 }

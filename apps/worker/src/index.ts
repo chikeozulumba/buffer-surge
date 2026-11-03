@@ -5,13 +5,19 @@ import {
   bufferSyncPayload,
   type ForecastPayload,
   QUEUES,
+  type TrendsKeywordPayload,
+  type TrendsRssPayload,
+  trendsKeywordPayload,
+  trendsRssPayload,
 } from "@surge/shared";
+import { createTrendVendor } from "@surge/sources";
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { loadEnv } from "./env.ts";
 import { createRedis } from "./redis.ts";
-import { forecastEnqueuer, reconcileBufferSync } from "./schedule.ts";
+import { forecastEnqueuer, reconcileBufferSync, reconcileTrends } from "./schedule.ts";
+import { keywordInterestJob, pollTrendingNow } from "./trends.ts";
 
 const env = loadEnv();
 const connection = createRedis(env.REDIS_URL);
@@ -51,11 +57,43 @@ bufferSync.on("failed", (job, err) =>
   console.error(`buffer-sync ${job?.data.connectionId ?? "?"} failed: ${err.message}`),
 );
 
+// ── Trends (M3) ──────────────────────────────────────────────────────
+const vendor = createTrendVendor({ apiKey: env.TRENDS_VENDOR_API_KEY });
+const trendsRssQueue = new Queue<TrendsRssPayload>(QUEUES.trendsRss, { connection });
+
+const trendsRss = new Worker<TrendsRssPayload>(
+  QUEUES.trendsRss,
+  async (job) => pollTrendingNow({ db }, trendsRssPayload.parse(job.data).country),
+  // One feed at a time: 10 light requests an hour, never a burst at Google.
+  { connection, concurrency: 1 },
+);
+trendsRss.on("failed", (job, err) =>
+  console.error(`trends-rss ${job?.data.country ?? "?"} failed: ${err.message}`),
+);
+
+const trendsKeyword = new Worker<TrendsKeywordPayload>(
+  QUEUES.trendsKeyword,
+  async (job) => {
+    const { term, country } = trendsKeywordPayload.parse(job.data);
+    const { cached } = await keywordInterestJob({ db, redis: connection, vendor }, term, country);
+    return { cached };
+  },
+  { connection, concurrency: 4 },
+);
+trendsKeyword.on("failed", (job, err) =>
+  console.error(`trends-keyword ${job?.data.term ?? "?"} failed: ${err.message}`),
+);
+
 async function reconcile() {
   try {
     await reconcileBufferSync(db, syncQueue);
   } catch (err) {
     console.error("buffer-sync reconcile failed", err);
+  }
+  try {
+    await reconcileTrends(db, trendsRssQueue);
+  } catch (err) {
+    console.error("trends reconcile failed", err);
   }
 }
 await reconcile();
@@ -64,8 +102,15 @@ const reconcileTimer = setInterval(reconcile, 60_000);
 
 console.log(`worker started (redis ${connection.options.host}:${connection.options.port})`);
 
-// M3 trends and M4 metric-snapshot consumers register here.
-const closables: { close: () => Promise<void> }[] = [bufferSync, syncQueue, forecastQueue];
+// M4 metric-snapshot consumers register here.
+const closables: { close: () => Promise<void> }[] = [
+  bufferSync,
+  trendsRss,
+  trendsKeyword,
+  syncQueue,
+  forecastQueue,
+  trendsRssQueue,
+];
 
 async function shutdown() {
   clearInterval(reconcileTimer);

@@ -12,6 +12,7 @@
     "@surge/buffer-client": "workspace:*",
     "@surge/db": "workspace:*",
     "@surge/shared": "workspace:*",
+    "@surge/sources": "workspace:*",
     "better-auth": "1.7.15",
     "bullmq": "6.5.4",
     "drizzle-orm": "0.45.4",

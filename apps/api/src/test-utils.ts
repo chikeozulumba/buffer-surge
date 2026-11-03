@@ -1,10 +1,17 @@
 import { createDb } from "@surge/db";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth.ts";
+import type { TrendsDeps } from "./routes/trends.ts";
 
 export const TEST_ORIGIN = "https://localhost:5173";
 
-export function createTestApp() {
+/** Trends deps for tests that don't exercise Redis. */
+export const noTrends: TrendsDeps = {
+  getCached: async () => null,
+  enqueueKeyword: async () => {},
+};
+
+export function createTestApp({ trends = noTrends }: { trends?: TrendsDeps } = {}) {
   const { db, sql } = createDb(
     process.env.DATABASE_URL ?? "postgres://surge:surge@localhost:5432/surge",
   );
@@ -14,7 +21,7 @@ export function createTestApp() {
     BUFFER_CLIENT_ID: "surge-test-client",
     BUFFER_CLIENT_SECRET: "surge-test-secret",
   });
-  return { app: createApp({ auth, db, log: false }), db, sql, auth };
+  return { app: createApp({ auth, db, trends, log: false }), db, sql, auth };
 }
 
 type TestApp = ReturnType<typeof createApp>;

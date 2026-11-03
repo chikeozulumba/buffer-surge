@@ -9,6 +9,8 @@ export const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must match the api's"),
   BUFFER_CLIENT_ID: z.string().min(1),
   BUFFER_CLIENT_SECRET: z.string().min(1),
+  // Paid keyword-interest vendor. Unset: the fake vendor's sample data.
+  TRENDS_VENDOR_API_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

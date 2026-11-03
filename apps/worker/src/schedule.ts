@@ -1,5 +1,11 @@
 import { type Db, schema } from "@surge/db";
-import type { BufferSyncPayload, ForecastPayload } from "@surge/shared";
+import {
+  type BufferSyncPayload,
+  type ForecastPayload,
+  TREND_COUNTRIES,
+  TRENDS_POLL_EVERY_MS,
+  type TrendsRssPayload,
+} from "@surge/shared";
 import type { Queue } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { ForecastJob } from "./buffer-sync.ts";
@@ -72,3 +78,51 @@ export function forecastEnqueuer(queue: Queue<ForecastPayload>) {
     );
   };
 }
+
+/**
+ * One hourly `trends-rss` scheduler per country, and an immediate poll for
+ * countries whose last good poll is over an hour old (a fresh deploy
+ * shouldn't wait an hour). The immediate job's id includes the hour, so
+ * several worker processes starting together poll each country once.
+ */
+export async function reconcileTrends(
+  db: Db,
+  queue: Queue<TrendsRssPayload>,
+  now: () => Date = () => new Date(),
+) {
+  const codes = new Set<string>(TREND_COUNTRIES.map((c) => c.code));
+  for (const s of await queue.getJobSchedulers()) {
+    const code = s.key.replace(/^trends-rss-/, "");
+    if (s.key.startsWith("trends-rss-") && !codes.has(code)) await queue.removeJobScheduler(s.key);
+  }
+
+  const polls = new Map(
+    (await db.select().from(schema.trendPollState)).map((p) => [p.country, p.lastSucceededAt]),
+  );
+  const hour = Math.floor(now().getTime() / TRENDS_POLL_EVERY_MS);
+  let polledNow = 0;
+  for (const { code } of TREND_COUNTRIES) {
+    await queue.upsertJobScheduler(
+      `trends-rss-${code}`,
+      { every: TRENDS_POLL_EVERY_MS },
+      { name: "poll", data: { country: code }, opts: trendsJobOptions },
+    );
+    const last = polls.get(code);
+    if (!last || now().getTime() - last.getTime() >= TRENDS_POLL_EVERY_MS) {
+      await queue.add(
+        "poll",
+        { country: code },
+        { ...trendsJobOptions, jobId: `trends-rss-${code}-h${hour}` },
+      );
+      polledNow++;
+    }
+  }
+  return { countries: codes.size, polledNow };
+}
+
+export const trendsJobOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 2 * 60_000 },
+  removeOnComplete: { age: 24 * 3600, count: 500 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;

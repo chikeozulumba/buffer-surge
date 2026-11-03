@@ -60,6 +60,19 @@ The worker (`apps/worker`) mirrors each user's Buffer channels and posts into Po
 
 Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including single-use refresh tokens. `packages/buffer-client/src/read-only.test.ts` proves that a mutation is refused before any request is sent, and that no source file in the repo contains a GraphQL mutation.
 
+## Trends (`trends-rss`, `trends-keyword`)
+
+- **Source:** Google Trends' Trending Now RSS feed only (`https://trends.google.com/trending/rss?geo=XX`), parsed by `packages/sources/src/google-trends-rss.ts`. Surge never scrapes Trends pages.
+- **Countries:** 10, listed in `packages/shared/src/trends.ts` (`TREND_COUNTRIES`): US, GB, CA, AU, IN, NG, ZA, DE, FR, BR.
+- **Polling:** the worker keeps one hourly job scheduler per country (`trends-rss-XX`), plus an immediate poll for any country whose last good poll is over an hour old. Feeds are fetched one at a time.
+- **Expiry clock:** each trend has `expires_at = last_seen_at + 2 h`. It stays live while Google lists it (each poll pushes the expiry out), and runs out two hours after it drops off, so one missed poll is tolerated. A term that comes back after expiring starts a new run with fresh clocks.
+- **Series:** each poll writes the trend's approximate traffic to `trend_series`, a TimescaleDB hypertable on `ts` (`packages/db/sql/post`). Keyword interest from the vendor goes there too (`source = vendor:<name>`).
+- **Keyword interest:** `GET /api/trends/keyword?term=&country=` serves the Redis cache (1 h per term and country), or queues a `trends-keyword` job and returns `202 {status: "pending"}`. The vendor sits behind the `TrendVendor` interface in `packages/sources`. Only the fake vendor exists for now: deterministic sample data with `sample: true`, and no network calls.
+- **API:** `GET /api/trends?country=XX` returns the live trends, biggest first, with `refreshedAt`, `nextRefreshAt` and `stale` (the last poll failed, or the list is over 2 h old).
+- **Web:** `/trends` defaults to the browser's country if it's in the list (else US). Each trend has a live expiry ring, expired ones drop off the list, and the page reloads after each hourly refresh.
+
+Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending-now-us.xml`), served by MSW.
+
 ## UI
 
 `packages/ui` (`@surge/ui`) is the design system, ported from MeetPay's:

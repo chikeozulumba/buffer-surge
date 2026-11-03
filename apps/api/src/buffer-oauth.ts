@@ -1,11 +1,11 @@
-import { createBufferClient } from "@pulse/buffer-client";
+import { createBufferClient } from "@surge/buffer-client";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 
 // Buffer OAuth 2.0 (authorization code + PKCE). https://developers.buffer.com/guides/authentication
 export const BUFFER_AUTHORIZE_URL = "https://auth.buffer.com/auth";
 export const BUFFER_TOKEN_URL = "https://auth.buffer.com/token";
 
-// Read-only by design: Pulse never writes to Buffer. offline_access returns a
+// Read-only by design: Surge never writes to Buffer. offline_access returns a
 // refresh token so the sync worker can keep reading after the hour-long
 // access token expires.
 export const BUFFER_SCOPES = ["account:read", "posts:read", "offline_access"] as const;

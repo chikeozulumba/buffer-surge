@@ -13,7 +13,7 @@ export class BufferApiError extends Error {
 
 export class BufferMutationError extends Error {
   constructor() {
-    super("Buffer is read-only for Pulse: GraphQL mutations are not allowed");
+    super("Buffer is read-only for Surge: GraphQL mutations are not allowed");
     this.name = "BufferMutationError";
   }
 }

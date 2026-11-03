@@ -12,12 +12,12 @@ jobs:
       postgres:
         image: timescale/timescaledb-ha:pg18
         env:
-          POSTGRES_USER: pulse
-          POSTGRES_PASSWORD: pulse
-          POSTGRES_DB: pulse
+          POSTGRES_USER: surge
+          POSTGRES_PASSWORD: surge
+          POSTGRES_DB: surge
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U pulse -d pulse"
+          --health-cmd "pg_isready -U surge -d surge"
           --health-interval 5s --health-timeout 5s --health-retries 20
       redis:
         image: redis:7-alpine
@@ -26,7 +26,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      DATABASE_URL: postgres://pulse:pulse@localhost:5432/pulse
+      DATABASE_URL: postgres://surge:surge@localhost:5432/surge
       REDIS_URL: redis://localhost:6379
       BETTER_AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
       BETTER_AUTH_URL: https://localhost:5173

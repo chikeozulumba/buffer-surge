@@ -1,5 +1,5 @@
 {
-  "name": "pulse",
+  "name": "surge",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.14.0",
@@ -13,8 +13,8 @@
     "test": "turbo run test",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "db:generate": "pnpm --filter @pulse/db generate",
-    "db:migrate": "pnpm --filter @pulse/db migrate"
+    "db:generate": "pnpm --filter @surge/db generate",
+    "db:migrate": "pnpm --filter @surge/db migrate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",

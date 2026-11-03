@@ -11,7 +11,7 @@ class Settings:
 
 def load_settings() -> Settings:
     return Settings(
-        database_url=os.environ.get("DATABASE_URL", "postgres://pulse:pulse@localhost:5432/pulse"),
+        database_url=os.environ.get("DATABASE_URL", "postgres://surge:surge@localhost:5432/surge"),
         redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379"),
         model_dir=os.environ.get("MODEL_DIR", "/models"),
     )

@@ -34,13 +34,13 @@ export function LoginPage({
 
   return (
     <AuthCard
-      footer="Pulse only reads your Buffer account and posts. It never posts or changes anything."
+      footer="Surge only reads your Buffer account and posts. It never posts or changes anything."
       subtitle={
         mode === "sign-up"
-          ? "Use your Buffer account to get started. Pulse will forecast how your posts perform."
+          ? "Use your Buffer account to get started. Surge will forecast how your posts perform."
           : "Forecast how your Buffer posts will perform."
       }
-      title={mode === "sign-up" ? "Create your Pulse account" : "Sign in to Pulse"}
+      title={mode === "sign-up" ? "Create your Surge account" : "Sign in to Surge"}
     >
       <BufferSignInButton redirectTo={safePath(redirectTo)} />
     </AuthCard>

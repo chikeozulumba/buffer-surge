@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { createDb } from "@pulse/db";
+import { createDb } from "@surge/db";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth.ts";
 import { loadEnv } from "./env.ts";

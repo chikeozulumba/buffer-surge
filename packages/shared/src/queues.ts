@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** BullMQ queue names. Mirrored in services/ml/pulse_ml/queues.py. */
+/** BullMQ queue names. Mirrored in services/ml/surge_ml/queues.py. */
 export const QUEUES = {
   bufferSync: "buffer-sync",
   metricSnapshot: "metric-snapshot",

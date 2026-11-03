@@ -1,5 +1,5 @@
 {
-  "name": "@pulse/shared",
+  "name": "@surge/shared",
   "private": true,
   "type": "module",
   "exports": {

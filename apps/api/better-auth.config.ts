@@ -1,8 +1,8 @@
 // Used only by `npx @better-auth/cli generate` to emit the Drizzle auth schema.
-import { createDb } from "@pulse/db";
+import { createDb } from "@surge/db";
 import { createAuth } from "./src/auth.ts";
 
-const { db } = createDb(process.env.DATABASE_URL ?? "postgres://pulse:pulse@localhost:5432/pulse");
+const { db } = createDb(process.env.DATABASE_URL ?? "postgres://surge:surge@localhost:5432/surge");
 
 export const auth = createAuth(db, {
   BETTER_AUTH_SECRET: "x".repeat(32),

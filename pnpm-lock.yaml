@@ -181,13 +181,13 @@ importers:
       '@hono/node-server':
         specifier: 2.1.6
         version: 2.1.6(hono@4.13.16)
-      '@pulse/buffer-client':
+      '@surge/buffer-client':
         specifier: workspace:*
         version: link:../../packages/buffer-client
-      '@pulse/db':
+      '@surge/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@pulse/shared':
+      '@surge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       better-auth:
@@ -224,7 +224,7 @@ importers:
       '@hugeicons/react':
         specifier: 1.1.10
         version: 1.1.10(react@19.3.1)
-      '@pulse/ui':
+      '@surge/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-router':
@@ -285,10 +285,10 @@ importers:
 
   apps/worker:
     dependencies:
-      '@pulse/db':
+      '@surge/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@pulse/shared':
+      '@surge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       bullmq:
@@ -320,7 +320,7 @@ importers:
 
   packages/db:
     dependencies:
-      '@pulse/shared':
+      '@surge/shared':
         specifier: workspace:*
         version: link:../shared
       drizzle-orm:

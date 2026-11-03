@@ -1,8 +1,8 @@
-/* Tailwind + Pulse tokens (packages/ui/src/theme.css). Styling lives in
-   utilities in the components; shared primitives come from @pulse/ui's
+/* Tailwind + Surge tokens (packages/ui/src/theme.css). Styling lives in
+   utilities in the components; shared primitives come from @surge/ui's
    recipes. */
 @import "tailwindcss";
 @import "@fontsource-variable/google-sans";
-@import "@pulse/ui/theme.css";
+@import "@surge/ui/theme.css";
 
 @source "../../../packages/ui/src";

@@ -1,4 +1,4 @@
-import { card, tab, tabs } from "@pulse/ui";
+import { card, tab, tabs } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
 import { EmptyState, PageHeader } from "@/components/ui";
 

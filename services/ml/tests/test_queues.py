@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from pulse_ml.queues import ForecastPayload, Queues
+from surge_ml.queues import ForecastPayload, Queues
 
 
 def test_queue_names_match_shared_package() -> None:

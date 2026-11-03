@@ -2,15 +2,15 @@ services:
   postgres:
     image: timescale/timescaledb-ha:pg18
     environment:
-      POSTGRES_USER: pulse
-      POSTGRES_PASSWORD: pulse
-      POSTGRES_DB: pulse
+      POSTGRES_USER: surge
+      POSTGRES_PASSWORD: surge
+      POSTGRES_DB: surge
     ports:
       - "${PG_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata:/home/postgres/pgdata/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pulse -d pulse"]
+      test: ["CMD-SHELL", "pg_isready -U surge -d surge"]
       interval: 5s
       timeout: 5s
       retries: 20

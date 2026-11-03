@@ -1,4 +1,4 @@
-# Pulse
+# Surge
 
 Forecasts how Buffer posts will perform over their first 7 days, with drivers, trend matching and best slots. Buffer access is **read-only**.
 
@@ -14,28 +14,28 @@ Forecasts how Buffer posts will perform over their first 7 days, with drivers, t
 
 ```bash
 cp .env.example .env                     # then fill in secrets (incl. BUFFER_CLIENT_ID/SECRET)
-pnpm --filter @pulse/web certs           # self-signed https://localhost cert
+pnpm --filter @surge/web certs           # self-signed https://localhost cert
 cp apps/web/.dev.vars.example apps/web/.dev.vars
 pnpm install
 docker compose up -d                     # Postgres 18 (TimescaleDB + pgvector), Redis
 pnpm db:migrate                          # custom SQL (pre) → drizzle → custom SQL (post)
 pnpm dev                                 # web :5173, api :3000, Node workers
-uv run --directory services/ml python -m pulse_ml.worker
+uv run --directory services/ml python -m surge_ml.worker
 ```
 
-Open https://localhost:5173 (after `pnpm --filter @pulse/web certs`). The Vite dev server runs the Cloudflare Worker (`apps/web/worker`), which forwards `/api/*` to `API_ORIGIN`, so cookies behave as in production.
+Open https://localhost:5173 (after `pnpm --filter @surge/web certs`). The Vite dev server runs the Cloudflare Worker (`apps/web/worker`), which forwards `/api/*` to `API_ORIGIN`, so cookies behave as in production.
 
 **Port clashes:** if 5432 or 6379 are taken, set `PG_HOST_PORT` / `REDIS_HOST_PORT` in `.env` (Docker Compose reads it) and update `DATABASE_URL` / `REDIS_URL` to match. Run the web app on another port with `WEB_PORT=5180 pnpm dev`, and set `BETTER_AUTH_URL` to that origin (and register its callback URI in Buffer).
 
 ## Auth: Sign in with Buffer
 
-Pulse has no passwords. Users sign in with their Buffer account through OAuth 2.0 (authorization code + PKCE). Better Auth's `genericOAuth` plugin drives the flow, and the provider is defined in `apps/api/src/buffer-oauth.ts`. The first sign-in creates the Pulse user. The grant is read-only (`account:read posts:read offline_access`), and its tokens are stored encrypted in the `account` table. The same grant is what `buffer-sync` reads posts with.
+Surge has no passwords. Users sign in with their Buffer account through OAuth 2.0 (authorization code + PKCE). Better Auth's `genericOAuth` plugin drives the flow, and the provider is defined in `apps/api/src/buffer-oauth.ts`. The first sign-in creates the Surge user. The grant is read-only (`account:read posts:read offline_access`), and its tokens are stored encrypted in the `account` table. The same grant is what `buffer-sync` reads posts with.
 
 **One-time setup**
 
 1. In Buffer, open **Settings → API → App Clients → New Client**. Choose **Private**, select the scopes `account:read`, `posts:read` and `offline_access`, and add the redirect URI `https://localhost:5173/api/auth/callback/buffer` (and your production origin's equivalent).
 2. Put the client ID and secret in `.env` as `BUFFER_CLIENT_ID` and `BUFFER_CLIENT_SECRET`.
-3. Buffer only redirects to HTTPS, even on localhost. Run `pnpm --filter @pulse/web certs` once to create a self-signed certificate. Vite then serves https://localhost:5173. Accept the browser warning, or trust `apps/web/.certs/cert.pem` in Keychain Access.
+3. Buffer only redirects to HTTPS, even on localhost. Run `pnpm --filter @surge/web certs` once to create a self-signed certificate. Vite then serves https://localhost:5173. Accept the browser warning, or trust `apps/web/.certs/cert.pem` in Keychain Access.
 
 Tests never call Buffer: `apps/api/src/fixtures/buffer.ts` serves the token endpoint and the `account` query through MSW.
 
@@ -43,7 +43,7 @@ Tests never call Buffer: `apps/api/src/fixtures/buffer.ts` serves the token endp
 
 ## UI
 
-`packages/ui` (`@pulse/ui`) is the design system, ported from MeetPay's:
+`packages/ui` (`@surge/ui`) is the design system, ported from MeetPay's:
 
 - `theme.css`: Tailwind v4 tokens (colour, type scale, radii, focus ring) for light, dark and pitch-black themes. The palette is "Violet & Mint" from [webgradients.com/palette](https://webgradients.com/palette): primary `#8b5cf6` (`#7c4ddf` for text and buttons, AA), dark `#0f172a`, surface `#f7fdfb`, accent `#2dd4bf`.
 - `recipes.ts`: class recipes (`button()`, `input()`, `field`, `card()`, `badge()`, `alert()`, `pageTitle`, `tabs`, `table`…). Use them in `className`, merged with `cn()` from `apps/web/src/lib/utils.ts` when overriding.
@@ -66,6 +66,6 @@ cd services/ml && uv run ruff check . && uv run ruff format --check . && uv run 
 | `apps/worker`     | BullMQ workers (Buffer sync, trends, metric snapshots, re-checks)                    |
 | `services/ml`     | Python forecasting service (BullMQ `forecast` / `train` queues)                      |
 | `packages/db`     | Drizzle schema, migrations, custom SQL in `sql/pre` and `sql/post`                   |
-| `packages/shared` | zod schemas, queue names and payloads (mirrored in `services/ml/pulse_ml/queues.py`) |
+| `packages/shared` | zod schemas, queue names and payloads (mirrored in `services/ml/surge_ml/queues.py`) |
 
 Node apps run TypeScript directly with Node's built-in type stripping, so there's no build step for the API or workers. Imports use `.ts` extensions.

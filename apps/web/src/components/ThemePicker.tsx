@@ -4,7 +4,7 @@
 // arrow keys move between choices and screen readers announce them.
 import { ComputerIcon, Moon02Icon, Sun03Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { cx } from "@pulse/ui";
+import { cx } from "@surge/ui";
 import type { KeyboardEvent, ReactNode } from "react";
 import { type ThemeChoice, useTheme } from "@/lib/theme";
 

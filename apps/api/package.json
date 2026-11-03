@@ -1,5 +1,5 @@
 {
-  "name": "@pulse/api",
+  "name": "@surge/api",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,9 +10,9 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.6",
-    "@pulse/buffer-client": "workspace:*",
-    "@pulse/db": "workspace:*",
-    "@pulse/shared": "workspace:*",
+    "@surge/buffer-client": "workspace:*",
+    "@surge/db": "workspace:*",
+    "@surge/shared": "workspace:*",
     "better-auth": "1.7.15",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.16",

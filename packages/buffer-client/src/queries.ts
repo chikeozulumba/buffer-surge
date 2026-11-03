@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * The allow-list: the only GraphQL documents Pulse may send to Buffer.
- * Every entry is a read query. Buffer is read-only for Pulse, so adding a
+ * The allow-list: the only GraphQL documents Surge may send to Buffer.
+ * Every entry is a read query. Buffer is read-only for Surge, so adding a
  * mutation here is a bug (and `assertReadOnly` rejects it at runtime).
  */
 export const QUERIES = {

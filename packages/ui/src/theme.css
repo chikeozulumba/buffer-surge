@@ -1,4 +1,4 @@
-/* Pulse design tokens for Tailwind, ported from MeetPay's design system
+/* Surge design tokens for Tailwind, ported from MeetPay's design system
    (meet-paystack-addon/packages/ui). Flat and friendly: white cards with
    hairlines on a grey canvas, pill-shaped buttons, generous corners, and
    statuses as soft tinted pills.
@@ -131,7 +131,7 @@
   h3 {
     font-family: var(--font-display);
   }
-  /* Tailwind's border default is currentColor; Pulse's hairline is line. */
+  /* Tailwind's border default is currentColor; Surge's hairline is line. */
   *,
   ::after,
   ::before,

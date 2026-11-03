@@ -1,4 +1,4 @@
-// Class recipes for Pulse's shared primitives (ported from MeetPay's design
+// Class recipes for Surge's shared primitives (ported from MeetPay's design
 // system), written as Tailwind utilities on the tokens in theme.css. Use them
 // through className, wrapped in cn() when overriding one. Every class here is
 // a complete literal so Tailwind's scanner finds it.

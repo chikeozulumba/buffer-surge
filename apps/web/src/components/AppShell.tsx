@@ -128,7 +128,7 @@ export function AppShell({
       {/* ── Top bar ──────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-50 border-line border-b bg-paper">
         <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-6 px-[clamp(16px,3.5vw,44px)] max-[860px]:h-14 max-[860px]:px-4">
-          <Link aria-label="Pulse home" className="no-underline hover:no-underline" to="/posts">
+          <Link aria-label="Surge home" className="no-underline hover:no-underline" to="/posts">
             <Wordmark />
           </Link>
           <nav

@@ -1,4 +1,4 @@
-import { alert, pageTitle, spinner } from "@pulse/ui";
+import { alert, pageTitle, spinner } from "@surge/ui";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { IconAlert } from "./icons";
@@ -48,7 +48,7 @@ export function ErrorAlert({ children }: { children: ReactNode }) {
   );
 }
 
-// The Pulse mark (public/logo.svg) and name.
+// The Surge mark (public/logo.svg) and name.
 export function Wordmark({
   className,
   iconOnly = false,
@@ -64,7 +64,7 @@ export function Wordmark({
       )}
     >
       <img alt="" className="size-7 flex-none" height={28} src="/logo.svg" width={28} />
-      {!iconOnly && <span>Pulse</span>}
+      {!iconOnly && <span>Surge</span>}
     </span>
   );
 }

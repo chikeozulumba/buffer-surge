@@ -1,5 +1,5 @@
-import type { Db } from "@pulse/db";
-import * as schema from "@pulse/db/schema";
+import type { Db } from "@surge/db";
+import * as schema from "@surge/db/schema";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
@@ -19,7 +19,7 @@ export function createAuth(db: Db, env: AuthEnv, opts: { fetch?: typeof fetch } 
     trustedOrigins: [env.BETTER_AUTH_URL],
     database: drizzleAdapter(db, { provider: "pg", schema }),
     // "Sign in with Buffer" is the only way in: no email/password.
-    // The first sign-in creates the Pulse user; user.name is the Buffer name.
+    // The first sign-in creates the Surge user; user.name is the Buffer name.
     account: {
       // Buffer access and refresh tokens are encrypted at rest.
       encryptOAuthTokens: true,

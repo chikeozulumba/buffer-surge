@@ -1,4 +1,4 @@
-import { schema } from "@pulse/db";
+import { schema } from "@surge/db";
 import { eq } from "drizzle-orm";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -80,7 +80,7 @@ describe("Sign in with Buffer", () => {
     const url = await startSignIn(jar());
     expect(`${url.origin}${url.pathname}`).toBe(BUFFER_AUTHORIZE_URL);
     const p = url.searchParams;
-    expect(p.get("client_id")).toBe("pulse-test-client");
+    expect(p.get("client_id")).toBe("surge-test-client");
     expect(p.get("response_type")).toBe("code");
     expect(p.get("redirect_uri")).toBe(`${TEST_ORIGIN}/api/auth/callback/buffer`);
     expect(p.get("scope")?.split(" ").sort()).toEqual([
@@ -110,8 +110,8 @@ describe("Sign in with Buffer", () => {
     expect(tokenReq).toMatchObject({
       grant_type: "authorization_code",
       code: "valid-code",
-      client_id: "pulse-test-client",
-      client_secret: "pulse-test-secret",
+      client_id: "surge-test-client",
+      client_secret: "surge-test-secret",
       redirect_uri: `${TEST_ORIGIN}/api/auth/callback/buffer`,
     });
     expect(tokenReq?.code_verifier).toBeTruthy();

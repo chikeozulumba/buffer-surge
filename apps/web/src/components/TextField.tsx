@@ -1,4 +1,4 @@
-import { field, input } from "@pulse/ui";
+import { field, input } from "@surge/ui";
 import { type InputHTMLAttributes, useId } from "react";
 import { cn } from "@/lib/utils";
 

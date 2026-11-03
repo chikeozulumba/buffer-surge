@@ -31,3 +31,5 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: true
   workerd: true
+  # Only used in Node tests; its postinstall copies a browser service worker.
+  msw: false

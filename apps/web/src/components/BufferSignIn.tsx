@@ -1,6 +1,6 @@
 import { Login03Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { button } from "@pulse/ui";
+import { button } from "@surge/ui";
 import { useState } from "react";
 import { toast } from "@/components/ui/sonner";
 import { authClient } from "@/lib/auth-client";
@@ -9,7 +9,7 @@ import { Spinner } from "./ui";
 // Starts "Sign in with Buffer": the API redirects to Buffer's consent screen
 // (read-only scopes), then back to /api/auth/callback/buffer, which creates
 // the session and lands on `callbackURL`. The first sign-in creates the
-// Pulse account.
+// Surge account.
 export function BufferSignInButton({ redirectTo = "/posts" }: { redirectTo?: string }) {
   const [busy, setBusy] = useState(false);
 
@@ -50,7 +50,7 @@ export function BufferSignInButton({ redirectTo = "/posts" }: { redirectTo?: str
 
 // Better Auth sends errors back as ?error=<code> on the errorCallbackURL.
 const ERRORS: Record<string, string> = {
-  access_denied: "You cancelled on Buffer, so Pulse wasn't connected.",
+  access_denied: "You cancelled on Buffer, so Surge wasn't connected.",
   state_mismatch: "That sign-in link expired. Try again.",
   please_restart_the_process: "That sign-in link expired. Try again.",
 };

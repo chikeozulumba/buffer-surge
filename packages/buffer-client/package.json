@@ -1,5 +1,5 @@
 {
-  "name": "@pulse/buffer-client",
+  "name": "@surge/buffer-client",
   "private": true,
   "type": "module",
   "exports": {

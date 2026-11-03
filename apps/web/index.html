@@ -10,7 +10,7 @@
       (() => {
         let theme = "light";
         try {
-          const saved = localStorage.getItem("pulse.theme");
+          const saved = localStorage.getItem("surge.theme");
           const dark = matchMedia("(prefers-color-scheme: dark)").matches;
           theme = ["light", "dark", "black"].includes(saved) ? saved : dark ? "dark" : "light";
         } catch {}
@@ -19,7 +19,7 @@
       })();
     </script>
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-    <title>Pulse</title>
+    <title>Surge</title>
   </head>
   <body>
     <div id="root"></div>

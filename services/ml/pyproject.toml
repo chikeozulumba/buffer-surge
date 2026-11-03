@@ -1,7 +1,7 @@
 [project]
-name = "pulse-ml"
+name = "surge-ml"
 version = "0.1.0"
-description = "Pulse forecasting service"
+description = "Surge forecasting service"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "bullmq>=2.15",
@@ -17,7 +17,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["pulse_ml"]
+packages = ["surge_ml"]
 
 [tool.ruff]
 line-length = 100
@@ -34,7 +34,7 @@ ignore = ["ANN401"]
 python_version = "3.12"
 strict = true
 ignore_missing_imports = true
-packages = ["pulse_ml"]
+packages = ["surge_ml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

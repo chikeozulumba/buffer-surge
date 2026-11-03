@@ -1,4 +1,4 @@
-import { parseEnv } from "@pulse/shared";
+import { parseEnv } from "@surge/shared";
 import { z } from "zod";
 
 export const envSchema = z.object({

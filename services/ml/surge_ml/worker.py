@@ -7,10 +7,10 @@ from typing import Any
 
 from bullmq import Job, Worker
 
-from pulse_ml.queues import ForecastPayload, Queues, TrainPayload
-from pulse_ml.settings import load_settings
+from surge_ml.queues import ForecastPayload, Queues, TrainPayload
+from surge_ml.settings import load_settings
 
-log = logging.getLogger("pulse_ml")
+log = logging.getLogger("surge_ml")
 
 
 async def handle_forecast(job: Job, _token: str) -> dict[str, Any]:

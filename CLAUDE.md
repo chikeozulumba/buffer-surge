@@ -1,6 +1,6 @@
-# Pulse build spec for a Claude coding agent
+# Surge build spec for a Claude coding agent
 
-This tab tells a Claude coding agent (e.g. Claude Code) how to build Pulse on your machine: what to build, in what order, and how to check each step. Export it as Markdown and save it as `CLAUDE.md` at the repository root. The product spec tab stays the source of truth for behaviour.
+This tab tells a Claude coding agent (e.g. Claude Code) how to build Surge on your machine: what to build, in what order, and how to check each step. Export it as Markdown and save it as `CLAUDE.md` at the repository root. The product spec tab stays the source of truth for behaviour.
 
 ## Ground rules for the agent
 
@@ -9,7 +9,7 @@ This tab tells a Claude coding agent (e.g. Claude Code) how to build Pulse on yo
 - **No secrets in code.** Read them from `.env`; keep `.env.example` current.
 - **Ask before** adding a dependency not listed here, changing the schema outside a migration, or calling paid APIs (X, trend vendor, LLMs) outside recorded test fixtures.
 - **One milestone at a time.** Finish with typecheck, lint and tests passing, then commit as `M<n>: <summary>`.
-- **UI work:** use the Pulse design system in `packages/ui` (ported from MeetPay's: tokens in `theme.css`, class recipes in `recipes.ts`). Google Sans (Fontsource), the "Violet & Mint" palette from webgradients.com, Hugeicons, Sonner toasts (`apps/web/src/components/ui/sonner.tsx`), and a white top bar for navigation. Don't add a component library.
+- **UI work:** use the Surge design system in `packages/ui` (ported from MeetPay's: tokens in `theme.css`, class recipes in `recipes.ts`). Google Sans (Fontsource), the "Violet & Mint" palette from webgradients.com, Hugeicons, Sonner toasts (`apps/web/src/components/ui/sonner.tsx`), and a white top bar for navigation. Don't add a component library.
 - **Code style:** TypeScript strict mode, zod at every boundary, no `any`; Python typed, formatted with ruff.
 
 ## Machine prerequisites
@@ -22,9 +22,9 @@ This tab tells a Claude coding agent (e.g. Claude Code) how to build Pulse on yo
 ## Repository layout
 
 ```text
-pulse/
+surge/
 ├─ apps/
-│  ├─ web/            React + Vite SPA on @pulse/ui; worker/index.ts forwards /api/* to Railway
+│  ├─ web/            React + Vite SPA on @surge/ui; worker/index.ts forwards /api/* to Railway
 │  ├─ api/            Hono API on Node: routes, Better Auth, exports
 │  └─ worker/         BullMQ workers: Buffer sync, trend polling, metric snapshots, re-checks
 ├─ services/
@@ -47,7 +47,7 @@ pnpm install
 docker compose up -d          # Postgres 18 (TimescaleDB + pgvector) on 5432, Redis on 6379
 pnpm db:migrate               # drizzle-kit migrate, then custom SQL migrations
 pnpm dev                      # turbo: web on :5173, api on :3000, Node workers
-uv run --directory services/ml python -m pulse_ml.worker
+uv run --directory services/ml python -m surge_ml.worker
 ```
 
 In development the Vite dev server (with the Cloudflare plugin) runs the same Worker that forwards `/api/*` to `http://localhost:3000`, so cookies behave as in production.
@@ -74,12 +74,12 @@ In development the Vite dev server (with the Cloudflare plugin) runs the same Wo
 
 ### Front end (`apps/web`)
 
-1. Vite + React + TypeScript with `@cloudflare/vite-plugin` and `wrangler`. Styling is Tailwind v4 on `@pulse/ui` (`@import "@pulse/ui/theme.css"` and `@source` the package so recipes generate).
+1. Vite + React + TypeScript with `@cloudflare/vite-plugin` and `wrangler`. Styling is Tailwind v4 on `@surge/ui` (`@import "@surge/ui/theme.css"` and `@source` the package so recipes generate).
 2. Google Sans is self-hosted with `@fontsource-variable/google-sans` and set as `--font-sans` and `--font-display` in `theme.css`. Themes: light, dark and pitch black via `<html data-theme>` (`src/lib/theme.ts`).
 3. `wrangler.jsonc`: `main: "worker/index.ts"`, `assets.not_found_handling: "single-page-application"`, `assets.run_worker_first: ["/api/*"]`. The Worker is a tiny Hono app that forwards `/api/*` to `API_ORIGIN`, keeping method, body, headers and cookies.
 4. Routes (TanStack Router): `/signup`, `/login`, `/connect`, `/posts`, `/posts/:id`, `/trends`, `/exports`, `/settings`.
-5. Sign-in and sign-up are one button, **Sign in with Buffer**: `authClient.signIn.social({ provider: "buffer", callbackURL, errorCallbackURL: "/login" })`. The first sign-in creates the Pulse account. `/login?error=…` shows a Sonner toast. No email/password and no other providers.
-6. `/posts/:id` shows the 7-day forecast band, drivers, country map, best slots, sensitive-moment flag, and forecast vs actual. Charts use Recharts with the `@pulse/ui` colour tokens (primary violet, accent mint); the map uses d3-geo with world-atlas TopoJSON.
+5. Sign-in and sign-up are one button, **Sign in with Buffer**: `authClient.signIn.social({ provider: "buffer", callbackURL, errorCallbackURL: "/login" })`. The first sign-in creates the Surge account. `/login?error=…` shows a Sonner toast. No email/password and no other providers.
+6. `/posts/:id` shows the 7-day forecast band, drivers, country map, best slots, sensitive-moment flag, and forecast vs actual. Charts use Recharts with the `@surge/ui` colour tokens (primary violet, accent mint); the map uses d3-geo with world-atlas TopoJSON.
 7. Auth client: `createAuthClient({ baseURL: window.location.origin })`.
 
 ### API (`apps/api`)

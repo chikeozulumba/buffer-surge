@@ -1,14 +1,14 @@
 // The dashboard's colour theme: light, dark, pitch black, or the device's
 // setting ("system", the default). The choice is kept in this browser
 // (localStorage) and applied as <html data-theme="light|dark|black">;
-// the colours live in @pulse/ui's theme.css. index.html applies the
+// the colours live in @surge/ui's theme.css. index.html applies the
 // saved theme before first paint, so a dark page never flashes white.
 import { useSyncExternalStore } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark" | "black";
 export type Theme = "light" | "dark" | "black";
 
-const KEY = "pulse.theme";
+const KEY = "surge.theme";
 const CHOICES: ThemeChoice[] = ["system", "light", "dark", "black"];
 // The browser bar colour for each theme (<meta name="theme-color">).
 const BAR: Record<Theme, string> = { light: "#f7fdfb", dark: "#0b1120", black: "#000000" };

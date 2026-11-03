@@ -1,0 +1,33 @@
+packages:
+  - apps/*
+  - packages/*
+minimumReleaseAgeExclude:
+  - "@cloudflare/workerd-darwin-64@1.20261103.1"
+  - "@cloudflare/workerd-darwin-arm64@1.20261103.1"
+  - "@cloudflare/workerd-linux-64@1.20261103.1"
+  - "@cloudflare/workerd-linux-arm64@1.20261103.1"
+  - "@cloudflare/workerd-windows-64@1.20261103.1"
+  - "@tailwindcss/node@4.3.4"
+  - "@tailwindcss/oxide-android-arm64@4.3.4"
+  - "@tailwindcss/oxide-darwin-arm64@4.3.4"
+  - "@tailwindcss/oxide-darwin-x64@4.3.4"
+  - "@tailwindcss/oxide-freebsd-x64@4.3.4"
+  - "@tailwindcss/oxide-linux-arm-gnueabihf@4.3.4"
+  - "@tailwindcss/oxide-linux-arm64-gnu@4.3.4"
+  - "@tailwindcss/oxide-linux-arm64-musl@4.3.4"
+  - "@tailwindcss/oxide-linux-x64-gnu@4.3.4"
+  - "@tailwindcss/oxide-linux-x64-musl@4.3.4"
+  - "@tailwindcss/oxide-wasm32-wasi@4.3.4"
+  - "@tailwindcss/oxide-win32-arm64-msvc@4.3.4"
+  - "@tailwindcss/oxide-win32-x64-msvc@4.3.4"
+  - "@tailwindcss/oxide@4.3.4"
+  - "@tailwindcss/vite@4.3.4"
+  - miniflare@5.20261103.0-beta
+  - tailwindcss@4.3.4
+  - workerd@1.20261103.1
+  - wrangler@4.157.0
+
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: true
+  workerd: true

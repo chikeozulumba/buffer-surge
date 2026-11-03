@@ -29,7 +29,9 @@ jobs:
       DATABASE_URL: postgres://pulse:pulse@localhost:5432/pulse
       REDIS_URL: redis://localhost:6379
       BETTER_AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
-      BETTER_AUTH_URL: http://localhost:5173
+      BETTER_AUTH_URL: https://localhost:5173
+      BUFFER_CLIENT_ID: ci-client
+      BUFFER_CLIENT_SECRET: ci-secret
       ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     steps:
       - uses: actions/checkout@v4

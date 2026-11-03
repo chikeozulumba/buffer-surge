@@ -10,14 +10,17 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.6",
+    "@pulse/buffer-client": "workspace:*",
     "@pulse/db": "workspace:*",
     "@pulse/shared": "workspace:*",
     "better-auth": "1.7.15",
+    "drizzle-orm": "0.45.4",
     "hono": "4.13.16",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "msw": "2.15.0",
     "vitest": "5.1.0"
   }
 }

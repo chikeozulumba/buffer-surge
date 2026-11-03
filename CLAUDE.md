@@ -54,19 +54,21 @@ In development the Vite dev server (with the Cloudflare plugin) runs the same Wo
 
 ### Environment variables
 
-| Variable                | Used by         | Notes                                                                             |
-| ----------------------- | --------------- | --------------------------------------------------------------------------------- |
-| `DATABASE_URL`          | api, worker, ml | Postgres connection string                                                        |
-| `REDIS_URL`             | api, worker, ml | BullMQ connection                                                                 |
-| `BETTER_AUTH_SECRET`    | api             | 32+ random characters (`openssl rand -base64 32`)                                 |
-| `BETTER_AUTH_URL`       | api             | Public web origin, e.g. `https://app.example.com`; `http://localhost:5173` in dev |
-| `ENCRYPTION_KEY`        | api, worker     | 32-byte key for AES-256-GCM encryption of Buffer keys                             |
-| `API_ORIGIN`            | web Worker      | Railway API URL the Worker forwards to                                            |
-| `ANTHROPIC_API_KEY`     | ml              | Claude Haiku 5.5 (`claude-haiku-5-5`)                                             |
-| `OPENROUTER_API_KEY`    | ml              | Jev (`typesafe/jev-1.13`)                                                         |
-| `TRENDS_VENDOR_API_KEY` | worker          | Keyword interest by country                                                       |
-| `X_BEARER_TOKEN`        | worker          | Release 2 only                                                                    |
-| `SENTRY_DSN`            | all             | Error tracking                                                                    |
+| Variable                | Used by         | Notes                                                                                                                       |
+| ----------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`          | api, worker, ml | Postgres connection string                                                                                                  |
+| `REDIS_URL`             | api, worker, ml | BullMQ connection                                                                                                           |
+| `BETTER_AUTH_SECRET`    | api             | 32+ random characters (`openssl rand -base64 32`)                                                                           |
+| `BETTER_AUTH_URL`       | api             | Public web origin, e.g. `https://app.example.com`; `https://localhost:5173` in dev (Buffer requires HTTPS redirects)        |
+| `BUFFER_CLIENT_ID`      | api             | Buffer OAuth app client (Settings → API → App Clients), Private type                                                        |
+| `BUFFER_CLIENT_SECRET`  | api             | Secret for that client; server-side only                                                                                    |
+| `ENCRYPTION_KEY`        | api, worker     | 32-byte key for AES-256-GCM encryption at rest (Buffer OAuth tokens are encrypted by Better Auth with `BETTER_AUTH_SECRET`) |
+| `API_ORIGIN`            | web Worker      | Railway API URL the Worker forwards to                                                                                      |
+| `ANTHROPIC_API_KEY`     | ml              | Claude Haiku 5.5 (`claude-haiku-5-5`)                                                                                       |
+| `OPENROUTER_API_KEY`    | ml              | Jev (`typesafe/jev-1.13`)                                                                                                   |
+| `TRENDS_VENDOR_API_KEY` | worker          | Keyword interest by country                                                                                                 |
+| `X_BEARER_TOKEN`        | worker          | Release 2 only                                                                                                              |
+| `SENTRY_DSN`            | all             | Error tracking                                                                                                              |
 
 ## Implementation notes
 
@@ -76,17 +78,17 @@ In development the Vite dev server (with the Cloudflare plugin) runs the same Wo
 2. Google Sans is self-hosted with `@fontsource-variable/google-sans` and set as `--font-sans` and `--font-display` in `theme.css`. Themes: light, dark and pitch black via `<html data-theme>` (`src/lib/theme.ts`).
 3. `wrangler.jsonc`: `main: "worker/index.ts"`, `assets.not_found_handling: "single-page-application"`, `assets.run_worker_first: ["/api/*"]`. The Worker is a tiny Hono app that forwards `/api/*` to `API_ORIGIN`, keeping method, body, headers and cookies.
 4. Routes (TanStack Router): `/signup`, `/login`, `/connect`, `/posts`, `/posts/:id`, `/trends`, `/exports`, `/settings`.
-5. Sign-up form (`TextField` on the `field`/`input` recipes; field errors inline, request failures as Sonner toasts): full name, email and password, validated with zod (name 1–100 characters, a valid email, password 8–128 characters), then `authClient.signUp.email({ name, email, password })`. Sign-in form: email and password, then `authClient.signIn.email({ email, password })`. No social sign-in buttons.
+5. Sign-in and sign-up are one button, **Sign in with Buffer**: `authClient.signIn.social({ provider: "buffer", callbackURL, errorCallbackURL: "/login" })`. The first sign-in creates the Pulse account. `/login?error=…` shows a Sonner toast. No email/password and no other providers.
 6. `/posts/:id` shows the 7-day forecast band, drivers, country map, best slots, sensitive-moment flag, and forecast vs actual. Charts use Recharts with the `@pulse/ui` colour tokens (primary violet, accent mint); the map uses d3-geo with world-atlas TopoJSON.
 7. Auth client: `createAuthClient({ baseURL: window.location.origin })`.
 
 ### API (`apps/api`)
 
 1. Hono on `@hono/node-server`. Mount Better Auth with `app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))`; set `trustedOrigins: [BETTER_AUTH_URL]`.
-2. Better Auth config: `drizzleAdapter(db, { provider: "pg" })` and `emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 }`. No social providers. The full name is stored in `user.name`.
+2. Better Auth config: `drizzleAdapter(db, { provider: "pg" })`, the `genericOAuth` plugin with one provider, `buffer` (`apps/api/src/buffer-oauth.ts`): authorization code + PKCE (S256) against `https://auth.buffer.com/auth` and `/token`, client secret sent in the body, scopes `account:read posts:read offline_access` only (read-only), and `getUserInfo` reading the allow-listed `account` query (Buffer has no OpenID Connect). `account.encryptOAuthTokens: true`. The Buffer name is stored in `user.name` (falling back to the email's local part). Callback: `/api/auth/callback/buffer`.
 3. A session middleware protects every other `/api/*` route and scopes queries to the signed-in user.
-4. Endpoints match the product spec's Internal API table. `POST /api/connections` verifies a Buffer key with one read query before saving it encrypted.
-5. Password reset and email verification need an email provider, so they are left out of release 1. Ask before adding one.
+4. Endpoints match the product spec's Internal API table. The Buffer connection is the OAuth grant from sign-in: the encrypted access and refresh tokens live in Better Auth's `account` row (`providerId = "buffer"`). Access tokens last about an hour; refresh tokens are single-use and reusing one revokes the grant, so all refreshes must go through one serialized component (e.g. a per-account lock in the worker).
+5. No passwords, so no password reset or email verification flows.
 
 ### Database (`packages/db`)
 
@@ -116,16 +118,16 @@ Queue names and payload schemas live in `packages/shared` and are mirrored in Py
 
 ## Milestones
 
-| #   | Build                                                                                       | Done when                                                                                       |
-| --- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| M0  | Monorepo, Docker Compose, CI (lint, typecheck, test)                                        | `pnpm dev` starts all apps; CI is green                                                         |
-| M1  | Drizzle migrations; Better Auth (full name, email, password); sign-in UI through the Worker | A user can sign up, sign in and out at localhost:5173; migrations apply to an empty database    |
-| M2  | Buffer connection, encrypted keys, `buffer-sync`, posts list                                | Drafts, scheduled and sent posts appear; the allow-list test rejects any mutation               |
-| M3  | RSS poller, vendor adapter (fake first), Trends page                                        | Trends refresh hourly and show with an expiry clock                                             |
-| M4  | `metric-snapshot` job                                                                       | `post_metrics_daily` fills for days 0–7 (fixture-backed in tests)                               |
-| M5  | ML v1: extraction, Jev flags, embeddings, baseline + LightGBM, `forecast` job               | Every post gets P10/P50/P90 and drivers; the backtest script prints error vs the naive baseline |
-| M6  | Post detail page, best slots, sensitive flag, forecast vs actual, pre-publish re-check      | Release 1 acceptance criteria in the product spec pass                                          |
-| M7  | CSV/PDF exports; deploy to Railway and Cloudflare                                           | Production smoke test passes end to end                                                         |
+| #   | Build                                                                                                  | Done when                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| M0  | Monorepo, Docker Compose, CI (lint, typecheck, test)                                                   | `pnpm dev` starts all apps; CI is green                                                                      |
+| M1  | Drizzle migrations; Better Auth with Sign in with Buffer (OAuth + PKCE); sign-in UI through the Worker | A user can sign in with Buffer and sign out at https://localhost:5173; migrations apply to an empty database |
+| M2  | Buffer token refresh (serialized), `buffer-sync`, posts list                                           | Drafts, scheduled and sent posts appear; the allow-list test rejects any mutation                            |
+| M3  | RSS poller, vendor adapter (fake first), Trends page                                                   | Trends refresh hourly and show with an expiry clock                                                          |
+| M4  | `metric-snapshot` job                                                                                  | `post_metrics_daily` fills for days 0–7 (fixture-backed in tests)                                            |
+| M5  | ML v1: extraction, Jev flags, embeddings, baseline + LightGBM, `forecast` job                          | Every post gets P10/P50/P90 and drivers; the backtest script prints error vs the naive baseline              |
+| M6  | Post detail page, best slots, sensitive flag, forecast vs actual, pre-publish re-check                 | Release 1 acceptance criteria in the product spec pass                                                       |
+| M7  | CSV/PDF exports; deploy to Railway and Cloudflare                                                      | Production smoke test passes end to end                                                                      |
 
 Release 2 and 3 features (X data, caption variants, competitor benchmark, media kit, boost link) start only after you approve them.
 
@@ -134,7 +136,7 @@ Release 2 and 3 features (X data, caption variants, competitor benchmark, media 
 - Vitest for unit and integration tests, against the Docker Compose Postgres and Redis.
 - Buffer, RSS, vendor and X calls are mocked with recorded fixtures (MSW); no live keys in tests.
 - pytest for `services/ml`, including a backtest on a synthetic dataset.
-- One Playwright smoke test: sign in, connect a mocked Buffer key, open a forecast.
+- One Playwright smoke test: sign in with a mocked Buffer OAuth flow, open a forecast.
 
 ## Deployment
 

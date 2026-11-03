@@ -1,71 +1,48 @@
-import { button } from "@pulse/ui";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { AuthCard } from "@/components/AuthCard";
-import { TextField } from "@/components/TextField";
-import { Spinner } from "@/components/ui";
+import { BufferSignInButton, signInErrorMessage } from "@/components/BufferSignIn";
 import { toast } from "@/components/ui/sonner";
-import { authClient } from "@/lib/auth-client";
-import { type FieldErrors, parseForm, signInSchema } from "@/lib/auth-schemas";
 
-export function LoginPage({ redirectTo }: { redirectTo?: string | undefined }) {
+const safePath = (p: string | undefined) =>
+  p?.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") ? p : "/posts";
+
+export function LoginPage({
+  redirectTo,
+  error,
+  mode = "sign-in",
+}: {
+  redirectTo?: string | undefined;
+  error?: string | undefined;
+  mode?: "sign-in" | "sign-up";
+}) {
   const navigate = useNavigate();
-  const router = useRouter();
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [busy, setBusy] = useState(false);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const parsed = parseForm(signInSchema, event.currentTarget);
-    if (parsed.errors) return setErrors(parsed.errors);
-    setErrors({});
-    setBusy(true);
-    const { error } = await authClient.signIn.email(parsed.data);
-    setBusy(false);
-    if (error) {
-      toast.error("Couldn't sign you in", {
-        description: "That email and password don't match an account.",
-      });
-      return;
-    }
-    await router.invalidate();
-    const safe = redirectTo?.startsWith("/") && !redirectTo.startsWith("//");
-    await navigate({ to: safe ? redirectTo : "/posts" });
-  }
+  // Show a failed sign-in once, then drop ?error from the URL.
+  useEffect(() => {
+    if (!error) return;
+    toast.error("Couldn't sign you in", {
+      id: "sign-in-error",
+      description: signInErrorMessage(error),
+    });
+    void navigate({
+      to: "/login",
+      search: (prev) => ({ ...prev, error: undefined }),
+      replace: true,
+    });
+  }, [error, navigate]);
 
   return (
     <AuthCard
-      footer={
-        <>
-          New to Pulse? <Link to="/signup">Create an account</Link>
-        </>
+      footer="Pulse only reads your Buffer account and posts. It never posts or changes anything."
+      subtitle={
+        mode === "sign-up"
+          ? "Use your Buffer account to get started. Pulse will forecast how your posts perform."
+          : "Forecast how your Buffer posts will perform."
       }
-      subtitle="Welcome back."
-      title="Sign in"
+      title={mode === "sign-up" ? "Create your Pulse account" : "Sign in to Pulse"}
     >
-      <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
-        <TextField
-          autoComplete="email"
-          error={errors.email?.[0]}
-          label="Email"
-          name="email"
-          type="email"
-        />
-        <TextField
-          autoComplete="current-password"
-          error={errors.password?.[0]}
-          label="Password"
-          name="password"
-          type="password"
-        />
-        <button
-          className={button({ variant: "primary", block: true })}
-          disabled={busy}
-          type="submit"
-        >
-          {busy ? <Spinner /> : "Sign in"}
-        </button>
-      </form>
+      <BufferSignInButton redirectTo={safePath(redirectTo)} />
     </AuthCard>
   );
 }

@@ -6,5 +6,7 @@ const { db } = createDb(process.env.DATABASE_URL ?? "postgres://pulse:pulse@loca
 
 export const auth = createAuth(db, {
   BETTER_AUTH_SECRET: "x".repeat(32),
-  BETTER_AUTH_URL: "http://localhost:5173",
+  BETTER_AUTH_URL: "https://localhost:5173",
+  BUFFER_CLIENT_ID: "x",
+  BUFFER_CLIENT_SECRET: "x",
 });

@@ -13,7 +13,8 @@ Forecasts how Buffer posts will perform over their first 7 days, with drivers, t
 ## Local development
 
 ```bash
-cp .env.example .env                     # then fill in secrets
+cp .env.example .env                     # then fill in secrets (incl. BUFFER_CLIENT_ID/SECRET)
+pnpm --filter @pulse/web certs           # self-signed https://localhost cert
 cp apps/web/.dev.vars.example apps/web/.dev.vars
 pnpm install
 docker compose up -d                     # Postgres 18 (TimescaleDB + pgvector), Redis
@@ -22,20 +23,23 @@ pnpm dev                                 # web :5173, api :3000, Node workers
 uv run --directory services/ml python -m pulse_ml.worker
 ```
 
-Open http://localhost:5173. The Vite dev server runs the Cloudflare Worker (`apps/web/worker`), which forwards `/api/*` to `API_ORIGIN`, so cookies behave as in production.
+Open https://localhost:5173 (after `pnpm --filter @pulse/web certs`). The Vite dev server runs the Cloudflare Worker (`apps/web/worker`), which forwards `/api/*` to `API_ORIGIN`, so cookies behave as in production.
 
-**Port clashes:** if 5432 or 6379 are taken, set `PG_HOST_PORT` / `REDIS_HOST_PORT` in `.env` (Docker Compose reads it) and update `DATABASE_URL` / `REDIS_URL` to match. Run the web app on another port with `WEB_PORT=5180 pnpm dev`, and set `BETTER_AUTH_URL` to that origin.
+**Port clashes:** if 5432 or 6379 are taken, set `PG_HOST_PORT` / `REDIS_HOST_PORT` in `.env` (Docker Compose reads it) and update `DATABASE_URL` / `REDIS_URL` to match. Run the web app on another port with `WEB_PORT=5180 pnpm dev`, and set `BETTER_AUTH_URL` to that origin (and register its callback URI in Buffer).
 
-## Auth
+## Auth: Sign in with Buffer
 
-Better Auth (email and password only; the full name is stored in `user.name`) is mounted at `/api/auth/*` in `apps/api`. Every other `/api/*` route needs a session. Password reset and email verification are out of release 1 because they need an email provider.
+Pulse has no passwords. Users sign in with their Buffer account through OAuth 2.0 (authorization code + PKCE). Better Auth's `genericOAuth` plugin drives the flow, and the provider is defined in `apps/api/src/buffer-oauth.ts`. The first sign-in creates the Pulse user. The grant is read-only (`account:read posts:read offline_access`), and its tokens are stored encrypted in the `account` table. The same grant is what `buffer-sync` reads posts with.
 
-To regenerate the auth tables after changing the Better Auth config:
+**One-time setup**
 
-```bash
-cd apps/api && npx @better-auth/cli@latest generate --config better-auth.config.ts --output ../../packages/db/src/schema/auth.ts
-pnpm db:generate --name <change>
-```
+1. In Buffer, open **Settings → API → App Clients → New Client**. Choose **Private**, select the scopes `account:read`, `posts:read` and `offline_access`, and add the redirect URI `https://localhost:5173/api/auth/callback/buffer` (and your production origin's equivalent).
+2. Put the client ID and secret in `.env` as `BUFFER_CLIENT_ID` and `BUFFER_CLIENT_SECRET`.
+3. Buffer only redirects to HTTPS, even on localhost. Run `pnpm --filter @pulse/web certs` once to create a self-signed certificate. Vite then serves https://localhost:5173. Accept the browser warning, or trust `apps/web/.certs/cert.pem` in Keychain Access.
+
+Tests never call Buffer: `apps/api/src/fixtures/buffer.ts` serves the token endpoint and the `account` query through MSW.
+
+`packages/buffer-client` is the only way to talk to Buffer's GraphQL API. It sends allow-listed read queries only, and any mutation throws.
 
 ## UI
 

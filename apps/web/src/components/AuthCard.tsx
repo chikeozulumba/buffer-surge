@@ -24,7 +24,7 @@ export function AuthCard({
         </div>
         {children}
       </div>
-      <p className="mt-5 text-ink-2 text-sm">{footer}</p>
+      <p className="mt-5 max-w-[400px] text-center text-ink-3 text-sm">{footer}</p>
     </div>
   );
 }

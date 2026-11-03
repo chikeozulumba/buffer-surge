@@ -13,7 +13,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { authClient, type SessionData } from "@/lib/auth-client";
 import { LoginPage } from "./routes/login";
 import { PlaceholderPage, SettingsPage } from "./routes/placeholder";
-import { SignUpPage } from "./routes/signup";
 
 type RouterContext = { getSession: () => Promise<SessionData | null> };
 
@@ -34,17 +33,17 @@ const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/signup",
   beforeLoad: redirectIfSignedIn,
-  component: SignUpPage,
+  component: () => <LoginPage mode="sign-up" />,
 });
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
-  validateSearch: z.object({ redirect: z.string().optional() }),
+  validateSearch: z.object({ redirect: z.string().optional(), error: z.string().optional() }),
   beforeLoad: redirectIfSignedIn,
   component: function Login() {
-    const { redirect } = loginRoute.useSearch();
-    return <LoginPage redirectTo={redirect} />;
+    const { redirect, error } = loginRoute.useSearch();
+    return <LoginPage error={error} redirectTo={redirect} />;
   },
 });
 
@@ -89,7 +88,11 @@ const connectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/connect",
   component: () => (
-    <SettingsPage description={"Connect a Buffer API key (read-only) to import posts."} />
+    <SettingsPage
+      description={
+        "Connected through Sign in with Buffer, with read-only access to your account and posts."
+      }
+    />
   ),
 });
 const postsRoute = createRoute({
@@ -115,7 +118,9 @@ const exportsRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/settings",
-  component: () => <SettingsPage description="Your name, email and password." />,
+  component: () => (
+    <SettingsPage description="Your name and email come from your Buffer account." />
+  ),
 });
 
 const routeTree = rootRoute.addChildren([

@@ -16,3 +16,6 @@ __pycache__
 playwright-report
 test-results
 coverage
+
+# local https certs (apps/web)
+.certs

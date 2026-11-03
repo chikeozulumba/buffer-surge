@@ -14,7 +14,11 @@
       "!**/drizzle/meta",
       "!services",
       "!**/*.gen.*",
-      "!**/worker-configuration.d.ts"
+      "!**/worker-configuration.d.ts",
+      "!apps/web/src/components/ui",
+      "!apps/web/src/hooks",
+      "!apps/web/src/lib/composer-*.ts",
+      "!apps/web/src/lib/utils.ts"
     ]
   },
   "formatter": {

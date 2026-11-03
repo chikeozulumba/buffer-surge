@@ -1,8 +1,20 @@
 import { serve } from "@hono/node-server";
+import { createDb } from "@pulse/db";
 import { createApp } from "./app.ts";
-import { env } from "./env.ts";
+import { createAuth } from "./auth.ts";
+import { loadEnv } from "./env.ts";
 
-const app = createApp();
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+const env = loadEnv();
+const { db, sql } = createDb(env.DATABASE_URL);
+const app = createApp({ auth: createAuth(db, env) });
+
+const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`api listening on http://localhost:${info.port}`);
 });
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    server.close();
+    void sql.end().finally(() => process.exit(0));
+  });
+}

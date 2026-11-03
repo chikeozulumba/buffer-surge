@@ -16,7 +16,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["WEB_PORT", "PORT"]
+      "passThroughEnv": ["WEB_PORT", "PORT", "BETTER_AUTH_URL"]
     }
   }
 }

@@ -1,9 +1,37 @@
 import { Hono } from "hono";
 import { logger } from "hono/logger";
+import type { Auth } from "./auth.ts";
 
-export function createApp() {
-  const app = new Hono().basePath("/api");
-  app.use(logger());
+type Session = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
+
+export type AppEnv = {
+  Variables: {
+    user: Session["user"];
+    session: Session["session"];
+  };
+};
+
+export function createApp({ auth, log = true }: { auth: Auth; log?: boolean }) {
+  const app = new Hono<AppEnv>().basePath("/api");
+  if (log) app.use(logger());
+
   app.get("/health", (c) => c.json({ ok: true }));
+
+  app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw));
+
+  // Every other /api/* route requires a session; handlers scope queries to c.var.user.id.
+  app.use("*", async (c, next) => {
+    const result = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!result) return c.json({ error: "unauthorized" }, 401);
+    c.set("user", result.user);
+    c.set("session", result.session);
+    await next();
+  });
+
+  app.get("/me", (c) => {
+    const { id, name, email } = c.var.user;
+    return c.json({ id, name, email });
+  });
+
   return app;
 }

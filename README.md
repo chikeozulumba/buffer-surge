@@ -26,6 +26,21 @@ Open http://localhost:5173. The Vite dev server runs the Cloudflare Worker (`app
 
 **Port clashes:** if 5432 or 6379 are taken, set `PG_HOST_PORT` / `REDIS_HOST_PORT` in `.env` (Docker Compose reads it) and update `DATABASE_URL` / `REDIS_URL` to match. Run the web app on another port with `WEB_PORT=5180 pnpm dev`, and set `BETTER_AUTH_URL` to that origin.
 
+## Auth
+
+Better Auth (email and password only; the full name is stored in `user.name`) is mounted at `/api/auth/*` in `apps/api`. Every other `/api/*` route needs a session. Password reset and email verification are out of release 1 because they need an email provider.
+
+To regenerate the auth tables after changing the Better Auth config:
+
+```bash
+cd apps/api && npx @better-auth/cli@latest generate --config better-auth.config.ts --output ../../packages/db/src/schema/auth.ts
+pnpm db:generate --name <change>
+```
+
+## UI
+
+`apps/web` uses [coss ui](https://coss.com/ui) (Base UI + Tailwind v4). Add components with `pnpm dlx shadcn@latest add @coss/<name>`. Vendored files under `src/components/ui` are excluded from Biome. The coss agent skill lives in `.agents/skills/coss`.
+
 ## Checks
 
 ```bash

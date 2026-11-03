@@ -5,6 +5,7 @@ import {
   type ForecastPayload,
   type MetricSnapshotPayload,
   QUEUES,
+  type TrainPayload,
 } from "@surge/shared";
 import { Queue } from "bullmq";
 import { eq } from "drizzle-orm";
@@ -16,6 +17,7 @@ import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
   reconcileBufferSync,
+  reconcileTraining,
 } from "./schedule.ts";
 import { cleanup, createConnection, createTestDb } from "./test-utils.ts";
 
@@ -25,12 +27,19 @@ const prefix = `surge-test-${randomUUID().slice(0, 8)}`;
 const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection, prefix });
 const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection, prefix });
 const metricQueue = new Queue<MetricSnapshotPayload>(QUEUES.metricSnapshot, { connection, prefix });
+const trainQueue = new Queue<TrainPayload>(QUEUES.train, { connection, prefix });
 
 afterAll(async () => {
   await syncQueue.obliterate({ force: true });
   await forecastQueue.obliterate({ force: true });
   await metricQueue.obliterate({ force: true });
-  await Promise.all([syncQueue.close(), forecastQueue.close(), metricQueue.close()]);
+  await trainQueue.obliterate({ force: true });
+  await Promise.all([
+    syncQueue.close(),
+    forecastQueue.close(),
+    metricQueue.close(),
+    trainQueue.close(),
+  ]);
   connection.disconnect();
   await cleanup(db);
   await sql.end();
@@ -90,5 +99,15 @@ describe("metricSnapshotEnqueuer", () => {
     const day0 = delayed.find((j) => j.data.day === 0);
     expect(day0?.data).toEqual({ postId, day: 0 });
     expect(day0?.opts.delay).toBe(23 * 3_600_000);
+  });
+});
+
+describe("reconcileTraining", () => {
+  it("schedules training weekly on Sunday at 02:00 UTC", async () => {
+    await reconcileTraining(trainQueue);
+    await reconcileTraining(trainQueue);
+    const schedulers = await trainQueue.getJobSchedulers();
+    expect(schedulers).toHaveLength(1);
+    expect(schedulers[0]).toMatchObject({ key: "train-weekly", pattern: "0 2 * * 0", tz: "UTC" });
   });
 });

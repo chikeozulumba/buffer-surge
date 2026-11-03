@@ -1,0 +1,82 @@
+import {
+  boolean,
+  doublePrecision,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+  vector,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.ts";
+import { posts } from "./buffer.ts";
+
+/** Topics extracted from a post, each with its BGE-M3 embedding (1024 dims). */
+export const postTopics = pgTable(
+  "post_topics",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    topic: text("topic").notNull(),
+    embedding: vector("embedding", { dimensions: 1024 }).notNull(),
+    /** Which embedder produced it ("bge-m3" or "hash" offline): vectors from different ones don't compare. */
+    embedder: text("embedder").notNull(),
+    contentHash: text("content_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.topic] }),
+    index("post_topics_embedding_hnsw").using("hnsw", t.embedding.op("vector_cosine_ops")),
+  ],
+);
+
+export type ForecastDay = { day: number; p10: number; p50: number; p90: number };
+export type ForecastDriver = {
+  feature: string;
+  label: string;
+  /** Multiplicative effect on the day-7 median: 0.12 = +12%. */
+  effect: number;
+};
+export type MatchedTrend = { trendId: string; term: string; country: string; score: number };
+
+/**
+ * A 7-day forecast for one post: cumulative P10/P50/P90 of the target
+ * metric for days 0–7, what drives it, and the post's flags. A new row per
+ * forecast run, so forecast vs actual can be compared later.
+ */
+export const forecasts = pgTable(
+  "forecasts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** posts.content_hash the forecast was made for. */
+    contentHash: text("content_hash").notNull(),
+    reason: text("reason").notNull(),
+    /** Model version from /models, or "baseline-v1" for the cold-start rules. */
+    modelVersion: text("model_version").notNull(),
+    /** lightgbm | channel-baseline | service-prior */
+    method: text("method").notNull(),
+    /** The metric forecast (impressions, views or reach, by what the channel reports). */
+    targetMetric: text("target_metric").notNull(),
+    days: jsonb("days").$type<ForecastDay[]>().notNull(),
+    drivers: jsonb("drivers").$type<ForecastDriver[]>().notNull(),
+    explanation: text("explanation").notNull(),
+    topics: text("topics").array().notNull(),
+    sensitive: boolean("sensitive").default(false).notNull(),
+    sensitiveReason: text("sensitive_reason"),
+    trendRelevance: doublePrecision("trend_relevance").default(0).notNull(),
+    matchedTrends: jsonb("matched_trends").$type<MatchedTrend[]>().default([]).notNull(),
+    /** "live" when Haiku and Jev were called, "offline" for the built-in fallbacks. */
+    llmMode: text("llm_mode").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("forecasts_post_created_idx").on(t.postId, t.createdAt)],
+);

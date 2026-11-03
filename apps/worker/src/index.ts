@@ -7,6 +7,7 @@ import {
   type MetricSnapshotPayload,
   metricSnapshotPayload,
   QUEUES,
+  type TrainPayload,
   type TrendsKeywordPayload,
   type TrendsRssPayload,
   trendsKeywordPayload,
@@ -23,6 +24,7 @@ import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
   reconcileBufferSync,
+  reconcileTraining,
   reconcileTrends,
 } from "./schedule.ts";
 import { syncDecision } from "./sync-cadence.ts";
@@ -89,6 +91,7 @@ metricSnapshot.on("failed", (job, err) =>
 // ── Trends (M3) ──────────────────────────────────────────────────────
 const vendor = createTrendVendor({ apiKey: env.TRENDS_VENDOR_API_KEY });
 const trendsRssQueue = new Queue<TrendsRssPayload>(QUEUES.trendsRss, { connection });
+const trainQueue = new Queue<TrainPayload>(QUEUES.train, { connection });
 
 const trendsRss = new Worker<TrendsRssPayload>(
   QUEUES.trendsRss,
@@ -124,6 +127,11 @@ async function reconcile() {
   } catch (err) {
     console.error("trends reconcile failed", err);
   }
+  try {
+    await reconcileTraining(trainQueue);
+  } catch (err) {
+    console.error("training schedule failed", err);
+  }
 }
 await reconcile();
 // Picks up new sign-ins within a minute.
@@ -140,6 +148,7 @@ const closables: { close: () => Promise<void> }[] = [
   forecastQueue,
   metricQueue,
   trendsRssQueue,
+  trainQueue,
 ];
 
 async function shutdown() {

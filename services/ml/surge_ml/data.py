@@ -1,0 +1,210 @@
+"""Postgres reads and writes for the forecast pipeline (tables from packages/db)."""
+
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+import psycopg
+from psycopg.rows import dict_row
+
+from surge_ml.dataset import RawPost
+from surge_ml.embeddings import Vector, to_pgvector
+from surge_ml.features import DAYS, HistoryPost, PostInput, choose_target
+
+
+@dataclass(frozen=True)
+class PostRow:
+    id: str
+    user_id: str
+    channel_id: str
+    service: str
+    timezone: str | None
+    status: str
+    text: str
+    asset_types: list[str]
+    due_at: datetime | None
+    sent_at: datetime | None
+    content_hash: str
+    deleted: bool
+
+
+def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """select p.id::text, p.user_id, p.channel_id::text, p.service, c.timezone, p.status,
+                      p.text, p.assets, p.due_at, p.sent_at, p.content_hash,
+                      p.deleted_at is not null as deleted
+                 from posts p join buffer_channels c on c.id = p.channel_id
+                where p.id = %s""",
+            (post_id,),
+        )
+        r = cur.fetchone()
+    if not r:
+        return None
+    return PostRow(
+        id=r["id"],
+        user_id=r["user_id"],
+        channel_id=r["channel_id"],
+        service=r["service"],
+        timezone=r["timezone"],
+        status=r["status"],
+        text=r["text"],
+        asset_types=[str(a.get("mimeType", "")) for a in (r["assets"] or [])],
+        due_at=r["due_at"],
+        sent_at=r["sent_at"],
+        content_hash=r["content_hash"],
+        deleted=r["deleted"],
+    )
+
+
+def _curves(
+    rows: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, list[float | None]]], set[str]]:
+    """post id → metric → 8 cumulative values (None where a day is missing)."""
+    curves: dict[str, dict[str, list[float | None]]] = defaultdict(dict)
+    names: set[str] = set()
+    for r in rows:
+        series = curves[r["post_id"]].setdefault(r["metric"], [None] * DAYS)
+        if 0 <= r["day"] < DAYS:
+            series[r["day"]] = float(r["value"])
+        names.add(r["metric"])
+    return curves, names
+
+
+def _full(series: list[float | None] | None) -> list[float] | None:
+    if not series or any(v is None for v in series):
+        return None
+    return [float(v) for v in series if v is not None]
+
+
+def channel_history(
+    conn: psycopg.Connection[Any], channel_id: str, before: datetime
+) -> tuple[list[HistoryPost], str]:
+    """The channel's posts sent before `before`, with their target curves, and the target metric."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """select m.post_id::text, p.sent_at, m.day, m.metric, m.value
+                 from post_metrics_daily m join posts p on p.id = m.post_id
+                where p.channel_id = %s and p.sent_at < %s and p.deleted_at is null""",
+            (channel_id, before),
+        )
+        rows = cur.fetchall()
+    curves, names = _curves(rows)
+    target = choose_target(names)
+    sent = {r["post_id"]: r["sent_at"] for r in rows}
+    history = [
+        HistoryPost(sent[pid], curve)
+        for pid, metrics in curves.items()
+        if (curve := _full(metrics.get(target))) is not None
+    ]
+    return history, target
+
+
+def load_training_posts(conn: psycopg.Connection[Any]) -> list[RawPost]:
+    """Every sent post with metrics, its channel's target curve, and its latest flags."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """select p.id::text as post_id, p.channel_id::text, p.service, c.timezone, p.text,
+                      p.assets, p.sent_at,
+                      f.trend_relevance, f.sensitive
+                 from posts p
+                 join buffer_channels c on c.id = p.channel_id
+                 left join lateral (
+                   select trend_relevance, sensitive from forecasts
+                    where post_id = p.id order by created_at desc limit 1
+                 ) f on true
+                where p.status = 'sent' and p.sent_at is not null and p.deleted_at is null
+                  and exists (select 1 from post_metrics_daily m where m.post_id = p.id)"""
+        )
+        posts = cur.fetchall()
+        cur.execute("select post_id::text, day, metric, value from post_metrics_daily")
+        curves, _ = _curves(cur.fetchall())
+
+    # One target per channel: the preferred metric any of its posts reports.
+    channel_metrics: dict[str, set[str]] = defaultdict(set)
+    for p in posts:
+        channel_metrics[p["channel_id"]].update(curves.get(p["post_id"], {}).keys())
+    targets = {ch: choose_target(names) for ch, names in channel_metrics.items()}
+
+    return [
+        RawPost(
+            channel_id=p["channel_id"],
+            post=PostInput(
+                service=p["service"],
+                text=p["text"],
+                asset_types=[str(a.get("mimeType", "")) for a in (p["assets"] or [])],
+                at=p["sent_at"],
+                timezone=p["timezone"],
+            ),
+            curve=_full(curves.get(p["post_id"], {}).get(targets[p["channel_id"]])),
+            trend_relevance=float(p["trend_relevance"] or 0.0),
+            sensitive=bool(p["sensitive"]),
+        )
+        for p in posts
+    ]
+
+
+@dataclass(frozen=True)
+class TrendRow:
+    id: str
+    term: str
+    country: str
+
+
+def live_trends(
+    conn: psycopg.Connection[Any], countries: list[str] | None, now: datetime
+) -> list[TrendRow]:
+    with conn.cursor() as cur:
+        if countries:
+            cur.execute(
+                """select id::text, term, country from trends
+                    where expires_at > %s and country = any(%s)""",
+                (now, countries),
+            )
+        else:
+            cur.execute("select id::text, term, country from trends where expires_at > %s", (now,))
+        return [TrendRow(*r) for r in cur.fetchall()]
+
+
+def save_topics(
+    conn: psycopg.Connection[Any],
+    post_id: str,
+    content_hash: str,
+    embedder: str,
+    topics: list[str],
+    vectors: list[Vector],
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute("delete from post_topics where post_id = %s", (post_id,))
+        for topic, v in zip(topics, vectors, strict=True):
+            cur.execute(
+                """insert into post_topics (post_id, topic, embedding, embedder, content_hash)
+                   values (%s, %s, %s::vector, %s, %s) on conflict do nothing""",
+                (post_id, topic, to_pgvector(v), embedder, content_hash),
+            )
+
+
+def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
+    with conn.cursor() as cur:
+        cur.execute(
+            """insert into forecasts (post_id, user_id, content_hash, reason, model_version, method,
+                   target_metric, days, drivers, explanation, topics, sensitive, sensitive_reason,
+                   trend_relevance, matched_trends, llm_mode)
+               values (%(post_id)s, %(user_id)s, %(content_hash)s, %(reason)s, %(model_version)s,
+                   %(method)s, %(target_metric)s, %(days)s, %(drivers)s, %(explanation)s,
+                   %(topics)s, %(sensitive)s, %(sensitive_reason)s, %(trend_relevance)s,
+                   %(matched_trends)s, %(llm_mode)s)
+               returning id::text""",
+            {
+                **row,
+                "days": json.dumps(row["days"]),
+                "drivers": json.dumps(row["drivers"]),
+                "matched_trends": json.dumps(row["matched_trends"]),
+            },
+        )
+        result = cur.fetchone()
+    if not result:
+        raise RuntimeError("forecast insert returned nothing")
+    return str(result[0])

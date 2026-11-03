@@ -20,7 +20,7 @@ pnpm install
 docker compose up -d                     # Postgres 18 (TimescaleDB + pgvector), Redis
 pnpm db:migrate                          # custom SQL (pre) → drizzle → custom SQL (post)
 pnpm dev                                 # web :5173, api :3000, Node workers
-uv run --directory services/ml python -m surge_ml.worker
+uv run --directory services/ml python -m surge_ml.worker   # offline LLM rules unless SURGE_LLM_MODE=live
 ```
 
 Open https://localhost:5173 (after `pnpm --filter @surge/web certs`). The Vite dev server runs the Cloudflare Worker (`apps/web/worker`), which forwards `/api/*` to `API_ORIGIN`, so cookies behave as in production.
@@ -80,6 +80,41 @@ Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including sin
 - **Web:** `/trends` defaults to the browser's country if it's in the list (else US). Each trend has a live expiry ring, expired ones drop off the list, and the page reloads after each hourly refresh.
 
 Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending-now-us.xml`), served by MSW.
+
+## Forecasts (`services/ml`, queues `forecast` and `train`)
+
+The Python service forecasts each post's cumulative target metric (`impressions`, else `views`, else `reach`, whichever the channel reports) for days 0–7 as P10/P50/P90. It writes one `forecasts` row per run.
+
+**Pipeline** (`surge_ml/pipeline.py`):
+1. Topics (Claude Haiku 5.5, structured JSON).
+2. Embeddings (BGE-M3, stored in `post_topics.embedding`, `vector(1024)` with an HNSW cosine index), and matching against live trends in the channel's country.
+3. Sensitive-moment and trend-relevance flags (Jev on OpenRouter).
+4. Features.
+5. A model chosen by the cold-start rules.
+6. Monotonic fix (P10 ≤ P50 ≤ P90, each non-decreasing over days).
+7. SHAP drivers.
+8. Explanation (Haiku 5.5).
+
+**Cold-start rules:**
+- **LightGBM** when a promoted model exists and the channel has ≥ 5 posts with full 8-day metrics.
+- **Channel baseline** (the channel's own recent P10/P50/P90) from 3 such posts.
+- **Service prior** otherwise: Surge-wide data for the platform once it has 20 posts, else built-in defaults. Labelled as a first estimate.
+
+**Models** (`surge_ml/models.py`): 24 LightGBM quantile models (8 days × P10/P50/P90). They predict log1p of the target relative to the channel's baseline curve, and are calibrated toward 80% P10–P90 coverage with split-conformal widening on the newest 20% of training data. Model files live in `MODEL_DIR/<version>/`, and `MODEL_DIR/current` names the one in use. Every forecast records `model_version`, or `baseline-v1` when it came from the cold-start rules.
+
+**Training and release gate:** `train` runs weekly (Sunday 02:00 UTC, scheduled by the Node worker) once there are ≥ 200 posts with full 8-day metrics. It backtests on a time split, and promotes the new model only if it **beats the naive baseline on pinball loss** with **P10–P90 coverage between 70% and 90%**. These are the defaults agreed for M5 while the product spec's gates aren't in the repo.
+
+**Backtest:**
+
+```bash
+cd services/ml
+uv run python -m surge_ml.backtest --synthetic   # synthetic dataset with known effects
+uv run python -m surge_ml.backtest               # real posts in DATABASE_URL
+```
+
+On the synthetic dataset: pinball loss 0.0905 vs 0.1084 naive (16.5% better), coverage 79.6% vs 71.8%, day-7 median error 25.0% vs 30.2%.
+
+**Paid calls are opt-in.** With `SURGE_LLM_MODE=offline` (the default), topics, flags and explanations come from built-in rules and nothing paid is called. `live` needs `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. Any failed, refused or invalid model answer falls back to the offline rule, and the forecast records `llm_mode` (`live`, `partial` or `offline`). Tests use recorded-shape responses (`services/ml/tests/fixtures`) through mock transports. `SURGE_EMBEDDER=hash` is a deterministic stand-in for BGE-M3. Production uses `bge-m3` (`uv sync --extra embeddings`).
 
 ## Buffer API budget and sync cadence
 

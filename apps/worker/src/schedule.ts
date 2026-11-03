@@ -5,6 +5,7 @@ import {
   type MetricSnapshotPayload,
   TREND_COUNTRIES,
   TRENDS_POLL_EVERY_MS,
+  type TrainPayload,
   type TrendsRssPayload,
 } from "@surge/shared";
 import type { Queue } from "bullmq";
@@ -151,4 +152,17 @@ export function metricSnapshotEnqueuer(
       })),
     );
   };
+}
+
+/** Weekly model training, Sunday 02:00 UTC (consumed by services/ml). */
+export async function reconcileTraining(queue: Queue<TrainPayload>) {
+  await queue.upsertJobScheduler(
+    "train-weekly",
+    { pattern: "0 2 * * 0", tz: "UTC" },
+    {
+      name: "train",
+      data: { triggeredBy: "schedule" },
+      opts: { attempts: 1, removeOnComplete: { count: 20 }, removeOnFail: { count: 20 } },
+    },
+  );
 }

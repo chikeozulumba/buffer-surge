@@ -1,0 +1,12 @@
+{
+  "id": "msg_01TopicsFixture",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    { "type": "text", "text": "{\"topics\": [\"autumn collection\", \"product launch\", \"knitwear\"]}" }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": { "input_tokens": 182, "output_tokens": 24 }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "msg_01ExplainFixture",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    { "type": "thinking", "thinking": "", "signature": "sig_fixture" },
+    { "type": "text", "text": "Expect about 2.4k impressions in the first week, likely between 1.1k and 4.8k. The video and the 10:00 posting time lift it most." }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": { "input_tokens": 141, "output_tokens": 38 }
+}

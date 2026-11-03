@@ -1,0 +1,17 @@
+{
+  "id": "gen-1793760000-jevFixture",
+  "object": "chat.completion",
+  "created": 1793760000,
+  "model": "typesafe/jev-1.13",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "{\"sensitive\": true, \"sensitive_reason\": \"Upbeat sale post during flood coverage\", \"trend_relevance\": 0.72}"
+      }
+    }
+  ],
+  "usage": { "prompt_tokens": 210, "completion_tokens": 31, "total_tokens": 241 }
+}

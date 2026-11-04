@@ -81,7 +81,7 @@ export function TrendsPage({ data }: { data: TrendsResponse }) {
       {data.stale && data.refreshedAt && (
         <div className={cn(alert("warn", { compact: true }), "mb-5")} role="status">
           Couldn't refresh trends for {name} on the last try. These are from{" "}
-          {relativeTime(data.refreshedAt, now)}; Surge retries automatically.
+          {relativeTime(data.refreshedAt, now)}; Forcast retries automatically.
         </div>
       )}
 
@@ -98,7 +98,7 @@ export function TrendsPage({ data }: { data: TrendsResponse }) {
           </EmptyState>
         ) : (
           <EmptyState title="Fetching trends">
-            Surge reads Google Trends for {name} every hour. The first list appears within a few
+            Forcast reads Google Trends for {name} every hour. The first list appears within a few
             minutes.
           </EmptyState>
         )}

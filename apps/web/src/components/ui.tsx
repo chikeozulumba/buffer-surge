@@ -48,23 +48,46 @@ export function ErrorAlert({ children }: { children: ReactNode }) {
   );
 }
 
-// The Surge mark (public/logo.svg) and name.
+// The forcast logo: dark ink on light themes, light ink on dark and black
+// (public/logo-light.png, logo-dark.png). `iconOnly` shows the violet "o" mark.
 export function Wordmark({
   className,
+  height = 28,
   iconOnly = false,
 }: {
   className?: string;
+  height?: number;
   iconOnly?: boolean;
 }) {
+  if (iconOnly) {
+    return (
+      <img
+        alt="forcast"
+        className={cn("flex-none", className)}
+        height={height}
+        src="/mark.png"
+        width={height}
+      />
+    );
+  }
+  // The logo files are 640 × 188.
+  const width = Math.round((height * 640) / 188);
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-2 font-display font-bold text-md text-pitch tracking-[-0.01em]",
-        className,
-      )}
-    >
-      <img alt="" className="size-7 flex-none" height={28} src="/logo.svg" width={28} />
-      {!iconOnly && <span>Surge</span>}
+    <span className={cn("inline-flex flex-none", className)}>
+      <img
+        alt="forcast"
+        className="block in-data-[theme=black]:hidden in-data-[theme=dark]:hidden"
+        height={height}
+        src="/logo-light.png"
+        width={width}
+      />
+      <img
+        alt="forcast"
+        className="hidden in-data-[theme=black]:block in-data-[theme=dark]:block"
+        height={height}
+        src="/logo-dark.png"
+        width={width}
+      />
     </span>
   );
 }

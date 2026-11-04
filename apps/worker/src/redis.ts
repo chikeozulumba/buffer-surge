@@ -8,6 +8,8 @@ export function redisOptions(url: string): RedisOptions {
     username: u.username || undefined,
     password: u.password ? decodeURIComponent(u.password) : undefined,
     tls: u.protocol === "rediss:" ? {} : undefined,
+    // Railway's private network (*.railway.internal) can be IPv6-only; 0 tries both.
+    family: 0,
     // BullMQ workers block on Redis; they need unlimited retries per request.
     maxRetriesPerRequest: null,
   };

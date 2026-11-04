@@ -1,4 +1,6 @@
-# Surge
+# forcast
+
+The product is called **forcast** (logo in `apps/web/public/logo-{light,dark}.png`, mark in `mark.png`). The codebase keeps its original working name, Surge (`@surge/*` packages).
 
 Forecasts how Buffer posts will perform over their first 7 days, with drivers, trend matching and best slots. Buffer access is **read-only**.
 
@@ -160,10 +162,51 @@ Measured on the fixtures (`sync-cadence.test.ts`), a day with one hot window cos
 
 In `apps/web`: Google Sans via Fontsource, Hugeicons (`src/components/icons.tsx`), Sonner toasts styled in `src/components/ui/sonner.tsx` (`toast.success(title, { description })`), the theme switcher in the account menu (`src/lib/theme.ts`), and `AppShell` with a white top bar (a bottom tab bar on phones).
 
+## Exports (`/exports`)
+
+`GET /api/exports/forecasts.csv` and `/api/exports/forecasts.pdf` take `from` and `to` (UTC dates, inclusive, at most 366 days apart; by default the last 30 days and the next 14, so scheduled posts are included), plus optional `channelId` and `status`. Each post's time is when it went out, else when it's due, else when it was written. Both formats use the same rows (`apps/api/src/exports/rows.ts`), with the same forecast as the post page (for sent posts, the last one made before sending):
+
+- **CSV:** one row per post with its full text, day-7 forecast (low, median, high), method and model version, the latest actual and whether it landed below, inside or above the range, its error against the median, the sensitive flag and the best slot. UTF-8 with a BOM for Excel; fields that a spreadsheet would read as formulas (`=`, `+`, `-`, `@`) are prefixed with `'`.
+- **PDF** (pdf-lib): a summary (posts, results inside the range, median error, sensitive posts) and a table, A4 landscape. The standard PDF fonts cover Latin text only, so emoji and other scripts are left out of the PDF; the CSV keeps them.
+
+Exports stop at 5,000 posts (`x-surge-truncated: true`, and a note in the PDF).
+
+## Deployment
+
+**Railway** (project `forcast`, private networking): `api` (public domain), `worker`, `ml` (volume at `/models`, which also caches the BGE-M3 weights), `postgres` (`timescale/timescaledb-ha:pg18`, with a volume) and `redis`. Each service builds from the repository root with its Dockerfile, and `railway.json` sits next to it:
+
+| Service | Dockerfile | Notes |
+| --- | --- | --- |
+| `api` | `apps/api/Dockerfile` | pre-deploy `node packages/db/src/migrate.ts`; health check `/api/health` |
+| `worker` | `apps/worker/Dockerfile` | no domain |
+| `ml` | `services/ml/Dockerfile` | CPU-only torch (PyTorch's CPU index on Linux), `SURGE_EMBEDDER=bge-m3`; first start downloads about 2.3 GB of weights to `/models/hf` |
+
+Variables: `DATABASE_URL` and `REDIS_URL` reference the `postgres` and `redis` services' private URLs. `BETTER_AUTH_SECRET` is the same on `api` and `worker`, since the worker decrypts the Buffer tokens. `BETTER_AUTH_URL` is the web origin. `ml` runs with `SURGE_LLM_MODE=live`, which makes paid Haiku 5.5 and Jev calls on every forecast and needs `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. The Node clients connect to Redis over IPv4 or IPv6 (`family: 0`), since Railway's private network can be IPv6-only.
+
+**Cloudflare** (`surge-web` Worker on workers.dev):
+
+```bash
+pnpm --filter @surge/web build
+pnpm --filter @surge/web exec wrangler secret put API_ORIGIN    # the Railway api URL
+pnpm --filter @surge/web exec wrangler deploy
+```
+
+**Buffer:** the OAuth app client must list `https://<web origin>/api/auth/callback/buffer` as a redirect URI.
+
+**Smoke tests:**
+
+```bash
+node scripts/smoke.ts https://<web origin>   # production: Worker → API → Postgres/Redis → OAuth start
+pnpm --filter @surge/web e2e                 # Playwright: sign in (Buffer mocked), open a forecast, export
+```
+
+The production smoke test doesn't sign in, because that needs a real Buffer account. After a deploy, sign in once by hand and open a post. The Playwright test runs the production web bundle in `wrangler dev` (https on :5180) in front of the API (:3100, `apps/api/e2e/server.ts`), with Buffer's token and `account` calls answered by the API test fixtures and its authorize page intercepted in the browser.
+
 ## Checks
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test           # Node (tests need docker compose up)
+pnpm --filter @surge/web e2e                        # Playwright smoke test (needs the dev cert)
 cd services/ml && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 ```
 

@@ -11,6 +11,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
+import { shownForecast } from "../forecast-select.ts";
 
 const { posts, forecasts, postMetricsDaily } = schema;
 
@@ -94,8 +95,7 @@ export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
 
     // For a sent post, compare actuals with what Surge said before it went out.
     const sentAt = post.sentAt;
-    const shown =
-      sent && sentAt ? (history.filter((f) => f.createdAt <= sentAt).at(-1) ?? history[0]) : latest;
+    const shown = shownForecast(history, sent ? sentAt : null);
 
     const t = now().getTime();
     const forecastable =

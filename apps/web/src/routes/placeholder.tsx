@@ -2,17 +2,6 @@ import { card, tab, tabs } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
 import { EmptyState, PageHeader } from "@/components/ui";
 
-export function PlaceholderPage({ title, description }: { title: string; description: string }) {
-  return (
-    <>
-      <PageHeader title={title} />
-      <div className={card()}>
-        <EmptyState title="Not built yet">{description}</EmptyState>
-      </div>
-    </>
-  );
-}
-
 // Settings and its sections: Account (/settings) and Buffer connection
 // (/connect), as underline tabs.
 export function SettingsPage({ description }: { description: string }) {

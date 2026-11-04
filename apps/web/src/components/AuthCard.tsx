@@ -16,7 +16,7 @@ export function AuthCard({
 }) {
   return (
     <div className="flex min-h-screen flex-col items-center bg-canvas px-5 pt-[72px] pb-8">
-      <Wordmark className="mb-6 text-xl [&_img]:size-10" />
+      <Wordmark className="mb-6" height={40} />
       <div className="flex w-full max-w-[400px] flex-col gap-5 rounded-card border border-line bg-paper p-8 max-[480px]:p-6">
         <div>
           <h1 className="font-bold text-xl leading-[1.2] tracking-[-0.01em] text-pitch">{title}</h1>

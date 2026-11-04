@@ -2,6 +2,7 @@ import type { Db } from "@surge/db";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { Auth } from "./auth.ts";
+import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { postsRoutes } from "./routes/posts.ts";
 import { type TrendsDeps, trendsRoutes } from "./routes/trends.ts";
@@ -49,6 +50,7 @@ export function createApp({
 
   app.route("/", postsRoutes(db));
   app.route("/", forecastRoutes(db));
+  app.route("/", exportRoutes(db));
   app.route("/", trendsRoutes(db, trends));
 
   return app;

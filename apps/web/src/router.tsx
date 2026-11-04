@@ -16,8 +16,9 @@ import { ErrorAlert } from "@/components/ui";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
+import { ExportsPage } from "./routes/exports";
 import { LoginPage } from "./routes/login";
-import { PlaceholderPage, SettingsPage } from "./routes/placeholder";
+import { SettingsPage } from "./routes/placeholder";
 import { PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
 import { defaultCountry, TrendsPage } from "./routes/trends";
@@ -88,10 +89,6 @@ const indexRoute = createRoute({
   },
 });
 
-const placeholder = (title: string, description: string) => () => (
-  <PlaceholderPage description={description} title={title} />
-);
-
 const connectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/connect",
@@ -148,7 +145,7 @@ const postRoute = createRoute({
     if (error instanceof ApiError && error.status === 404) {
       return (
         <ErrorAlert>
-          This post isn't in Surge. It may belong to another account.{" "}
+          This post isn't in Forcast. It may belong to another account.{" "}
           <Link to="/posts">Back to posts</Link>
         </ErrorAlert>
       );
@@ -175,7 +172,11 @@ const trendsRoute = createRoute({
 const exportsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/exports",
-  component: placeholder("Exports", "CSV and PDF exports of forecasts and results."),
+  loader: ({ location }) => authed(() => api.channels(), location.href),
+  errorComponent: LoadError,
+  component: function Exports() {
+    return <ExportsPage channels={exportsRoute.useLoaderData().channels} />;
+  },
 });
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,

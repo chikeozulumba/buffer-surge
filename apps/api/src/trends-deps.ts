@@ -6,7 +6,8 @@ import type { TrendsDeps } from "./routes/trends.ts";
 /** Redis-backed trends deps: the keyword cache and the trends-keyword queue. */
 export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {}) {
   // BullMQ needs unlimited retries per request on its connection.
-  const redis = new Redis(redisUrl, { maxRetriesPerRequest: null });
+  // family 0: IPv4 or IPv6 (Railway's private network can be IPv6-only).
+  const redis = new Redis(redisUrl, { maxRetriesPerRequest: null, family: 0 });
   const queue = new Queue<TrendsKeywordPayload>(QUEUES.trendsKeyword, {
     connection: redis,
     ...(opts.prefix ? { prefix: opts.prefix } : {}),

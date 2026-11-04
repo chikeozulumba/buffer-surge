@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "include": ["src", "better-auth.config.ts"] }
+{ "extends": "../../tsconfig.base.json", "include": ["src", "e2e", "better-auth.config.ts"] }

@@ -50,7 +50,7 @@ export function BufferSignInButton({ redirectTo = "/posts" }: { redirectTo?: str
 
 // Better Auth sends errors back as ?error=<code> on the errorCallbackURL.
 const ERRORS: Record<string, string> = {
-  access_denied: "You cancelled on Buffer, so Surge wasn't connected.",
+  access_denied: "You cancelled on Buffer, so Forcast wasn't connected.",
   state_mismatch: "That sign-in link expired. Try again.",
   please_restart_the_process: "That sign-in link expired. Try again.",
 };

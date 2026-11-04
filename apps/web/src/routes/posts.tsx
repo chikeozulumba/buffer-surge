@@ -63,8 +63,8 @@ function SyncLine({ sync }: { sync: SyncStatusResponse }) {
   if (!sync.lastSucceededAt) return <>Synced from Buffer every 15 minutes.</>;
   return (
     <>
-      Synced from Buffer {relativeTime(sync.lastSucceededAt)}. Surge only reads your posts; it never
-      changes them.
+      Synced from Buffer {relativeTime(sync.lastSucceededAt)}. Forcast only reads your posts; it
+      never changes them.
     </>
   );
 }
@@ -108,7 +108,7 @@ export function PostsPage({ data, search }: { data: PostsData; search: PostsSear
           <div className="min-w-[24ch] flex-1">
             <p className="font-semibold">Reconnect Buffer to keep posts up to date</p>
             <p className="text-sm">
-              Buffer stopped accepting Surge's access, so new and edited posts aren't coming
+              Buffer stopped accepting Forcast's access, so new and edited posts aren't coming
               through. Sign in with Buffer again to reconnect.
             </p>
           </div>

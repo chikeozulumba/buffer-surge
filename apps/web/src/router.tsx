@@ -1,5 +1,5 @@
+import { countryCode, countryName } from "@surge/shared/countries";
 import { postStatusGroup } from "@surge/shared/posts";
-import { TREND_COUNTRIES, trendCountry } from "@surge/shared/trends";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -25,7 +25,7 @@ import { SettingsPage } from "./routes/placeholder";
 import { PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
 import { TargetCountriesCard } from "./routes/settings";
-import { defaultCountry, TrendsPage } from "./routes/trends";
+import { TrendsPage } from "./routes/trends";
 import { WelcomePage } from "./routes/welcome";
 
 type RouterContext = { getSession: () => Promise<SessionData | null> };
@@ -210,17 +210,21 @@ const postRoute = createRoute({
 const trendsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/trends",
-  validateSearch: z.object({ country: trendCountry.optional().catch(undefined) }),
+  validateSearch: z.object({ country: countryCode.optional().catch(undefined) }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps, location }) =>
-    authed(() => api.trends(deps.country ?? defaultCountry()), location.href),
+  // Trends are polled for target countries only: default to the first one.
+  loader: ({ deps, context, location }) =>
+    authed(() => api.trends(deps.country ?? context.targetCountries[0] ?? "US"), location.href),
   errorComponent: LoadError,
-  head: ({ loaderData }) => {
-    const name = TREND_COUNTRIES.find((c) => c.code === loaderData?.country)?.name;
-    return pageTitle(name ? `Trends in ${name}` : "Trends");
-  },
+  head: ({ loaderData }) =>
+    pageTitle(loaderData ? `Trends in ${countryName(loaderData.country)}` : "Trends"),
   component: function Trends() {
-    return <TrendsPage data={trendsRoute.useLoaderData()} />;
+    return (
+      <TrendsPage
+        countries={trendsRoute.useRouteContext().targetCountries}
+        data={trendsRoute.useLoaderData()}
+      />
+    );
   },
 });
 const exportsRoute = createRoute({

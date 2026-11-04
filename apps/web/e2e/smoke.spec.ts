@@ -4,8 +4,9 @@ import { eq } from "drizzle-orm";
 
 // Set E2E_SHOTS=<dir> to save screenshots of the main screens.
 const shot = async (page: import("@playwright/test").Page, name: string) => {
-  if (process.env.E2E_SHOTS)
-    await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true });
+  if (!process.env.E2E_SHOTS) return;
+  await page.waitForTimeout(400); // let colour transitions settle
+  await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true });
 };
 
 // Must match apps/api/e2e/server.ts.
@@ -83,6 +84,57 @@ async function seedForecast(userId: string) {
     dueAt: due,
     llmMode: "offline",
   });
+  // A few more, so the list's range bars have something to compare.
+  for (const [i, [status, scale]] of (
+    [
+      ["sent", 0.3],
+      ["draft", 2.5],
+      ["sent", 1.2],
+    ] as const
+  ).entries()) {
+    const at = new Date(Date.now() - (i + 1) * 86_400_000);
+    const [extra] = await db
+      .insert(schema.posts)
+      .values({
+        userId,
+        channelId: channel.id,
+        bufferPostId: `p_e2e_${i}`,
+        organizationId: "org_e2e",
+        status,
+        service: "instagram",
+        text:
+          [
+            "Studio tour: how a jumper gets made",
+            "Draft: winter colours poll",
+            "Behind the scenes with our knitters",
+          ][i] ?? "",
+        sentAt: status === "sent" ? at : null,
+        bufferCreatedAt: at,
+        bufferUpdatedAt: at,
+        contentHash: `e2e${i}`,
+      })
+      .returning();
+    if (!extra) continue;
+    await db.insert(schema.forecasts).values({
+      postId: extra.id,
+      userId,
+      contentHash: `e2e${i}`,
+      reason: "new",
+      modelVersion: "baseline-v1",
+      method: "channel-baseline",
+      targetMetric: "impressions",
+      days: Array.from({ length: 8 }, (_, day) => ({
+        day,
+        p10: 200 * scale * (day + 1),
+        p50: 400 * scale * (day + 1),
+        p90: 900 * scale * (day + 1),
+      })),
+      drivers: [],
+      explanation: "",
+      topics: [],
+      llmMode: "offline",
+    });
+  }
   return post.id;
 }
 
@@ -145,6 +197,13 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   await shot(page, "posts");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await shot(page, "posts-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
 
   await page.goto(`/posts/${postId}`);
   await expect(page.getByRole("heading", { name: "7-day forecast" })).toBeVisible();
@@ -158,6 +217,9 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   );
   await expect(page.getByRole("heading", { name: "Pre-publish check" })).toBeVisible();
 
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Target countries" })).toBeVisible();
+  await shot(page, "settings");
   await page.goto("/exports");
   await expect(page).toHaveTitle("Exports · forecast");
   const download = page.waitForEvent("download");

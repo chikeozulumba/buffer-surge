@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { schema } from "@surge/db";
-import { keywordCacheKey, QUEUES, TREND_COUNTRIES, TREND_TTL_MS } from "@surge/shared";
+import { keywordCacheKey, QUEUES, TREND_TTL_MS } from "@surge/shared";
 import { createFakeTrendVendor, TRENDING_NOW_RSS_URL, type TrendVendor } from "@surge/sources";
 import { Queue } from "bullmq";
 import { and, eq, inArray } from "drizzle-orm";
@@ -170,15 +170,12 @@ describe("keywordInterestJob", () => {
 });
 
 describe("reconcileTrends", () => {
-  it("schedules every default and targeted country hourly and polls stale ones once", async () => {
+  it("schedules only targeted countries hourly and polls stale ones once", async () => {
     const { userId } = await createConnection(db);
     await db.insert(schema.userPreferences).values({ userId, targetCountries: ["KE", "GB"] });
     // Other users in the dev database may target countries too.
     const targeted = await db.select().from(schema.userPreferences);
-    const expected = new Set<string>([
-      ...TREND_COUNTRIES.map((c) => c.code),
-      ...targeted.flatMap((t) => t.targetCountries),
-    ]);
+    const expected = new Set<string>(targeted.flatMap((t) => t.targetCountries));
     const connection = createRedis(process.env.REDIS_URL ?? "redis://localhost:6379");
     const queue = new Queue(QUEUES.trendsRss, {
       connection,
@@ -190,6 +187,7 @@ describe("reconcileTrends", () => {
       await reconcileTrends(db, queue, now);
       expect(a.countries).toBe(expected.size);
       expect(expected.has("KE")).toBe(true);
+      expect(expected.has("BR")).toBe(targeted.some((t) => t.targetCountries.includes("BR")));
 
       const schedulers = await queue.getJobSchedulers();
       expect(schedulers.map((s) => s.key).sort()).toEqual(

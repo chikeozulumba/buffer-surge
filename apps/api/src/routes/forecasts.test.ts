@@ -1,5 +1,5 @@
 import { schema } from "@surge/db";
-import { forecastVsActual, postForecastResponse } from "@surge/shared";
+import { forecastVsActual, postForecastResponse, postsResponse } from "@surge/shared";
 import { eq, inArray } from "drizzle-orm";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -219,6 +219,20 @@ describe("GET /api/posts/:id/forecast", () => {
     ]);
     const vs = res.forecast && forecastVsActual(res.forecast.days, res.actual);
     expect(vs).toMatchObject({ day: 1, actual: 500, verdict: "above", within: 1, of: 2 });
+  });
+
+  it("puts each post's latest day-7 range in the posts list", async () => {
+    const res = await app.request("/api/posts?limit=100", { headers: { cookie } });
+    const { posts } = postsResponse.parse(await res.json());
+    const byId = new Map(posts.map((p) => [p.id, p.forecast]));
+    expect(byId.get(ids.new ?? "")).toBeNull();
+    expect(byId.get(ids.sched ?? "")).toEqual({
+      p10: 400,
+      p50: 800,
+      p90: 1600,
+      metric: "impressions",
+    });
+    expect(byId.get(ids.sent ?? "")?.p50).toBe(2400); // latest, not the pre-send one
   });
 
   it("is scoped to the signed-in user", async () => {

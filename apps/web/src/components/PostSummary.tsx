@@ -157,7 +157,7 @@ export function PostSummaryPanel({
       </section>
 
       <Link className="font-semibold text-sm" params={{ id: post.id }} to="/posts/$id">
-        Open full forecast →
+        Open full forecast
       </Link>
     </aside>
   );

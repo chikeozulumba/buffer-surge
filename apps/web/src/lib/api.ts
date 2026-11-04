@@ -1,3 +1,4 @@
+import type { CountryCode } from "@surge/shared/countries";
 import { postForecastResponse } from "@surge/shared/forecasts";
 import {
   channelsResponse,
@@ -7,7 +8,7 @@ import {
   syncStatusResponse,
 } from "@surge/shared/posts";
 import { type PreferencesUpdate, preferencesResponse } from "@surge/shared/preferences";
-import { type TrendCountry, trendsResponse } from "@surge/shared/trends";
+import { trendsResponse } from "@surge/shared/trends";
 import type { z } from "zod";
 
 export class ApiError extends Error {
@@ -58,6 +59,6 @@ export const api = {
     getJson(`/api/posts/${encodeURIComponent(id)}/forecast`, postForecastResponse),
   channels: () => getJson("/api/channels", channelsResponse),
   syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
-  trends: (country: TrendCountry) =>
+  trends: (country: CountryCode) =>
     getJson(`/api/trends?country=${encodeURIComponent(country)}`, trendsResponse),
 };

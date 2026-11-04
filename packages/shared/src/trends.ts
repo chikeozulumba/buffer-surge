@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countryCode } from "./countries.ts";
 
 /**
  * The 10 countries Surge polls hourly (Trending Now RSS `geo` codes).
@@ -58,7 +59,7 @@ export const trendSummary = z.object({
 export type TrendSummary = z.infer<typeof trendSummary>;
 
 export const trendsResponse = z.object({
-  country: trendCountry,
+  country: countryCode,
   refreshedAt: isoDate.nullable(),
   nextRefreshAt: isoDate.nullable(),
   /** Set when the last poll failed; the list is then older than an hour. */
@@ -72,7 +73,7 @@ export const keywordInterestResponse = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("ready"),
     term: z.string(),
-    country: trendCountry,
+    country: countryCode,
     vendor: z.string(),
     sample: z.boolean(),
     fetchedAt: isoDate,

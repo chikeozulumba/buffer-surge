@@ -122,6 +122,8 @@ describe("GET /api/trends", () => {
 
   it("only accepts the polled countries, and needs a session", async () => {
     expect((await get("/api/trends?country=XX")).status).toBe(400);
+    // No country and no target countries yet: nothing to default to.
+    expect((await get("/api/trends")).status).toBe(400);
     expect((await app.request("/api/trends")).status).toBe(401);
   });
 });

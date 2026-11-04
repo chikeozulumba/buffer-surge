@@ -1,12 +1,13 @@
 import { type Db, schema } from "@surge/db";
 import {
+  type CountryCode,
+  countryCode,
   type KeywordInterestResponse,
   keywordCacheKey,
   TREND_TTL_MS,
   TRENDS_POLL_EVERY_MS,
   type TrendsKeywordPayload,
   type TrendsResponse,
-  trendCountry,
 } from "@surge/shared";
 import { normalizeTerm } from "@surge/sources";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
@@ -21,15 +22,16 @@ export type TrendsDeps = {
   now?: () => Date;
 };
 
-const trendsQuery = z.object({ country: trendCountry.default("US") });
+// No country: the user's first target country.
+const trendsQuery = z.object({ country: countryCode.optional() });
 const keywordQuery = z.object({
   term: z.string().trim().min(1).max(100),
-  country: trendCountry.default("US"),
+  country: countryCode.optional(),
 });
 
 const cachedInterest = z.object({
   term: z.string(),
-  country: trendCountry,
+  country: countryCode,
   vendor: z.string(),
   sample: z.boolean(),
   fetchedAt: z.string(),
@@ -40,10 +42,19 @@ export function trendsRoutes(db: Db, deps: TrendsDeps) {
   const app = new Hono<AppEnv>();
   const now = deps.now ?? (() => new Date());
 
+  async function firstTarget(userId: string): Promise<CountryCode | null> {
+    const [row] = await db
+      .select({ countries: schema.userPreferences.targetCountries })
+      .from(schema.userPreferences)
+      .where(eq(schema.userPreferences.userId, userId));
+    return countryCode.safeParse(row?.countries[0]).data ?? null;
+  }
+
   app.get("/trends", async (c) => {
     const parsed = trendsQuery.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid country" }, 400);
-    const { country } = parsed.data;
+    const country = parsed.data.country ?? (await firstTarget(c.var.user.id));
+    if (!country) return c.json({ error: "pick target countries first" }, 400);
     const at = now();
 
     const [rows, [poll]] = await Promise.all([
@@ -87,7 +98,9 @@ export function trendsRoutes(db: Db, deps: TrendsDeps) {
   app.get("/trends/keyword", async (c) => {
     const parsed = keywordQuery.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid query" }, 400);
-    const { term, country } = parsed.data;
+    const { term } = parsed.data;
+    const country = parsed.data.country ?? (await firstTarget(c.var.user.id));
+    if (!country) return c.json({ error: "pick target countries first" }, 400);
     const key = keywordCacheKey(country, normalizeTerm(term));
 
     const hit = await deps.getCached(key);

@@ -19,10 +19,7 @@ export function TextField({
       <input
         aria-describedby={message ? messageId : undefined}
         aria-invalid={error ? true : undefined}
-        className={cn(
-          input(),
-          error && "border-danger focus:border-danger focus:shadow-[0_0_0_3px_rgb(180_35_24/0.18)]",
-        )}
+        className={input()}
         id={id}
         {...props}
       />

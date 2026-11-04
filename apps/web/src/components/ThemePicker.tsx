@@ -200,10 +200,9 @@ export function ThemePicker({ variant }: { variant: "compact" | "cards" }) {
             onKeyDown={onKey}
             onClick={() => setChoice(o.id)}
             className={cx(
-              "flex flex-col gap-2.5 rounded-tile border bg-paper p-2.5 text-left transition-colors focus-visible:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-ring)] focus-visible:outline-none",
-              selected
-                ? "border-primary shadow-[0_0_0_1px_var(--color-primary)]"
-                : "border-line hover:border-line-strong",
+              "flex flex-col gap-2.5 rounded-tile p-2.5 text-left transition-colors focus-visible:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-ring)] focus-visible:outline-none",
+              // Selected fills with the brand tint; the rest sit on the neutral fill.
+              selected ? "bg-highlight" : "bg-fill hover:bg-fill-hover",
             )}
           >
             <Preview id={o.id} />

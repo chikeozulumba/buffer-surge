@@ -18,10 +18,10 @@ const NAV: NavItem[] = [
 
 // A top-bar link: a pill, tinted with the brand highlight when active.
 const NAV_LINK =
-  "flex h-9 items-center whitespace-nowrap rounded-full px-3.5 text-base text-ink-2 no-underline transition-colors hover:bg-canvas hover:text-ink hover:no-underline data-[status=active]:bg-highlight data-[status=active]:font-semibold data-[status=active]:text-pitch";
+  "flex h-9 items-center whitespace-nowrap rounded-full px-3.5 text-base text-ink-2 no-underline transition-colors hover:bg-fill hover:text-ink hover:no-underline data-[status=active]:bg-highlight data-[status=active]:font-semibold data-[status=active]:text-pitch";
 
 const MENU_ITEM =
-  "flex h-9 w-full items-center gap-2.5 rounded-[9px] bg-transparent px-2.5 text-base text-ink no-underline hover:bg-canvas hover:no-underline [&_svg]:text-ink-2";
+  "flex h-9 w-full items-center gap-2.5 rounded-[9px] bg-transparent px-2.5 text-base text-ink no-underline hover:bg-fill hover:no-underline [&_svg]:text-ink-2";
 
 // A phone tab: icon over a label, 11px so five fit.
 const TAB =
@@ -82,7 +82,7 @@ function AccountMenu({
 }) {
   return (
     <div
-      className="absolute top-[calc(100%+8px)] right-0 z-60 min-w-[232px] animate-menu-in rounded-[14px] border border-line-strong bg-paper p-1.5"
+      className="absolute top-[calc(100%+8px)] right-0 z-60 min-w-[232px] animate-menu-in rounded-[14px] bg-paper p-1.5 shadow-[0_12px_32px_-8px_rgb(15_23_42/0.25),0_2px_6px_rgb(15_23_42/0.08)]"
       role="menu"
     >
       <div className="mb-1 border-line border-b px-2.5 pt-2 pb-2.5">

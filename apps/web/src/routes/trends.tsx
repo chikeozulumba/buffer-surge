@@ -1,4 +1,5 @@
-import { TREND_COUNTRIES, type TrendCountry, type TrendsResponse } from "@surge/shared/trends";
+import { type CountryCode, countryName } from "@surge/shared/countries";
+import type { TrendsResponse } from "@surge/shared/trends";
 import { alert, card, input } from "@surge/ui";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -7,20 +8,6 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-
-const countryName = (code: string) => TREND_COUNTRIES.find((c) => c.code === code)?.name ?? code;
-
-/** The visitor's own country if Surge polls it (from the browser locale), else the US. */
-export function defaultCountry(): TrendCountry {
-  for (const tag of navigator.languages ?? [navigator.language]) {
-    try {
-      const region = new Intl.Locale(tag).maximize().region;
-      const match = TREND_COUNTRIES.find((c) => c.code === region);
-      if (match) return match.code;
-    } catch {}
-  }
-  return "US";
-}
 
 function RefreshLine({ data, now }: { data: TrendsResponse; now: number }) {
   if (!data.refreshedAt) return <>Trending searches from Google Trends, refreshed hourly.</>;
@@ -33,7 +20,14 @@ function RefreshLine({ data, now }: { data: TrendsResponse; now: number }) {
   );
 }
 
-export function TrendsPage({ data }: { data: TrendsResponse }) {
+export function TrendsPage({
+  data,
+  countries,
+}: {
+  data: TrendsResponse;
+  /** The user's target countries: the only ones Forecast polls. */
+  countries: CountryCode[];
+}) {
   const navigate = useNavigate();
   const router = useRouter();
   const now = useNow(1000);
@@ -61,14 +55,14 @@ export function TrendsPage({ data }: { data: TrendsResponse }) {
               onChange={(e) =>
                 void navigate({
                   to: "/trends",
-                  search: { country: e.target.value as TrendCountry },
+                  search: { country: e.target.value as CountryCode },
                 })
               }
               value={data.country}
             >
-              {TREND_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
+              {countries.map((code) => (
+                <option key={code} value={code}>
+                  {countryName(code)}
                 </option>
               ))}
             </select>

@@ -47,6 +47,10 @@
   --color-canvas: #f7fdfb;
   --color-canvas-strong: #eaf3f0;
   --color-paper: #ffffff;
+  /* Filled controls (inputs, secondary buttons, unselected options): state is
+     shown by fill, never by a border. Hover deepens; focus lifts to paper + halo. */
+  --color-fill: #eef4f2;
+  --color-fill-hover: #e2ebe8;
 
   /* Status colours: text, a hairline, and a soft tint of the same hue for
      pills and alerts (pill()/badge()/alert() in recipes.ts). Kept apart
@@ -287,6 +291,8 @@
   --color-canvas: #0b1120;
   --color-canvas-strong: #111827;
   --color-paper: #111a2b;
+  --color-fill: #1b2538;
+  --color-fill-hover: #243047;
 
   --color-success: #3fd28f;
   --color-success-line: #1d5a3f;
@@ -316,5 +322,7 @@
   --color-canvas: #000000;
   --color-canvas-strong: #0c0c0c;
   --color-paper: #0a0a0a;
+  --color-fill: #161616;
+  --color-fill-hover: #202020;
   --color-neutral-line: #2e2e2e;
 }

@@ -11,7 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BufferSignInButton } from "@/components/BufferSignIn";
 import { PostSummaryPanel } from "@/components/PostSummary";
-import { PostRow } from "@/components/posts";
+import { PostRow, rangeScale } from "@/components/posts";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
@@ -114,6 +114,8 @@ export function PostsPage({
   const empty = EMPTY[search.status ?? "all"] ?? EMPTY.all;
   // The summary panel shows the chosen post, else the first in the list.
   const selected = posts.find((p) => p.id === search.post) ?? posts[0];
+  // One scale for every range bar in the list.
+  const scale = rangeScale(posts);
   const firstSync = sync.status === "pending" && !sync.lastSucceededAt;
 
   return (
@@ -194,9 +196,9 @@ export function PostsPage({
         <div className="min-w-0">
           <div className={card({ flush: true })}>
             {posts.length ? (
-              <ul aria-label="Posts">
+              <ul aria-label="Posts" className="flex flex-col gap-0.5 p-2">
                 {posts.map((p) => (
-                  <PostRow key={p.id} post={p} selected={p.id === selected?.id} />
+                  <PostRow key={p.id} post={p} scale={scale} selected={p.id === selected?.id} />
                 ))}
               </ul>
             ) : firstSync ? (

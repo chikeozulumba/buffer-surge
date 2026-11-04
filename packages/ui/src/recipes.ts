@@ -19,13 +19,16 @@ export type ControlSize = "sm" | "md" | "lg";
 
 // ── Buttons ──────────────────────────────────────────────────────────
 //
+// State is shown by fill, never by a border: hover deepens the fill, keyboard
+// focus adds a halo (a 2px paper gap, then the ring colour).
+//
 // Variants
 //   primary      brand fill: the one main action on a screen or dialog
-//   secondary    white, grey hairline: everyday actions (default)
-//   outline      white, brand-tinted border and brand text: a positive action
-//                that shouldn't compete with the primary one
-//   ghost        no border or fill: low-emphasis actions, toolbars, close
-//   danger       white, red text: reversible destructive actions
+//   secondary    soft neutral fill: everyday actions (default)
+//   outline      soft brand-tint fill and brand text: a positive action that
+//                shouldn't compete with the primary one
+//   ghost        no fill until hover: low-emphasis actions, toolbars, close
+//   danger       soft red-tint fill, red text: reversible destructive actions
 //   destructive  red fill: irreversible ones, usually inside a confirm step
 //   link         text only, brand colour: inline actions in sentences
 // Sizes (heights): xs 28, sm 32, md 40, lg 50, xl 56; every variant defaults
@@ -42,21 +45,20 @@ export type ButtonVariant =
 export type ButtonSize = "xs" | ControlSize | "xl";
 
 const BUTTON_BASE =
-  "inline-flex shrink-0 items-center justify-center gap-[7px] whitespace-nowrap border font-semibold leading-[1.3] no-underline transition-colors hover:no-underline disabled:cursor-default disabled:opacity-50 [&_svg]:shrink-0";
+  "inline-flex shrink-0 items-center justify-center gap-[7px] whitespace-nowrap border border-transparent font-semibold leading-[1.3] no-underline transition-[background-color,color,box-shadow] duration-150 hover:no-underline focus-visible:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-ring)] disabled:cursor-default disabled:opacity-50 [&_svg]:shrink-0";
 
 const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   // Brand button spec: bold, 1px brand border, darker border + fill on
   // hover, 2px ring with 2px offset on keyboard focus.
   primary:
-    "border-brand-border bg-primary font-bold text-on-primary hover:not-disabled:border-brand-border-hover hover:not-disabled:bg-primary-hover focus-visible:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-ring)] disabled:pointer-events-none",
-  secondary: "border-line-strong bg-paper text-ink hover:not-disabled:border-ink-3",
-  outline: "border-highlight-line bg-paper text-primary hover:not-disabled:border-primary",
-  ghost:
-    "border-transparent bg-transparent text-ink-2 hover:not-disabled:bg-canvas hover:not-disabled:text-ink",
-  danger: "border-line-strong bg-paper text-danger hover:not-disabled:border-danger",
+    "bg-primary font-bold text-on-primary hover:not-disabled:bg-primary-hover disabled:pointer-events-none",
+  secondary: "bg-fill text-ink hover:not-disabled:bg-fill-hover",
+  outline: "bg-highlight text-primary-hover hover:not-disabled:bg-highlight-line",
+  ghost: "bg-transparent text-ink-2 hover:not-disabled:bg-fill hover:not-disabled:text-ink",
+  danger: "bg-danger/8 text-danger hover:not-disabled:bg-danger/15",
   destructive:
-    "border-danger bg-danger font-bold text-on-danger hover:not-disabled:border-danger-hover hover:not-disabled:bg-danger-hover focus-visible:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-danger)]",
-  link: "border-transparent bg-transparent text-primary hover:not-disabled:underline hover:not-disabled:underline-offset-[3px]",
+    "bg-danger font-bold text-on-danger hover:not-disabled:bg-danger-hover focus-visible:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-danger)]",
+  link: "bg-transparent text-primary hover:not-disabled:underline hover:not-disabled:underline-offset-[3px]",
 };
 
 // Height, padding and type size per size. Every button is a pill, so padding is a little wider than the height needs.
@@ -117,9 +119,11 @@ export const field = "flex flex-col gap-1.5 text-sm font-semibold text-ink";
 export const fieldHint = "text-xs font-normal text-ink-3";
 
 // Inputs sit inside bold labels, so typed text and placeholders reset to
-// regular weight and read as content.
+// regular weight and read as content. Fields are filled wells: hover deepens
+// the fill; focus lifts the field to paper with the focus halo. No border
+// changes. aria-invalid swaps the halo for a red one.
 const INPUT_BASE =
-  "w-full border border-line-strong bg-paper px-[11px] text-base font-normal text-ink outline-none transition-[border-color,box-shadow] placeholder:font-normal placeholder:text-ink-3 focus:border-primary focus:shadow-focus disabled:border-dashed disabled:text-ink-3";
+  "w-full border border-transparent bg-fill px-3 text-base font-normal text-ink outline-none transition-[background-color,box-shadow] duration-150 placeholder:font-normal placeholder:text-ink-3 hover:bg-fill-hover focus:bg-paper focus:shadow-focus aria-invalid:bg-danger/6 aria-invalid:focus:shadow-[0_0_0_3px_rgb(180_35_24/0.22)] disabled:opacity-60 disabled:hover:bg-fill";
 
 export function input({
   size = "md",
@@ -228,12 +232,13 @@ export const spinner =
 // stops under reduced motion (theme.css base layer).
 export const skeleton = "block animate-pulse bg-line/80";
 
-// ── Underline tabs / filters ─────────────────────────────────────────
+// ── Segmented tabs / filters ─────────────────────────────────────────
+// Pills on a soft track; the active one fills. No underline borders.
 
-export const tabs = "flex gap-[18px] border-b border-line";
+export const tabs = "inline-flex gap-1 rounded-full bg-fill p-1";
 // Selected via aria-selected (buttons) or data-status="active" (router links).
 export const tab =
-  "-mb-px border-b-2 border-transparent bg-transparent pt-1.5 pb-[9px] text-sm font-semibold text-ink-3 no-underline hover:text-ink hover:no-underline aria-selected:border-primary aria-selected:text-primary data-[status=active]:border-primary data-[status=active]:text-primary";
+  "flex h-8 items-center rounded-full px-3.5 text-sm font-semibold text-ink-2 no-underline transition-colors hover:bg-fill-hover hover:text-ink hover:no-underline aria-selected:bg-paper aria-selected:text-pitch aria-selected:shadow-[0_1px_2px_rgb(15_23_42/0.08)] data-[status=active]:bg-paper data-[status=active]:text-pitch data-[status=active]:shadow-[0_1px_2px_rgb(15_23_42/0.08)]";
 
 // ── Tables ───────────────────────────────────────────────────────────
 

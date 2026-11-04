@@ -4,7 +4,6 @@ import {
   type ForecastPayload,
   type MetricSnapshotPayload,
   RECHECK_LEAD_MS,
-  TREND_COUNTRIES,
   TRENDS_POLL_EVERY_MS,
   type TrainPayload,
   type TrendsRssPayload,
@@ -118,14 +117,12 @@ export async function reconcileTrends(
   queue: Queue<TrendsRssPayload>,
   now: () => Date = () => new Date(),
 ) {
-  // The default countries, plus every country a user targets (any ISO country).
+  // Only the countries users have chosen as target countries; schedulers for
+  // countries nobody targets any more are removed.
   const targeted = await db
     .select({ code: sql<string>`distinct unnest(${schema.userPreferences.targetCountries})` })
     .from(schema.userPreferences);
-  const codes = new Set<string>([
-    ...TREND_COUNTRIES.map((c) => c.code),
-    ...targeted.map((t) => t.code),
-  ]);
+  const codes = new Set<string>(targeted.map((t) => t.code));
   for (const s of await queue.getJobSchedulers()) {
     const code = s.key.replace(/^trends-rss-/, "");
     if (s.key.startsWith("trends-rss-") && !codes.has(code)) await queue.removeJobScheduler(s.key);

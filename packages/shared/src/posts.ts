@@ -49,6 +49,10 @@ export const postSummary = z.object({
   sentAt: isoDate.nullable(),
   createdAt: isoDate,
   updatedAt: isoDate,
+  /** The latest forecast's day-7 range, for the list's range bars. Null until forecast. */
+  forecast: z
+    .object({ p10: z.number(), p50: z.number(), p90: z.number(), metric: z.string() })
+    .nullable(),
 });
 export type PostSummary = z.infer<typeof postSummary>;
 

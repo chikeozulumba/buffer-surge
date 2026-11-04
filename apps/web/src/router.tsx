@@ -1,9 +1,10 @@
 import { postStatusGroup } from "@surge/shared/posts";
-import { trendCountry } from "@surge/shared/trends";
+import { TREND_COUNTRIES, trendCountry } from "@surge/shared/trends";
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  HeadContent,
   Link,
   Outlet,
   redirect,
@@ -16,6 +17,7 @@ import { ErrorAlert } from "@/components/ui";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
+import { pageTitle, postTitle } from "@/lib/page-title";
 import { ExportsPage } from "./routes/exports";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
@@ -26,8 +28,10 @@ import { defaultCountry, TrendsPage } from "./routes/trends";
 type RouterContext = { getSession: () => Promise<SessionData | null> };
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
+  head: () => pageTitle(),
   component: () => (
     <>
+      <HeadContent />
       <Outlet />
       <Toaster />
     </>
@@ -42,6 +46,7 @@ const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/signup",
   beforeLoad: redirectIfSignedIn,
+  head: () => pageTitle("Create your account"),
   component: () => <LoginPage mode="sign-up" />,
 });
 
@@ -50,6 +55,7 @@ const loginRoute = createRoute({
   path: "/login",
   validateSearch: z.object({ redirect: z.string().optional(), error: z.string().optional() }),
   beforeLoad: redirectIfSignedIn,
+  head: () => pageTitle("Sign in"),
   component: function Login() {
     const { redirect, error } = loginRoute.useSearch();
     return <LoginPage error={error} redirectTo={redirect} />;
@@ -92,6 +98,7 @@ const indexRoute = createRoute({
 const connectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/connect",
+  head: () => pageTitle("Buffer connection"),
   component: () => (
     <SettingsPage
       description={
@@ -126,6 +133,7 @@ const postsRoute = createRoute({
   loaderDeps: ({ search }) => search,
   loader: ({ deps, location }) => authed(() => loadPosts(deps), location.href),
   errorComponent: LoadError,
+  head: () => pageTitle("Posts"),
   component: function Posts() {
     return <PostsPage data={postsRoute.useLoaderData()} search={postsRoute.useSearch()} />;
   },
@@ -152,6 +160,15 @@ const postRoute = createRoute({
     }
     return <LoadError />;
   },
+  head: ({ loaderData }) =>
+    pageTitle(
+      loaderData
+        ? postTitle(
+            loaderData.post.text,
+            loaderData.post.channel.displayName || loaderData.post.channel.name,
+          )
+        : "Post",
+    ),
   component: function Post() {
     const { post, forecast } = postRoute.useLoaderData();
     return <PostPage forecast={forecast} post={post} />;
@@ -165,6 +182,10 @@ const trendsRoute = createRoute({
   loader: ({ deps, location }) =>
     authed(() => api.trends(deps.country ?? defaultCountry()), location.href),
   errorComponent: LoadError,
+  head: ({ loaderData }) => {
+    const name = TREND_COUNTRIES.find((c) => c.code === loaderData?.country)?.name;
+    return pageTitle(name ? `Trends in ${name}` : "Trends");
+  },
   component: function Trends() {
     return <TrendsPage data={trendsRoute.useLoaderData()} />;
   },
@@ -174,6 +195,7 @@ const exportsRoute = createRoute({
   path: "/exports",
   loader: ({ location }) => authed(() => api.channels(), location.href),
   errorComponent: LoadError,
+  head: () => pageTitle("Exports"),
   component: function Exports() {
     return <ExportsPage channels={exportsRoute.useLoaderData().channels} />;
   },
@@ -181,6 +203,7 @@ const exportsRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/settings",
+  head: () => pageTitle("Settings"),
   component: () => (
     <SettingsPage description="Your name and email come from your Buffer account." />
   ),

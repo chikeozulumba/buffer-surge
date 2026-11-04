@@ -90,9 +90,11 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.route("https://cdn.buffer.com/**", (route) => route.fulfill({ status: 204 }));
 
   await page.goto("/login");
+  await expect(page).toHaveTitle("Sign in · forecast");
   await page.getByRole("button", { name: "Sign in with Buffer" }).click();
   await expect(page).toHaveURL(/\/posts$/);
   await expect(page.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle("Posts · forecast");
 
   const [user] = await db.select().from(schema.user).where(eq(schema.user.email, EMAIL));
   expect(user?.name).toBe("Smoke Tester");
@@ -100,6 +102,7 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
 
   await page.goto(`/posts/${postId}`);
   await expect(page.getByRole("heading", { name: "7-day forecast" })).toBeVisible();
+  await expect(page).toHaveTitle("Autumn knitwear drops Friday #autumn · forecast");
   await expect(page.getByText("Expect about 3.2k impressions")).toBeVisible();
   await expect(page.getByRole("img", { name: /Cumulative impressions forecast/ })).toBeVisible();
   await expect(page.locator(".recharts-surface")).toBeVisible();
@@ -110,6 +113,7 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(page.getByRole("heading", { name: "Pre-publish check" })).toBeVisible();
 
   await page.goto("/exports");
+  await expect(page).toHaveTitle("Exports · forecast");
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download CSV" }).click();
   const file = await (await download).path();

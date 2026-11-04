@@ -70,8 +70,8 @@ export function Wordmark({
       />
     );
   }
-  // The logo files are 680 × 173.
-  const width = Math.round((height * 680) / 173);
+  // The logo files are 680 × 172.
+  const width = Math.round((height * 680) / 172);
   return (
     <span className={cn("inline-flex flex-none", className)}>
       <img

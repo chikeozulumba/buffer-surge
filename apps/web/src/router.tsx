@@ -18,12 +18,15 @@ import { Toaster } from "@/components/ui/sonner";
 import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
 import { pageTitle, postTitle } from "@/lib/page-title";
+import { clearPreferences, getPreferences } from "@/lib/preferences";
 import { ExportsPage } from "./routes/exports";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
 import { PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
+import { TargetCountriesCard } from "./routes/settings";
 import { defaultCountry, TrendsPage } from "./routes/trends";
+import { WelcomePage } from "./routes/welcome";
 
 type RouterContext = { getSession: () => Promise<SessionData | null> };
 
@@ -68,7 +71,10 @@ const appRoute = createRoute({
   beforeLoad: async ({ context, location }) => {
     const session = await context.getSession();
     if (!session) throw redirect({ to: "/login", search: { redirect: location.href } });
-    return { session };
+    // First run: pick target countries before anything else.
+    const { targetCountries } = await authed(getPreferences, location.href);
+    if (!targetCountries) throw redirect({ to: "/welcome", search: { redirect: location.href } });
+    return { session, targetCountries };
   },
   component: function App() {
     const { session } = appRoute.useRouteContext();
@@ -76,6 +82,7 @@ const appRoute = createRoute({
     const router = useRouter();
     async function signOut() {
       await authClient.signOut();
+      clearPreferences();
       await router.invalidate();
       await navigate({ to: "/login" });
     }
@@ -84,6 +91,24 @@ const appRoute = createRoute({
         <Outlet />
       </AppShell>
     );
+  },
+});
+
+// The first-run interstitial: signed in, but no target countries yet.
+const welcomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/welcome",
+  validateSearch: z.object({ redirect: z.string().optional() }),
+  beforeLoad: async ({ context, location }) => {
+    if (!(await context.getSession())) {
+      throw redirect({ to: "/login", search: { redirect: location.href } });
+    }
+    const { targetCountries } = await authed(getPreferences, location.href);
+    if (targetCountries) throw redirect({ to: "/posts" });
+  },
+  head: () => pageTitle("Welcome"),
+  component: function Welcome() {
+    return <WelcomePage redirectTo={welcomeRoute.useSearch().redirect} />;
   },
 });
 
@@ -129,13 +154,21 @@ const postsRoute = createRoute({
   validateSearch: z.object({
     status: postStatusGroup.optional().catch(undefined),
     channel: z.uuid().optional().catch(undefined),
+    post: z.uuid().optional().catch(undefined),
   }),
-  loaderDeps: ({ search }) => search,
+  // Selecting a post for the panel doesn't refetch the list.
+  loaderDeps: ({ search }) => ({ status: search.status, channel: search.channel }),
   loader: ({ deps, location }) => authed(() => loadPosts(deps), location.href),
   errorComponent: LoadError,
   head: () => pageTitle("Posts"),
   component: function Posts() {
-    return <PostsPage data={postsRoute.useLoaderData()} search={postsRoute.useSearch()} />;
+    return (
+      <PostsPage
+        data={postsRoute.useLoaderData()}
+        search={postsRoute.useSearch()}
+        targetCountries={postsRoute.useRouteContext().targetCountries}
+      />
+    );
   },
 });
 const postRoute = createRoute({
@@ -204,14 +237,20 @@ const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/settings",
   head: () => pageTitle("Settings"),
-  component: () => (
-    <SettingsPage description="Your name and email come from your Buffer account." />
-  ),
+  component: function Settings() {
+    const { targetCountries } = settingsRoute.useRouteContext();
+    return (
+      <SettingsPage description="Your name and email come from your Buffer account.">
+        <TargetCountriesCard initial={targetCountries} />
+      </SettingsPage>
+    );
+  },
 });
 
 const routeTree = rootRoute.addChildren([
   signupRoute,
   loginRoute,
+  welcomeRoute,
   appRoute.addChildren([
     indexRoute,
     connectRoute,

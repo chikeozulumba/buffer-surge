@@ -41,6 +41,14 @@ export const forecastView = z.object({
   trendRelevance: z.number(),
   matchedTrends: z.array(z.object({ term: z.string(), country: z.string(), score: z.number() })),
   countryMatches: z.array(z.object({ country: z.string(), term: z.string(), score: z.number() })),
+  /**
+   * Trend fit per country, 0–1: how closely the post matches what's trending
+   * there now (0.5 = at the match threshold). Buffer doesn't report results by
+   * country, so this is the per-country signal. Empty on older forecasts.
+   */
+  countryScores: z.array(
+    z.object({ country: z.string(), fit: z.number().min(0).max(1), term: z.string().nullable() }),
+  ),
   /** Up to 3 better times in the next 7 days (empty once sent, or when the post's time is best). */
   bestSlots: z.array(
     z.object({

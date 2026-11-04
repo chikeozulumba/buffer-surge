@@ -63,6 +63,12 @@ TZ_COUNTRY = {
 }
 
 
+def trend_fit(similarity: float, threshold: float) -> float:
+    """Similarity to the closest trend as a 0–1 fit: 0.5 at the match threshold,
+    1 at twice it. Embedders score on different scales; this puts them on one."""
+    return round(min(max(similarity / (2 * threshold), 0.0), 1.0), 3)
+
+
 def trend_countries(timezone: str | None) -> list[str] | None:
     if not timezone:
         return None
@@ -159,9 +165,10 @@ def forecast_post(
     vectors = ctx.embedder.embed([post.text, *topics])
     data.save_topics(conn, post.id, post.content_hash, ctx.embedder.name, topics, vectors[1:])
 
-    # Trend matching: the post against every live trend. The channel's own
-    # country (by timezone) feeds the flags and features; the rest feed the map.
-    countries = trend_countries(post.timezone)
+    # Trend matching: the post against every live trend. The user's target
+    # countries (else the channel's, by timezone) feed the flags and features;
+    # every country gets a fit score for the map and the per-country view.
+    countries = post.target_countries or trend_countries(post.timezone)
     live_trends = data.live_trends(conn, None, now)
     trend_vecs = ctx.trend_vectors([t.term for t in live_trends])
     scored = sorted(
@@ -183,7 +190,14 @@ def forecast_post(
         if c.similarity >= threshold
     ][:3]
     country_matches: dict[str, dict[str, Any]] = {}
+    country_scores: dict[str, dict[str, Any]] = {}
     for c, _ in scored:  # best first, so the first per country wins
+        if c.country not in country_scores:
+            country_scores[c.country] = {
+                "country": c.country,
+                "fit": trend_fit(c.similarity, threshold),
+                "term": c.term if c.similarity >= threshold else None,
+            }
         if c.similarity >= threshold and c.country not in country_matches:
             country_matches[c.country] = {
                 "country": c.country,
@@ -286,6 +300,7 @@ def forecast_post(
             "trend_relevance": flags.trend_relevance,
             "matched_trends": matched,
             "country_matches": list(country_matches.values()),
+            "country_scores": sorted(country_scores.values(), key=lambda c: c["country"]),
             "best_slots": slots,
             "due_at": post.due_at,
             "llm_mode": llm_mode,

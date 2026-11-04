@@ -45,6 +45,11 @@ export type MatchedTrend = { trendId: string; term: string; country: string; sco
 export type BestSlot = { at: string; lift: number; basis?: "model" | "channel" | "typical" };
 /** The post's closest live trend in each polled country (the country map). */
 export type CountryMatch = { country: string; term: string; score: number };
+/**
+ * How well the post fits what's trending in a country right now, 0–1
+ * (0.5 = at the match threshold). `term` is the closest trend when it matches.
+ */
+export type CountryScore = { country: string; fit: number; term: string | null };
 
 /**
  * A 7-day forecast for one post: cumulative P10/P50/P90 of the target
@@ -79,6 +84,7 @@ export const forecasts = pgTable(
     trendRelevance: doublePrecision("trend_relevance").default(0).notNull(),
     matchedTrends: jsonb("matched_trends").$type<MatchedTrend[]>().default([]).notNull(),
     countryMatches: jsonb("country_matches").$type<CountryMatch[]>().default([]).notNull(),
+    countryScores: jsonb("country_scores").$type<CountryScore[]>().default([]).notNull(),
     /** Up to 3 better times in the next 7 days; empty once the post is sent. */
     bestSlots: jsonb("best_slots").$type<BestSlot[]>().default([]).notNull(),
     /** posts.due_at when the forecast ran: a pre-publish re-check for an older time is stale. */

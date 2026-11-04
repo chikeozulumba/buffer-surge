@@ -10,7 +10,7 @@ import {
   type TrendsRssPayload,
 } from "@surge/shared";
 import type { Queue } from "bullmq";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { ForecastJob, RecheckJob } from "./buffer-sync.ts";
 import type { MetricSnapshotJob } from "./metric-snapshot.ts";
 
@@ -118,7 +118,14 @@ export async function reconcileTrends(
   queue: Queue<TrendsRssPayload>,
   now: () => Date = () => new Date(),
 ) {
-  const codes = new Set<string>(TREND_COUNTRIES.map((c) => c.code));
+  // The default countries, plus every country a user targets (any ISO country).
+  const targeted = await db
+    .select({ code: sql<string>`distinct unnest(${schema.userPreferences.targetCountries})` })
+    .from(schema.userPreferences);
+  const codes = new Set<string>([
+    ...TREND_COUNTRIES.map((c) => c.code),
+    ...targeted.map((t) => t.code),
+  ]);
   for (const s of await queue.getJobSchedulers()) {
     const code = s.key.replace(/^trends-rss-/, "");
     if (s.key.startsWith("trends-rss-") && !codes.has(code)) await queue.removeJobScheduler(s.key);
@@ -129,7 +136,7 @@ export async function reconcileTrends(
   );
   const hour = Math.floor(now().getTime() / TRENDS_POLL_EVERY_MS);
   let polledNow = 0;
-  for (const { code } of TREND_COUNTRIES) {
+  for (const code of codes) {
     await queue.upsertJobScheduler(
       `trends-rss-${code}`,
       { every: TRENDS_POLL_EVERY_MS },

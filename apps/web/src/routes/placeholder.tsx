@@ -1,10 +1,17 @@
 import { card, tab, tabs } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
-import { EmptyState, PageHeader } from "@/components/ui";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/ui";
 
 // Settings and its sections: Account (/settings) and Buffer connection
 // (/connect), as underline tabs.
-export function SettingsPage({ description }: { description: string }) {
+export function SettingsPage({
+  description,
+  children,
+}: {
+  description: string;
+  children?: ReactNode;
+}) {
   return (
     <>
       <PageHeader title="Settings" />
@@ -17,8 +24,9 @@ export function SettingsPage({ description }: { description: string }) {
         </Link>
       </nav>
       <div className={card()}>
-        <EmptyState title="Not built yet">{description}</EmptyState>
+        <p className="text-ink-2">{description}</p>
       </div>
+      {children}
     </>
   );
 }

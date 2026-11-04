@@ -8,7 +8,12 @@ import { createTrendsDeps } from "./trends-deps.ts";
 const env = loadEnv();
 const { db, sql } = createDb(env.DATABASE_URL);
 const trends = createTrendsDeps(env.REDIS_URL);
-const app = createApp({ auth: createAuth(db, env), db, trends: trends.deps });
+const app = createApp({
+  auth: createAuth(db, env),
+  db,
+  trends: trends.deps,
+  refreshForecasts: trends.refreshForecasts,
+});
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`api listening on http://localhost:${info.port}`);

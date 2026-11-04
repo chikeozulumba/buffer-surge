@@ -1,7 +1,7 @@
-import { TREND_COUNTRIES } from "@surge/shared/trends";
+import { COUNTRIES, countryName } from "@surge/shared/countries";
 import { geoEqualEarth, geoPath } from "d3-geo";
 import world from "world-atlas/countries-110m.json";
-import { type CountryFeature, features, NUMERIC_ID, type Topology } from "@/lib/topojson";
+import { type CountryFeature, features, type Topology } from "@/lib/topojson";
 
 const WIDTH = 640;
 const HEIGHT = 300;
@@ -17,10 +17,8 @@ const projection = geoEqualEarth().fitSize([WIDTH, HEIGHT], {
 const path = geoPath(projection);
 const shapes = countries.map((c) => ({ id: c.id, name: c.properties.name, d: path(c) ?? "" }));
 
-const POLLED = new Map<string, string>(
-  TREND_COUNTRIES.map((c) => [NUMERIC_ID[c.code] ?? "", c.code]),
-);
-const NAMES = new Map<string, string>(TREND_COUNTRIES.map((c) => [c.code, c.name]));
+// world-atlas ids are ISO numeric codes.
+const ALPHA2 = new Map<string, string>(COUNTRIES.map((c) => [c.numeric, c.code]));
 
 type Match = { country: string; term: string; score: number };
 
@@ -30,7 +28,7 @@ function opacity(score: number) {
 }
 
 /**
- * The countries Surge follows, shaded by how closely the post matches what's
+ * Countries where the post matches what's trending, shaded by how closely it matches
  * trending there right now. The channel's own country is outlined.
  */
 export default function TrendMap({ matches, home }: { matches: Match[]; home: string | null }) {
@@ -40,7 +38,7 @@ export default function TrendMap({ matches, home }: { matches: Match[]; home: st
     <div>
       <svg aria-hidden className="h-auto w-full" viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
         {shapes.map((s) => {
-          const code = POLLED.get(s.id);
+          const code = ALPHA2.get(s.id);
           const match = code ? byCountry.get(code) : undefined;
           return (
             <path
@@ -53,9 +51,9 @@ export default function TrendMap({ matches, home }: { matches: Match[]; home: st
             >
               <title>
                 {match
-                  ? `${NAMES.get(match.country) ?? match.country}: “${match.term}”`
+                  ? `${countryName(match.country)}: “${match.term}”`
                   : code
-                    ? `${NAMES.get(code) ?? code}: no match`
+                    ? countryName(code)
                     : s.name}
               </title>
             </path>
@@ -66,7 +64,7 @@ export default function TrendMap({ matches, home }: { matches: Match[]; home: st
         {sorted.map((m) => (
           <li className="flex items-baseline justify-between gap-3" key={m.country}>
             <span>
-              <span className="text-ink-2">{NAMES.get(m.country) ?? m.country}</span>
+              <span className="text-ink-2">{countryName(m.country)}</span>
               {m.country === home && <span className="text-ink-3 text-xs"> (your channel)</span>}
             </span>
             <span className="truncate font-semibold">{m.term}</span>

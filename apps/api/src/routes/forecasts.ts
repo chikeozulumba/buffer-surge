@@ -39,6 +39,7 @@ function toView(f: ForecastRow, currentHash: string | null): ForecastView {
     trendRelevance: f.trendRelevance,
     matchedTrends: f.matchedTrends.map(({ term, country, score }) => ({ term, country, score })),
     countryMatches: f.countryMatches,
+    countryScores: f.countryScores,
     bestSlots: f.bestSlots.map((b) => ({ ...b, basis: b.basis ?? "typical" })),
     llmMode: llmMode.parse(f.llmMode),
     current: currentHash === null || f.contentHash === currentHash,

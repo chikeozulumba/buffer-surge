@@ -91,6 +91,14 @@ class World:
         self.conn.commit()
         return post_id
 
+    def targets(self, countries: list[str]) -> None:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "insert into user_preferences (user_id, target_countries) values (%s, %s)",
+                (self.user_id, countries),
+            )
+        self.conn.commit()
+
     def trend(self, term: str, country: str = "GB") -> None:
         with self.conn.cursor() as cur:
             cur.execute(
@@ -114,7 +122,7 @@ class World:
             cur.execute(
                 """select method, model_version, target_metric, days, drivers, explanation, topics,
                           sensitive, sensitive_reason, trend_relevance, matched_trends, llm_mode,
-                          reason, country_matches, best_slots, due_at
+                          reason, country_matches, best_slots, due_at, country_scores
                      from forecasts where post_id = %s order by created_at desc limit 1""",
                 (post_id,),
             )
@@ -295,3 +303,19 @@ def test_pre_publish_recheck_runs_for_the_current_due_time_only(world: World, tm
     draft = world.post(channel, text="Back to draft", status="draft", at=due)
     gone = forecast_post(world.conn, ctx(tmp_path), draft, "pre-publish-recheck", due)
     assert gone["reason"] == "stale"
+
+
+def test_target_countries_drive_matching_and_every_country_is_scored(world: World, tmp_path: Path):
+    channel = world.channel()  # London timezone
+    world.targets(["US"])
+    world.trend("autumn knitwear", country="US")
+    world.trend("rugby final", country="GB")
+    post = world.post(channel, text="Autumn knitwear drops Friday. #autumn #knitwear")
+    forecast_post(world.conn, ctx(tmp_path), post, "new")
+    f = world.forecast(post)
+    # The user's target country wins over the channel's timezone.
+    assert [(m["term"], m["country"]) for m in f["matched_trends"]] == [("autumn knitwear", "US")]
+    scores = {c["country"]: c for c in f["country_scores"]}
+    assert scores["US"]["term"] == "autumn knitwear" and scores["US"]["fit"] >= 0.5
+    assert scores["GB"]["term"] is None and scores["GB"]["fit"] < scores["US"]["fit"]
+    assert all(0 <= c["fit"] <= 1 for c in f["country_scores"])

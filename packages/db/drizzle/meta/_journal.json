@@ -50,6 +50,13 @@
       "when": 1793797287132,
       "tag": "0006_prepublish_and_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793834755068,
+      "tag": "0007_target_countries",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,12 @@ import { expect, test } from "@playwright/test";
 import { createDb, schema } from "@surge/db";
 import { eq } from "drizzle-orm";
 
+// Set E2E_SHOTS=<dir> to save screenshots of the main screens.
+const shot = async (page: import("@playwright/test").Page, name: string) => {
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true });
+};
+
 // Must match apps/api/e2e/server.ts.
 const EMAIL = "smoke@e2e.surge.dev";
 const { db, sql } = createDb(
@@ -69,6 +75,10 @@ async function seedForecast(userId: string) {
       { at: new Date(due.getTime() + 86_400_000).toISOString(), lift: 0.14, basis: "channel" },
     ],
     countryMatches: [{ country: "GB", term: "autumn knitwear", score: 0.6 }],
+    countryScores: [
+      { country: "GB", fit: 0.6, term: "autumn knitwear" },
+      { country: "NG", fit: 0.2, term: null },
+    ],
     matchedTrends: [{ trendId: "t", term: "autumn knitwear", country: "GB", score: 0.6 }],
     dueAt: due,
     llmMode: "offline",
@@ -92,13 +102,49 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.goto("/login");
   await expect(page).toHaveTitle("Sign in · forecast");
   await page.getByRole("button", { name: "Sign in with Buffer" }).click();
-  await expect(page).toHaveURL(/\/posts$/);
+
+  // First run: pick target countries (1–5) before anything else.
+  await expect(page).toHaveURL(/\/welcome/);
+  await expect(page).toHaveTitle("Welcome · forecast");
+  const combo = page.getByRole("combobox", { name: "Target countries" });
+  for (const chip of await page.getByRole("button", { name: /^Remove / }).all()) await chip.click();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await combo.fill("united k");
+  await combo.press("Enter");
+  await combo.fill("keny");
+  await page.getByRole("option", { name: /Kenya/ }).click();
+  await combo.fill("nige");
+  await combo.press("ArrowDown"); // Niger → Nigeria
+  await combo.press("Enter");
+  await expect(page.getByRole("list", { name: "Chosen countries" })).toHaveText(
+    /United Kingdom.*Kenya.*Nigeria/,
+  );
+  await combo.fill("a");
+  await shot(page, "welcome-open");
+  await combo.press("Escape");
+  await page.getByRole("button", { name: "Remove Kenya" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/posts/);
   await expect(page.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Posts · forecast");
 
   const [user] = await db.select().from(schema.user).where(eq(schema.user.email, EMAIL));
   expect(user?.name).toBe("Smoke Tester");
+  const [prefs] = await db
+    .select()
+    .from(schema.userPreferences)
+    .where(eq(schema.userPreferences.userId, user?.id ?? ""));
+  expect(prefs?.targetCountries).toEqual(["GB", "NG"]);
   const postId = await seedForecast(user?.id ?? "");
+
+  // Posts: the list on the left, the selected post's summary on the right.
+  await page.reload();
+  const summary = page.getByRole("complementary", { name: "Post summary" });
+  await expect(summary.getByText("3.2k")).toBeVisible();
+  await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
+  await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+  await shot(page, "posts");
 
   await page.goto(`/posts/${postId}`);
   await expect(page.getByRole("heading", { name: "7-day forecast" })).toBeVisible();

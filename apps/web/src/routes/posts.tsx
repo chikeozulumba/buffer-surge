@@ -1,3 +1,4 @@
+import type { CountryCode } from "@surge/shared/countries";
 import type {
   ChannelSummary,
   PostStatusGroup,
@@ -5,10 +6,11 @@ import type {
   PostsResponse,
   SyncStatusResponse,
 } from "@surge/shared/posts";
-import { alert, button, card, input, tab, tabs } from "@surge/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { alert, button, card, input } from "@surge/ui";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BufferSignInButton } from "@/components/BufferSignIn";
+import { PostSummaryPanel } from "@/components/PostSummary";
 import { PostRow } from "@/components/posts";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
@@ -16,7 +18,12 @@ import { api } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export type PostsSearch = { status?: PostStatusGroup | undefined; channel?: string | undefined };
+export type PostsSearch = {
+  status?: PostStatusGroup | undefined;
+  channel?: string | undefined;
+  /** The post shown in the summary panel (wide screens). */
+  post?: string | undefined;
+};
 
 export type PostsData = {
   page: PostsResponse;
@@ -24,7 +31,7 @@ export type PostsData = {
   sync: SyncStatusResponse;
 };
 
-export async function loadPosts(search: PostsSearch): Promise<PostsData> {
+export async function loadPosts(search: Omit<PostsSearch, "post">): Promise<PostsData> {
   const [page, { channels }, sync] = await Promise.all([
     api.posts({ status: search.status, channelId: search.channel }),
     api.channels(),
@@ -33,8 +40,8 @@ export async function loadPosts(search: PostsSearch): Promise<PostsData> {
   return { page, channels, sync };
 }
 
-const TABS: { status: PostStatusGroup | undefined; label: string }[] = [
-  { status: undefined, label: "All" },
+const STATUSES: { status: PostStatusGroup | undefined; label: string }[] = [
+  { status: undefined, label: "All posts" },
   { status: "draft", label: "Drafts" },
   { status: "scheduled", label: "Scheduled" },
   { status: "sent", label: "Sent" },
@@ -69,7 +76,15 @@ function SyncLine({ sync }: { sync: SyncStatusResponse }) {
   );
 }
 
-export function PostsPage({ data, search }: { data: PostsData; search: PostsSearch }) {
+export function PostsPage({
+  data,
+  search,
+  targetCountries,
+}: {
+  data: PostsData;
+  search: PostsSearch;
+  targetCountries: CountryCode[];
+}) {
   const navigate = useNavigate();
   const { page, channels, sync } = data;
   const [posts, setPosts] = useState<PostSummary[]>(page.posts);
@@ -97,6 +112,8 @@ export function PostsPage({ data, search }: { data: PostsData; search: PostsSear
   }
 
   const empty = EMPTY[search.status ?? "all"] ?? EMPTY.all;
+  // The summary panel shows the chosen post, else the first in the list.
+  const selected = posts.find((p) => p.id === search.post) ?? posts[0];
   const firstSync = sync.status === "pending" && !sync.lastSucceededAt;
 
   return (
@@ -121,29 +138,33 @@ export function PostsPage({ data, search }: { data: PostsData; search: PostsSear
         <div className={cn(alert("neutral", { compact: true }), "mb-5")}>{sync.lastError}</div>
       )}
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <nav aria-label="Post status" className={cn(tabs, "min-w-0 overflow-x-auto")}>
-          {TABS.map((t) => {
-            const count = page.counts[t.status ?? "all"];
-            return (
-              <Link
-                // Exact match on path and search: "All" is active only with no status filter.
-                activeOptions={{ exact: true }}
-                className={cn(tab, "whitespace-nowrap")}
-                key={t.label}
-                search={(prev: PostsSearch) => ({ ...prev, status: t.status })}
-                to="/posts"
-              >
-                {t.label}
-                <span className="ml-1.5 font-normal text-ink-3 tabular-nums">{count}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-ink-2 text-sm">
+          <span className="sr-only">Status</span>
+          <select
+            className={cn(input({ size: "sm" }), "w-auto min-w-[170px] pr-8")}
+            onChange={(e) =>
+              void navigate({
+                to: "/posts",
+                search: (prev: PostsSearch) => ({
+                  ...prev,
+                  status: (e.target.value || undefined) as PostStatusGroup | undefined,
+                  post: undefined,
+                }),
+              })
+            }
+            value={search.status ?? ""}
+          >
+            {STATUSES.map((t) => (
+              <option key={t.label} value={t.status ?? ""}>
+                {t.label} ({page.counts[t.status ?? "all"]})
+              </option>
+            ))}
+          </select>
+        </label>
         {channels.length > 1 && (
           <label className="flex items-center gap-2 text-ink-2 text-sm">
-            <span className="max-[640px]:sr-only">Channel</span>
+            <span className="sr-only">Channel</span>
             <select
               className={cn(input({ size: "sm" }), "w-auto min-w-[180px] pr-8")}
               onChange={(e) =>
@@ -152,6 +173,7 @@ export function PostsPage({ data, search }: { data: PostsData; search: PostsSear
                   search: (prev: PostsSearch) => ({
                     ...prev,
                     channel: e.target.value || undefined,
+                    post: undefined,
                   }),
                 })
               }
@@ -168,34 +190,43 @@ export function PostsPage({ data, search }: { data: PostsData; search: PostsSear
         )}
       </div>
 
-      <div className={card({ flush: true })}>
-        {posts.length ? (
-          <ul aria-label="Posts">
-            {posts.map((p) => (
-              <PostRow key={p.id} post={p} />
-            ))}
-          </ul>
-        ) : firstSync ? (
-          <EmptyState title="Fetching your posts">
-            This takes a minute or two. Drafts, scheduled and sent posts will appear here.
-          </EmptyState>
-        ) : (
-          <EmptyState title={empty?.title ?? ""}>{empty?.body}</EmptyState>
+      <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-5 max-[1023px]:grid-cols-1">
+        <div className="min-w-0">
+          <div className={card({ flush: true })}>
+            {posts.length ? (
+              <ul aria-label="Posts">
+                {posts.map((p) => (
+                  <PostRow key={p.id} post={p} selected={p.id === selected?.id} />
+                ))}
+              </ul>
+            ) : firstSync ? (
+              <EmptyState title="Fetching your posts">
+                This takes a minute or two. Drafts, scheduled and sent posts will appear here.
+              </EmptyState>
+            ) : (
+              <EmptyState title={empty?.title ?? ""}>{empty?.body}</EmptyState>
+            )}
+          </div>
+
+          {cursor && (
+            <div className="mt-5 flex justify-center">
+              <button
+                className={button({ variant: "secondary" })}
+                disabled={loadingMore}
+                onClick={loadMore}
+                type="button"
+              >
+                {loadingMore ? <Spinner /> : "Show more"}
+              </button>
+            </div>
+          )}
+        </div>
+        {selected && (
+          <div className="sticky top-6 max-[1023px]:hidden">
+            <PostSummaryPanel post={selected} targetCountries={targetCountries} />
+          </div>
         )}
       </div>
-
-      {cursor && (
-        <div className="mt-5 flex justify-center">
-          <button
-            className={button({ variant: "secondary" })}
-            disabled={loadingMore}
-            onClick={loadMore}
-            type="button"
-          >
-            {loadingMore ? <Spinner /> : "Show more"}
-          </button>
-        </div>
-      )}
     </>
   );
 }

@@ -1,7 +1,9 @@
 import type { ChannelSummary, PostSummary } from "@surge/shared/posts";
 import { pill, type Tone } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { postTime, postWhen, serviceName } from "@/lib/format";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -58,18 +60,25 @@ function mediaLabel(n: number) {
   return n === 1 ? "1 attachment" : `${n} attachments`;
 }
 
-/** One post in the list: the whole row links to its detail page. */
-export function PostRow({ post }: { post: PostSummary }) {
+/**
+ * One post in the list. On wide screens the row selects the post for the
+ * summary panel; on narrow ones it opens the post's page.
+ */
+export function PostRow({ post, selected = false }: { post: PostSummary; selected?: boolean }) {
   const when = postWhen(post);
   const meta = [channelLabel(post.channel), serviceName(post.service), mediaLabel(post.assetCount)]
     .filter(Boolean)
     .join(" · ");
   return (
     <li className="border-line border-b last:border-b-0">
-      <Link
-        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3.5 px-6 py-4 text-ink no-underline transition-colors hover:bg-canvas hover:no-underline focus-visible:bg-canvas max-[640px]:grid-cols-[auto_minmax(0,1fr)] max-[640px]:px-4"
-        params={{ id: post.id }}
-        to="/posts/$id"
+      <PostLink
+        className={cn(
+          "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3.5 px-6 py-4 text-ink no-underline transition-colors hover:bg-canvas hover:no-underline focus-visible:bg-canvas max-[640px]:grid-cols-[auto_minmax(0,1fr)] max-[640px]:px-4",
+          selected &&
+            "bg-highlight/60 shadow-[inset_3px_0_0_var(--color-primary)] hover:bg-highlight/60",
+        )}
+        id={post.id}
+        selected={selected}
       >
         <ChannelAvatar channel={post.channel} />
         <div className="min-w-0">
@@ -101,7 +110,44 @@ export function PostRow({ post }: { post: PostSummary }) {
             width={64}
           />
         )}
-      </Link>
+      </PostLink>
     </li>
+  );
+}
+
+/**
+ * Wide screens: select the post for the summary panel (?post=…, same page).
+ * Narrow screens, where there's no panel: open the post's page.
+ */
+function PostLink({
+  id,
+  selected,
+  className,
+  children,
+}: {
+  id: string;
+  selected: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  const wide = useMediaQuery("(min-width: 1024px)");
+  if (!wide) {
+    return (
+      <Link className={className} params={{ id }} to="/posts/$id">
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <Link
+      aria-current={selected ? "true" : undefined}
+      className={className}
+      replace
+      resetScroll={false}
+      search={(prev: Record<string, unknown>) => ({ ...prev, post: id })}
+      to="/posts"
+    >
+      {children}
+    </Link>
   );
 }

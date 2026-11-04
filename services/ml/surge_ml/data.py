@@ -28,6 +28,8 @@ class PostRow:
     sent_at: datetime | None
     content_hash: str
     deleted: bool
+    target_countries: list[str] | None = None
+    """The user's chosen countries (1–5), or None before they've picked."""
 
 
 def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
@@ -35,8 +37,9 @@ def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
         cur.execute(
             """select p.id::text, p.user_id, p.channel_id::text, p.service, c.timezone, p.status,
                       p.text, p.assets, p.due_at, p.sent_at, p.content_hash,
-                      p.deleted_at is not null as deleted
+                      p.deleted_at is not null as deleted, up.target_countries
                  from posts p join buffer_channels c on c.id = p.channel_id
+                 left join user_preferences up on up.user_id = p.user_id
                 where p.id = %s""",
             (post_id,),
         )
@@ -56,6 +59,7 @@ def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
         sent_at=r["sent_at"],
         content_hash=r["content_hash"],
         deleted=r["deleted"],
+        target_countries=list(r["target_countries"]) if r["target_countries"] else None,
     )
 
 
@@ -191,12 +195,13 @@ def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
         cur.execute(
             """insert into forecasts (post_id, user_id, content_hash, reason, model_version, method,
                    target_metric, days, drivers, explanation, topics, sensitive, sensitive_reason,
-                   trend_relevance, matched_trends, country_matches, best_slots, due_at, llm_mode)
+                   trend_relevance, matched_trends, country_matches, country_scores, best_slots,
+                   due_at, llm_mode)
                values (%(post_id)s, %(user_id)s, %(content_hash)s, %(reason)s, %(model_version)s,
                    %(method)s, %(target_metric)s, %(days)s, %(drivers)s, %(explanation)s,
                    %(topics)s, %(sensitive)s, %(sensitive_reason)s, %(trend_relevance)s,
-                   %(matched_trends)s, %(country_matches)s, %(best_slots)s, %(due_at)s,
-                   %(llm_mode)s)
+                   %(matched_trends)s, %(country_matches)s, %(country_scores)s, %(best_slots)s,
+                   %(due_at)s, %(llm_mode)s)
                returning id::text""",
             {
                 **row,
@@ -204,6 +209,7 @@ def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
                 "drivers": json.dumps(row["drivers"]),
                 "matched_trends": json.dumps(row["matched_trends"]),
                 "country_matches": json.dumps(row.get("country_matches", [])),
+                "country_scores": json.dumps(row.get("country_scores", [])),
                 "best_slots": json.dumps(row.get("best_slots", [])),
                 "due_at": row.get("due_at"),
             },

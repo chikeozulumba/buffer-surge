@@ -1,4 +1,4 @@
-import { QUEUES, type TrendsKeywordPayload } from "@surge/shared";
+import { type ForecastPayload, QUEUES, type TrendsKeywordPayload } from "@surge/shared";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import type { TrendsDeps } from "./routes/trends.ts";
@@ -12,6 +12,27 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     connection: redis,
     ...(opts.prefix ? { prefix: opts.prefix } : {}),
   });
+  const forecasts = new Queue<ForecastPayload>(QUEUES.forecast, {
+    connection: redis,
+    ...(opts.prefix ? { prefix: opts.prefix } : {}),
+  });
+  /** Re-forecast posts (e.g. after the user changes target countries). */
+  async function refreshForecasts(postIds: string[]) {
+    const at = Date.now();
+    await forecasts.addBulk(
+      postIds.map((postId) => ({
+        name: "forecast",
+        data: { postId, reason: "changed" as const },
+        opts: {
+          jobId: `refresh-${postId}-${at}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 30_000 },
+          removeOnComplete: { age: 24 * 3600 },
+          removeOnFail: { age: 7 * 24 * 3600 },
+        },
+      })),
+    );
+  }
   const deps: TrendsDeps = {
     getCached: (key) => redis.get(key),
     async enqueueKeyword(payload, jobId) {
@@ -27,8 +48,9 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     deps,
     redis,
     queue,
+    refreshForecasts,
     async close() {
-      await queue.close();
+      await Promise.all([queue.close(), forecasts.close()]);
       redis.disconnect();
     },
   };

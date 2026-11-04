@@ -11,7 +11,13 @@ export const noTrends: TrendsDeps = {
   enqueueKeyword: async () => {},
 };
 
-export function createTestApp({ trends = noTrends }: { trends?: TrendsDeps } = {}) {
+export function createTestApp({
+  trends = noTrends,
+  refreshForecasts,
+}: {
+  trends?: TrendsDeps;
+  refreshForecasts?: (postIds: string[]) => Promise<void>;
+} = {}) {
   const { db, sql } = createDb(
     process.env.DATABASE_URL ?? "postgres://surge:surge@localhost:5432/surge",
   );
@@ -21,7 +27,18 @@ export function createTestApp({ trends = noTrends }: { trends?: TrendsDeps } = {
     BUFFER_CLIENT_ID: "surge-test-client",
     BUFFER_CLIENT_SECRET: "surge-test-secret",
   });
-  return { app: createApp({ auth, db, trends, log: false }), db, sql, auth };
+  return {
+    app: createApp({
+      auth,
+      db,
+      trends,
+      log: false,
+      ...(refreshForecasts ? { refreshForecasts } : {}),
+    }),
+    db,
+    sql,
+    auth,
+  };
 }
 
 type TestApp = ReturnType<typeof createApp>;

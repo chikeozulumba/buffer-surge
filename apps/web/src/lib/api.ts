@@ -6,6 +6,7 @@ import {
   postsResponse,
   syncStatusResponse,
 } from "@surge/shared/posts";
+import { type PreferencesUpdate, preferencesResponse } from "@surge/shared/preferences";
 import { type TrendCountry, trendsResponse } from "@surge/shared/trends";
 import type { z } from "zod";
 
@@ -28,7 +29,25 @@ async function getJson<T extends z.ZodType>(path: string, schema: T): Promise<z.
   return schema.parse(await res.json());
 }
 
+async function putJson<T extends z.ZodType>(
+  path: string,
+  body: unknown,
+  schema: T,
+): Promise<z.infer<T>> {
+  const res = await fetch(path, {
+    method: "PUT",
+    credentials: "include",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new ApiError(res.status, `PUT ${path} → ${res.status}`);
+  return schema.parse(await res.json());
+}
+
 export const api = {
+  preferences: () => getJson("/api/preferences", preferencesResponse),
+  savePreferences: (body: PreferencesUpdate) =>
+    putJson("/api/preferences", body, preferencesResponse),
   posts(query: PostsQuery = {}) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined) qs.set(k, String(v));

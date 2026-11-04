@@ -10,7 +10,7 @@ import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRedis } from "./redis.ts";
 import { reconcileTrends } from "./schedule.ts";
-import { createTestDb } from "./test-utils.ts";
+import { cleanup, createConnection, createTestDb } from "./test-utils.ts";
 import { keywordInterestJob, pollTrendingNow, RSS_SOURCE } from "./trends.ts";
 
 // Test-only country codes, so real polls in the same database are untouched.
@@ -51,6 +51,7 @@ beforeEach(async () => {
 afterAll(async () => {
   server.close();
   await wipe();
+  await cleanup(db);
   redis.disconnect();
   await sql.end();
 });
@@ -169,7 +170,15 @@ describe("keywordInterestJob", () => {
 });
 
 describe("reconcileTrends", () => {
-  it("schedules every country hourly and polls stale ones once", async () => {
+  it("schedules every default and targeted country hourly and polls stale ones once", async () => {
+    const { userId } = await createConnection(db);
+    await db.insert(schema.userPreferences).values({ userId, targetCountries: ["KE", "GB"] });
+    // Other users in the dev database may target countries too.
+    const targeted = await db.select().from(schema.userPreferences);
+    const expected = new Set<string>([
+      ...TREND_COUNTRIES.map((c) => c.code),
+      ...targeted.flatMap((t) => t.targetCountries),
+    ]);
     const connection = createRedis(process.env.REDIS_URL ?? "redis://localhost:6379");
     const queue = new Queue(QUEUES.trendsRss, {
       connection,
@@ -179,11 +188,12 @@ describe("reconcileTrends", () => {
       const now = () => new Date("2026-11-03T23:05:00Z");
       const a = await reconcileTrends(db, queue, now);
       await reconcileTrends(db, queue, now);
-      expect(a.countries).toBe(10);
+      expect(a.countries).toBe(expected.size);
+      expect(expected.has("KE")).toBe(true);
 
       const schedulers = await queue.getJobSchedulers();
       expect(schedulers.map((s) => s.key).sort()).toEqual(
-        TREND_COUNTRIES.map((c) => `trends-rss-${c.code}`).sort(),
+        [...expected].map((c) => `trends-rss-${c}`).sort(),
       );
       expect(schedulers.every((s) => s.every === 3_600_000)).toBe(true);
       // Same hour, second call: no duplicate immediate polls.

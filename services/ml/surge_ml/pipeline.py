@@ -38,6 +38,7 @@ from surge_ml.models import (
     load_current,
     monotonic,
 )
+from surge_ml.slots import best_slots
 
 log = logging.getLogger("surge_ml.pipeline")
 
@@ -121,12 +122,28 @@ class PipelineContext:
         return self._trend_vectors[term]
 
 
+UNSENT_STATUSES = ("draft", "needs_approval", "scheduled")
+
+
 def forecast_post(
-    conn: psycopg.Connection[Any], ctx: PipelineContext, post_id: str, reason: str
+    conn: psycopg.Connection[Any],
+    ctx: PipelineContext,
+    post_id: str,
+    reason: str,
+    due_at: datetime | None = None,
 ) -> dict[str, Any]:
+    """Forecast one post. `due_at` is the due time a pre-publish re-check was queued for."""
     post = data.load_post(conn, post_id)
     if post is None or post.deleted:
         return {"postId": post_id, "status": "skipped", "reason": "missing"}
+    if reason == "pre-publish-recheck" and (
+        post.status != "scheduled"
+        or post.due_at is None
+        or due_at is None
+        or abs((post.due_at - due_at).total_seconds()) > 60
+    ):
+        # Rescheduled, sent early, or back to draft: a re-check for the new time is queued.
+        return {"postId": post_id, "status": "skipped", "reason": "stale"}
     now: datetime = ctx.now()
     at = post.sent_at or post.due_at or now
 
@@ -137,9 +154,10 @@ def forecast_post(
     vectors = ctx.embedder.embed([post.text, *topics])
     data.save_topics(conn, post.id, post.content_hash, ctx.embedder.name, topics, vectors[1:])
 
-    # Trend matching: the post against what's trending where the channel is.
+    # Trend matching: the post against every live trend. The channel's own
+    # country (by timezone) feeds the flags and features; the rest feed the map.
     countries = trend_countries(post.timezone)
-    candidates = sorted(
+    scored = sorted(
         (
             (
                 TrendCandidate(
@@ -147,10 +165,11 @@ def forecast_post(
                 ),
                 t,
             )
-            for t in data.live_trends(conn, countries, now)
+            for t in data.live_trends(conn, None, now)
         ),
         key=lambda c: -c[0].similarity,
-    )[:10]
+    )
+    candidates = [c for c in scored if countries is None or c[0].country in countries][:10]
     flags, live_flags = ctx.llm.flags(post.text, topics, [c for c, _ in candidates])
     threshold = MATCH_THRESHOLD.get(ctx.embedder.name, 0.5)
     matched = [
@@ -158,6 +177,14 @@ def forecast_post(
         for c, t in candidates
         if c.similarity >= threshold
     ][:3]
+    country_matches: dict[str, dict[str, Any]] = {}
+    for c, _ in scored:  # best first, so the first per country wins
+        if c.similarity >= threshold and c.country not in country_matches:
+            country_matches[c.country] = {
+                "country": c.country,
+                "term": c.term,
+                "score": c.similarity,
+            }
 
     stats = channel_stats(history)
     features = build_features(
@@ -188,6 +215,30 @@ def forecast_post(
         drivers.append(
             Driver("sensitive", flags.sensitive_reason or "Touches a sensitive moment", 0.0)
         )
+
+    slots: list[dict[str, Any]] = []
+    if post.sent_at is None and post.status in UNSENT_STATUSES:
+        model_scores = None
+        if method == "lightgbm" and bundle:
+            scorer = bundle
+
+            def model_scores(variants: list[PostInput]) -> list[float]:
+                rows = [
+                    build_features(v, stats, flags.trend_relevance, flags.sensitive)
+                    for v in variants
+                ]
+                return scorer.day7_median_logs(rows)
+
+        slots = [
+            {"at": s.at.astimezone(UTC).isoformat(), "lift": s.lift, "basis": s.basis}
+            for s in best_slots(
+                PostInput(post.service, post.text, post.asset_types, at, post.timezone),
+                now=now,
+                scheduled_at=post.due_at if post.status == "scheduled" else None,
+                history=history,
+                model_scores=model_scores,
+            )
+        ]
 
     days = [
         {
@@ -229,6 +280,9 @@ def forecast_post(
             "sensitive_reason": flags.sensitive_reason,
             "trend_relevance": flags.trend_relevance,
             "matched_trends": matched,
+            "country_matches": list(country_matches.values()),
+            "best_slots": slots,
+            "due_at": post.due_at,
             "llm_mode": llm_mode,
         },
     )

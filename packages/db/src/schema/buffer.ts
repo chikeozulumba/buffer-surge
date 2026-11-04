@@ -97,6 +97,8 @@ export const posts = pgTable(
     metricsSyncedAt: timestamp("metrics_synced_at", { withTimezone: true }),
     /** The sent_at that metric-snapshot jobs were scheduled for (rescheduled if it changes). */
     snapshotsScheduledFor: timestamp("snapshots_scheduled_for", { withTimezone: true }),
+    /** The due_at a pre-publish re-check was queued for (queued again if the post is rescheduled). */
+    recheckScheduledFor: timestamp("recheck_scheduled_for", { withTimezone: true }),
     /** Set when the post no longer appears in Buffer (deleted there). */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).defaultNow().notNull(),

@@ -61,6 +61,11 @@
   --color-neutral: #3c4759;
   --color-neutral-line: #cfd8d5;
 
+  /* Chart series (forecast vs actual), checked for colour-blind separation
+     and 3:1 contrast on paper. Mint accent is too light for a line on white. */
+  --color-chart-forecast: #7c4ddf;
+  --color-chart-actual: #0d9488;
+
   /* Type scale: every font size in both apps is one of these. Line height
      stays at the body's 1.5; tighter headings and figures set leading-*. */
   --text-xs: 12px; /* captions, badges, table headers */
@@ -293,6 +298,8 @@
   --color-on-danger: #1a0503;
   --color-neutral: #a3adc0;
   --color-neutral-line: #364055;
+  --color-chart-forecast: #8b5cf6;
+  --color-chart-actual: #11a899;
 
   --shadow-focus: 0 0 0 3px rgb(167 139 250 / 35%);
 }

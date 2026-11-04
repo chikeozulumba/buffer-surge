@@ -11,8 +11,8 @@ import {
 } from "@surge/buffer-client";
 import { type Db, type Sql, schema } from "@surge/db";
 import type { PostAsset, PostTag } from "@surge/db/schema";
-import { type ForecastPayload, statusGroup } from "@surge/shared";
-import { and, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
+import { type ForecastPayload, RECHECK_LEAD_MS, statusGroup } from "@surge/shared";
+import { and, eq, gt, gte, inArray, isNull, ne, or } from "drizzle-orm";
 
 import type { TokenManager } from "./buffer-tokens.ts";
 import {
@@ -35,6 +35,8 @@ const MAX_METRICS_PAGES = 4;
 const FORECAST_SENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ForecastJob = ForecastPayload & { contentHash: string };
+/** A pre-publish re-check: a forecast job delayed to RECHECK_LEAD_MS before `dueAt`. */
+export type RecheckJob = { postId: string; dueAt: Date };
 
 export type SyncDeps = {
   db: Db;
@@ -42,6 +44,7 @@ export type SyncDeps = {
   tokens: TokenManager;
   enqueueForecasts: (jobs: ForecastJob[]) => Promise<void>;
   enqueueMetricSnapshots: (jobs: MetricSnapshotJob[]) => Promise<void>;
+  enqueueRechecks: (jobs: RecheckJob[]) => Promise<void>;
   fetch?: typeof fetch;
   now?: () => Date;
   maxPagesPerOrg?: number;
@@ -59,6 +62,7 @@ export type SyncResult =
       forecastsQueued: number;
       metricsUpdated: number;
       snapshotsScheduled: number;
+      rechecksScheduled: number;
       /** Organizations and channels were re-read this time. */
       structureRefreshed: boolean;
     };
@@ -596,11 +600,34 @@ async function runSync(
     snapshotsScheduled += jobs.length;
   }
 
+  // A pre-publish re-check per scheduled due time, while there's still time
+  // to run it. A reschedule queues a new one; the old one finds itself stale.
+  const upcoming = await db
+    .select({ id: p.id, dueAt: p.dueAt })
+    .from(p)
+    .where(
+      and(
+        eq(p.userId, userId),
+        eq(p.status, "scheduled"),
+        isNull(p.deletedAt),
+        gt(p.dueAt, new Date(now().getTime() + RECHECK_LEAD_MS)),
+        or(isNull(p.recheckScheduledFor), ne(p.recheckScheduledFor, p.dueAt)),
+      ),
+    );
+  const rechecks = upcoming.flatMap((r) => (r.dueAt ? [{ postId: r.id, dueAt: r.dueAt }] : []));
+  if (rechecks.length) {
+    await deps.enqueueRechecks(rechecks);
+    for (const r of rechecks) {
+      await db.update(p).set({ recheckScheduledFor: r.dueAt }).where(eq(p.id, r.postId));
+    }
+  }
+
   return {
     status: "ok",
     ...totals,
     forecastsQueued: forecasts.length,
     snapshotsScheduled,
+    rechecksScheduled: rechecks.length,
     structureRefreshed,
   };
 }

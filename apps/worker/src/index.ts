@@ -23,6 +23,7 @@ import { createRedis } from "./redis.ts";
 import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
+  recheckEnqueuer,
   reconcileBufferSync,
   reconcileTraining,
   reconcileTrends,
@@ -44,6 +45,7 @@ const tokens = createTokenManager({
 const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection });
 const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection });
 const enqueueForecasts = forecastEnqueuer(forecastQueue);
+const enqueueRechecks = recheckEnqueuer(forecastQueue);
 const metricQueue = new Queue<MetricSnapshotPayload>(QUEUES.metricSnapshot, { connection });
 const enqueueMetricSnapshots = metricSnapshotEnqueuer(metricQueue);
 
@@ -56,7 +58,7 @@ const bufferSync = new Worker<BufferSyncPayload>(
     if (!decision.due) return { status: "skipped", reason: decision.reason };
     try {
       return await syncBufferConnection(
-        { db, sql, tokens, enqueueForecasts, enqueueMetricSnapshots },
+        { db, sql, tokens, enqueueForecasts, enqueueMetricSnapshots, enqueueRechecks },
         connectionId,
       );
     } catch (err) {

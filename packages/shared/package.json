@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./posts": "./src/posts.ts",
-    "./trends": "./src/trends.ts"
+    "./trends": "./src/trends.ts",
+    "./forecasts": "./src/forecasts.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

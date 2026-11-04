@@ -1,0 +1,148 @@
+import { type Db, schema } from "@surge/db";
+import {
+  type ForecastView,
+  forecastMethod,
+  type PostForecastResponse,
+  type PrePublishCheck,
+  RECHECK_LEAD_MS,
+  statusGroup,
+} from "@surge/shared";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import type { AppEnv } from "../app.ts";
+
+const { posts, forecasts, postMetricsDaily } = schema;
+
+/** Sent posts are forecast for their first 7 days only. */
+const SENT_WINDOW_MS = 7 * 24 * 3_600_000;
+
+type ForecastRow = typeof forecasts.$inferSelect;
+
+const llmMode = z.enum(["live", "partial", "offline"]).catch("offline");
+
+function toView(f: ForecastRow, currentHash: string | null): ForecastView {
+  return {
+    id: f.id,
+    createdAt: f.createdAt.toISOString(),
+    reason: f.reason,
+    method: forecastMethod.catch("service-prior").parse(f.method),
+    modelVersion: f.modelVersion,
+    targetMetric: f.targetMetric,
+    days: f.days,
+    drivers: f.drivers,
+    explanation: f.explanation,
+    topics: f.topics,
+    sensitive: f.sensitive,
+    sensitiveReason: f.sensitiveReason,
+    trendRelevance: f.trendRelevance,
+    matchedTrends: f.matchedTrends.map(({ term, country, score }) => ({ term, country, score })),
+    countryMatches: f.countryMatches,
+    bestSlots: f.bestSlots.map((b) => ({ ...b, basis: b.basis ?? "typical" })),
+    llmMode: llmMode.parse(f.llmMode),
+    current: currentHash === null || f.contentHash === currentHash,
+  };
+}
+
+const day7 = (f: ForecastRow) => f.days.at(-1)?.p50 ?? 0;
+
+/** What the pre-publish re-check found, against the forecast before it. */
+function recheckOf(check: ForecastRow, before: ForecastRow | undefined): PrePublishCheck {
+  const had = new Set(before?.matchedTrends.map((t) => t.term) ?? []);
+  return {
+    checkedAt: check.createdAt.toISOString(),
+    dueAt: check.dueAt?.toISOString() ?? null,
+    sensitive: check.sensitive,
+    sensitiveReason: check.sensitiveReason,
+    newlySensitive: check.sensitive && !before?.sensitive,
+    p50Change: before && day7(before) > 0 ? day7(check) / day7(before) - 1 : null,
+    newTrends: check.matchedTrends.map((t) => t.term).filter((t) => !had.has(t)),
+  };
+}
+
+/** A post's forecast, its actuals so far, and its pre-publish re-check. */
+export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
+  const app = new Hono<AppEnv>();
+
+  app.get("/posts/:id/forecast", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "not found" }, 404);
+    const [post] = await db
+      .select({
+        id: posts.id,
+        status: posts.status,
+        contentHash: posts.contentHash,
+        dueAt: posts.dueAt,
+        sentAt: posts.sentAt,
+        deletedAt: posts.deletedAt,
+      })
+      .from(posts)
+      .where(and(eq(posts.id, id.data), eq(posts.userId, c.var.user.id)));
+    if (!post) return c.json({ error: "not found" }, 404);
+
+    const history = (
+      await db
+        .select()
+        .from(forecasts)
+        .where(eq(forecasts.postId, post.id))
+        .orderBy(desc(forecasts.createdAt))
+        .limit(50)
+    ).reverse(); // oldest first
+    const latest = history.at(-1);
+    const group = statusGroup(post.status);
+    const sent = group === "sent" && post.sentAt !== null;
+
+    // For a sent post, compare actuals with what Surge said before it went out.
+    const sentAt = post.sentAt;
+    const shown =
+      sent && sentAt ? (history.filter((f) => f.createdAt <= sentAt).at(-1) ?? history[0]) : latest;
+
+    const t = now().getTime();
+    const forecastable =
+      !post.deletedAt &&
+      (group === "draft" ||
+        group === "scheduled" ||
+        (sent && sentAt !== null && t - sentAt.getTime() < SENT_WINDOW_MS));
+    const pending = forecastable && (sent ? !shown : latest?.contentHash !== post.contentHash);
+
+    const actual = shown
+      ? await db
+          .select({
+            day: postMetricsDaily.day,
+            value: postMetricsDaily.value,
+            capturedAt: postMetricsDaily.capturedAt,
+          })
+          .from(postMetricsDaily)
+          .where(
+            and(
+              eq(postMetricsDaily.postId, post.id),
+              eq(postMetricsDaily.metric, shown.targetMetric),
+            ),
+          )
+          .orderBy(asc(postMetricsDaily.day))
+      : [];
+
+    // The latest re-check for the post's current due time.
+    const checkIndex = history.findLastIndex(
+      (f) =>
+        f.reason === "pre-publish-recheck" &&
+        f.dueAt?.getTime() === (post.dueAt?.getTime() ?? Number.NaN),
+    );
+    const check = checkIndex >= 0 ? history[checkIndex] : undefined;
+    const recheckTime = post.dueAt ? post.dueAt.getTime() - RECHECK_LEAD_MS : null;
+
+    const body: PostForecastResponse = {
+      forecast: shown ? toView(shown, sent ? null : post.contentHash) : null,
+      pending,
+      actual: actual.map((a) => ({ ...a, capturedAt: a.capturedAt.toISOString() })),
+      recheck: check ? recheckOf(check, history[checkIndex - 1]) : null,
+      recheckAt:
+        post.status === "scheduled" && !check && recheckTime !== null && recheckTime > t
+          ? new Date(recheckTime).toISOString()
+          : null,
+    };
+    return c.json(body);
+  });
+
+  return app;
+}

@@ -3,6 +3,7 @@ import { schema } from "@surge/db";
 import {
   type BufferSyncPayload,
   type ForecastPayload,
+  forecastPayload,
   type MetricSnapshotPayload,
   QUEUES,
   type TrainPayload,
@@ -16,6 +17,7 @@ import {
   BUFFER_SYNC_EVERY_MS,
   forecastEnqueuer,
   metricSnapshotEnqueuer,
+  recheckEnqueuer,
   reconcileBufferSync,
   reconcileTraining,
 } from "./schedule.ts";
@@ -80,6 +82,31 @@ describe("forecastEnqueuer", () => {
       ]),
     );
     expect(jobs.filter((j) => j.data.postId === postId)).toHaveLength(2);
+  });
+});
+
+describe("recheckEnqueuer", () => {
+  it("delays a re-check to 30 minutes before the due time, once per due time", async () => {
+    const now = new Date("2026-11-03T12:00:00Z");
+    const postId = randomUUID();
+    const dueAt = new Date("2026-11-03T18:00:00Z");
+    const enqueue = recheckEnqueuer(forecastQueue, () => now);
+    await enqueue([{ postId, dueAt }]);
+    await enqueue([{ postId, dueAt }]);
+    await enqueue([{ postId, dueAt: new Date("2026-11-04T09:00:00Z") }]);
+
+    const delayed = (await forecastQueue.getJobs(["delayed"])).filter(
+      (j) => j.data.postId === postId,
+    );
+    expect(delayed).toHaveLength(2);
+    const first = delayed.find((j) => j.data.dueAt === dueAt.toISOString());
+    expect(first?.data).toEqual({
+      postId,
+      reason: "pre-publish-recheck",
+      dueAt: "2026-11-03T18:00:00.000Z",
+    });
+    expect(first?.opts.delay).toBe(5.5 * 3_600_000);
+    expect(forecastPayload.safeParse(first?.data).success).toBe(true);
   });
 });
 

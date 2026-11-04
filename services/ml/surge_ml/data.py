@@ -191,17 +191,21 @@ def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
         cur.execute(
             """insert into forecasts (post_id, user_id, content_hash, reason, model_version, method,
                    target_metric, days, drivers, explanation, topics, sensitive, sensitive_reason,
-                   trend_relevance, matched_trends, llm_mode)
+                   trend_relevance, matched_trends, country_matches, best_slots, due_at, llm_mode)
                values (%(post_id)s, %(user_id)s, %(content_hash)s, %(reason)s, %(model_version)s,
                    %(method)s, %(target_metric)s, %(days)s, %(drivers)s, %(explanation)s,
                    %(topics)s, %(sensitive)s, %(sensitive_reason)s, %(trend_relevance)s,
-                   %(matched_trends)s, %(llm_mode)s)
+                   %(matched_trends)s, %(country_matches)s, %(best_slots)s, %(due_at)s,
+                   %(llm_mode)s)
                returning id::text""",
             {
                 **row,
                 "days": json.dumps(row["days"]),
                 "drivers": json.dumps(row["drivers"]),
                 "matched_trends": json.dumps(row["matched_trends"]),
+                "country_matches": json.dumps(row.get("country_matches", [])),
+                "best_slots": json.dumps(row.get("best_slots", [])),
+                "due_at": row.get("due_at"),
             },
         )
         result = cur.fetchone()

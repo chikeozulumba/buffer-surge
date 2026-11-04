@@ -43,6 +43,13 @@
       "when": 1793749165652,
       "tag": "0005_forecasts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793797287132,
+      "tag": "0006_prepublish_and_slots",
+      "breakpoints": true
     }
   ]
 }

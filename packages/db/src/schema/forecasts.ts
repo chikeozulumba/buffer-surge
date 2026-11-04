@@ -41,6 +41,10 @@ export type ForecastDriver = {
   effect: number;
 };
 export type MatchedTrend = { trendId: string; term: string; country: string; score: number };
+/** A suggested posting time: `lift` is the change in the day-7 median vs the post's own time. */
+export type BestSlot = { at: string; lift: number; basis?: "model" | "channel" | "typical" };
+/** The post's closest live trend in each polled country (the country map). */
+export type CountryMatch = { country: string; term: string; score: number };
 
 /**
  * A 7-day forecast for one post: cumulative P10/P50/P90 of the target
@@ -74,6 +78,11 @@ export const forecasts = pgTable(
     sensitiveReason: text("sensitive_reason"),
     trendRelevance: doublePrecision("trend_relevance").default(0).notNull(),
     matchedTrends: jsonb("matched_trends").$type<MatchedTrend[]>().default([]).notNull(),
+    countryMatches: jsonb("country_matches").$type<CountryMatch[]>().default([]).notNull(),
+    /** Up to 3 better times in the next 7 days; empty once the post is sent. */
+    bestSlots: jsonb("best_slots").$type<BestSlot[]>().default([]).notNull(),
+    /** posts.due_at when the forecast ran: a pre-publish re-check for an older time is stale. */
+    dueAt: timestamp("due_at", { withTimezone: true }),
     /** "live" when Haiku and Jev were called, "offline" for the built-in fallbacks. */
     llmMode: text("llm_mode").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

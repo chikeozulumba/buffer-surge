@@ -87,7 +87,7 @@ The Python service forecasts each post's cumulative target metric (`impressions`
 
 **Pipeline** (`surge_ml/pipeline.py`):
 1. Topics (Claude Haiku 5.5, structured JSON).
-2. Embeddings (BGE-M3, stored in `post_topics.embedding`, `vector(1024)` with an HNSW cosine index), and matching against live trends in the channel's country.
+2. Embeddings (BGE-M3, stored in `post_topics.embedding`, `vector(1024)` with an HNSW cosine index), and matching against live trends: the channel's own country (from its timezone) feeds the flags and features, and the best match in every polled country feeds the map (`country_matches`).
 3. Sensitive-moment and trend-relevance flags (Jev on OpenRouter).
 4. Features.
 5. A model chosen by the cold-start rules.
@@ -115,6 +115,31 @@ uv run python -m surge_ml.backtest               # real posts in DATABASE_URL
 On the synthetic dataset: pinball loss 0.0905 vs 0.1084 naive (16.5% better), coverage 79.6% vs 71.8%, day-7 median error 25.0% vs 30.2%.
 
 **Paid calls are opt-in.** With `SURGE_LLM_MODE=offline` (the default), topics, flags and explanations come from built-in rules and nothing paid is called. `live` needs `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. Any failed, refused or invalid model answer falls back to the offline rule, and the forecast records `llm_mode` (`live`, `partial` or `offline`). Tests use recorded-shape responses (`services/ml/tests/fixtures`) through mock transports. `SURGE_EMBEDDER=hash` is a deterministic stand-in for BGE-M3. Production uses `bge-m3` (`uv sync --extra embeddings`).
+
+## Post page (`/posts/:id`)
+
+`GET /api/posts/:id/forecast` returns the forecast to show, whether a newer one is on its way, the actuals so far, and the pre-publish re-check. For a sent post, the forecast shown is the last one made before it went out, so the comparison with actuals is fair. The page shows:
+
+- **7-day forecast:** the cumulative P10–P90 band and median (Recharts), with actuals drawn on top once metric snapshots arrive, and a table view. Chart colours are the `--color-chart-*` tokens in `@surge/ui`, checked for colour-blind separation and 3:1 contrast in light and dark themes.
+- **Drivers:** the SHAP drivers with their effect on the day-7 median, or the cold-start basis.
+- **Best times to post** (drafts and scheduled posts): the best hour per day over the next 7 days, top 3, each with its expected change against the post's current time (or a typical slot, for drafts). Candidates are 07:00–22:00 in the channel's timezone. Scores come from the LightGBM day-7 median when a model forecasts the post, plus the channel's own timing (smoothed by hour once it has 8 posts with full metrics); with neither, a mild typical curve, and the page says so. Slots that beat the current time by less than 3% aren't shown. Surge can't reschedule (Buffer is read-only); the user changes the time in Buffer.
+- **Sensitive moment:** a warning with the reason, from Jev (or the offline rules) on the post and the trends it's near.
+- **Where it's trending:** a d3-geo map of the 10 polled countries, shaded by how closely the post matches what's trending there, with the channel's country outlined, plus the same as a list. The map and chart load as separate chunks.
+- **Forecast vs actual** (sent posts): the latest day's actual against the band (below, inside or above), its error against the median, and how many days landed inside the range.
+
+**Pre-publish re-check:** `buffer-sync` queues a delayed `forecast` job (`reason: pre-publish-recheck`) for 30 minutes before each scheduled post's due time (`posts.recheck_scheduled_for` records which time). A reschedule queues a new one, and the old job finds the post moved and skips itself as stale, as it does if the post went back to draft or out early. A post scheduled less than 30 minutes ahead isn't re-checked: its new or changed forecast has only just run. The re-check forecasts the post against live trends. The page then shows whether it raised the sensitive flag, how far the day-7 median moved since the forecast before it, and any trends it matches now that it didn't before.
+
+### Release 1 acceptance criteria
+
+The product spec isn't in the repo, so M6 is accepted against these (each has a test):
+
+1. Signing in with Buffer imports drafts, scheduled posts and posts sent in the last 7 days; Buffer is never written to. (`buffer-sync.test.ts`, `read-only.test.ts`)
+2. Each of those posts gets a forecast with P10/P50/P90 for days 0–7 (ordered and non-decreasing), drivers, an explanation and the model version. (`test_pipeline.py`)
+3. The post page shows the band, drivers, explanation, map and sensitive flag; unsent posts show best slots; it says when a forecast is still on its way or out of date. (`forecasts.test.ts`)
+4. Best slots fall inside the next 7 days at most one per day, follow the channel's own best hours when it has history, and aren't suggested when the current time is already as good. (`test_slots.py`)
+5. Every scheduled post is re-checked 30 minutes before it goes out, at its current due time only, and the page shows what changed. (`buffer-sync.test.ts`, `schedule.test.ts`, `test_pipeline.py`, `forecasts.test.ts`)
+6. Sent posts compare actuals from metric snapshots with the forecast made before sending. (`forecasts.test.ts`, `forecasts.test.ts` in `packages/shared`)
+7. No paid API is called in tests or by default.
 
 ## Buffer API budget and sync cadence
 

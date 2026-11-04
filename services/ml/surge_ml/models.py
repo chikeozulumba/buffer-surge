@@ -198,6 +198,15 @@ class ModelBundle:
             out[d, 2] += self.conformal[d]
         return monotonic(out)
 
+    def day7_median_logs(self, rows: Sequence[dict[str, float]]) -> list[float]:
+        """Day-7 median residuals for many feature rows at once (best slots).
+
+        Without the channel offset, which is the same for every row, so only
+        differences between rows mean anything.
+        """
+        x = np.asarray([vector(f) for f in rows], dtype=np.float64)
+        return [float(v) for v in self.boosters[(DAYS - 1, 1)].predict(x)]
+
     def drivers(self, features: dict[str, float], limit: int = 3) -> list[Driver]:
         """SHAP contributions of the day-7 P50 model, grouped and labelled."""
         if self._explainer is None:

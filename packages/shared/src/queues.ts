@@ -34,7 +34,12 @@ export type TrendsKeywordPayload = z.infer<typeof trendsKeywordPayload>;
 export const forecastPayload = z.object({
   postId: z.string().min(1),
   reason: z.enum(["new", "changed", "pre-publish-recheck"]),
+  /** For pre-publish re-checks: the due time it was queued for (stale if the post moved). */
+  dueAt: z.iso.datetime({ offset: true }).optional(),
 });
+
+/** Pre-publish re-checks run this long before a scheduled post's due time. */
+export const RECHECK_LEAD_MS = 30 * 60 * 1000;
 export type ForecastPayload = z.infer<typeof forecastPayload>;
 
 export const trainPayload = z.object({ triggeredBy: z.enum(["schedule", "manual"]) });

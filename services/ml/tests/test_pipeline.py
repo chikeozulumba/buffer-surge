@@ -113,7 +113,8 @@ class World:
         with self.conn.cursor() as cur:
             cur.execute(
                 """select method, model_version, target_metric, days, drivers, explanation, topics,
-                          sensitive, sensitive_reason, trend_relevance, matched_trends, llm_mode
+                          sensitive, sensitive_reason, trend_relevance, matched_trends, llm_mode,
+                          reason, country_matches, best_slots, due_at
                      from forecasts where post_id = %s order by created_at desc limit 1""",
                 (post_id,),
             )
@@ -173,6 +174,12 @@ def test_new_channel_gets_a_service_prior_and_matches_trends(world: World, tmp_p
     assert f["topics"][:2] == ["autumn", "knitwear"]
     assert [m["term"] for m in f["matched_trends"]] == ["autumn knitwear"]
     assert f["trend_relevance"] > 0.35
+    # The map sees every country; the London channel's own matches stay British.
+    gb = next(m for m in f["country_matches"] if m["country"] == "GB")
+    assert gb["term"] == "autumn knitwear"
+    assert len({m["country"] for m in f["country_matches"]}) == len(f["country_matches"])
+    assert f["due_at"] == NOW + timedelta(days=1)
+    assert isinstance(f["best_slots"], list)
 
     with world.conn.cursor() as cur:
         cur.execute(
@@ -252,3 +259,39 @@ def test_training_waits_for_enough_real_posts(conn: psycopg.Connection, tmp_path
     if result["status"] == "skipped":
         assert result["reason"] == "not_enough_data"
         assert not (tmp_path / "current").exists()
+
+
+def test_drafts_get_best_slots_and_sent_posts_dont(world: World, tmp_path: Path):
+    channel = world.channel()
+    draft = world.post(channel, text="Ideas for next week", status="draft")
+    forecast_post(world.conn, ctx(tmp_path), draft, "new")
+    slots = world.forecast(draft)["best_slots"]
+    assert 1 <= len(slots) <= 3
+    for s in slots:
+        at = datetime.fromisoformat(s["at"])
+        assert NOW < at <= NOW + timedelta(days=7)
+    sent = world.post(channel, text="Out already", status="sent", at=NOW - timedelta(hours=2))
+    forecast_post(world.conn, ctx(tmp_path), sent, "new")
+    assert world.forecast(sent)["best_slots"] == []
+
+
+def test_pre_publish_recheck_runs_for_the_current_due_time_only(world: World, tmp_path: Path):
+    channel = world.channel()
+    due = NOW + timedelta(hours=3)
+    post = world.post(channel, text="Launch day", at=due)
+
+    moved = forecast_post(
+        world.conn, ctx(tmp_path), post, "pre-publish-recheck", due - timedelta(hours=1)
+    )
+    assert moved["status"] == "skipped" and moved["reason"] == "stale"
+    missing_time = forecast_post(world.conn, ctx(tmp_path), post, "pre-publish-recheck")
+    assert missing_time["reason"] == "stale"
+
+    result = forecast_post(world.conn, ctx(tmp_path), post, "pre-publish-recheck", due)
+    assert result["status"] == "forecast"
+    f = world.forecast(post)
+    assert f["reason"] == "pre-publish-recheck" and f["due_at"] == due
+
+    draft = world.post(channel, text="Back to draft", status="draft", at=due)
+    gone = forecast_post(world.conn, ctx(tmp_path), draft, "pre-publish-recheck", due)
+    assert gone["reason"] == "stale"

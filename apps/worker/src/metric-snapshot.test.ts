@@ -41,6 +41,7 @@ const deps = () => ({
   // Tokens never expire in these tests' simulated week.
   tokens: createTokenManager({ db, secret: TEST_SECRET, ...TEST_CLIENT, now: () => FIXTURE_NOW }),
   enqueueForecasts: async () => {},
+  enqueueRechecks: async () => {},
   enqueueMetricSnapshots: async (jobs: MetricSnapshotJob[]) => {
     snapshots.push(...jobs);
   },

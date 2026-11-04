@@ -32,7 +32,7 @@ def make_handlers(settings: Settings) -> tuple[Any, Any]:
 
     def run_forecast(payload: ForecastPayload) -> dict[str, Any]:
         with psycopg.connect(settings.database_url) as conn:
-            return forecast_post(conn, ctx, payload.post_id, payload.reason)
+            return forecast_post(conn, ctx, payload.post_id, payload.reason, payload.due_at)
 
     def run_train() -> dict[str, Any]:
         with psycopg.connect(settings.database_url) as conn:

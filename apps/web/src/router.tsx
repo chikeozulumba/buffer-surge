@@ -136,7 +136,14 @@ const postsRoute = createRoute({
 const postRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/posts/$id",
-  loader: ({ params, location }) => authed(() => api.post(params.id), location.href),
+  loader: ({ params, location }) =>
+    authed(async () => {
+      const [post, forecast] = await Promise.all([
+        api.post(params.id),
+        api.postForecast(params.id),
+      ]);
+      return { post, forecast };
+    }, location.href),
   errorComponent: function PostError({ error }) {
     if (error instanceof ApiError && error.status === 404) {
       return (
@@ -149,7 +156,8 @@ const postRoute = createRoute({
     return <LoadError />;
   },
   component: function Post() {
-    return <PostPage post={postRoute.useLoaderData()} />;
+    const { post, forecast } = postRoute.useLoaderData();
+    return <PostPage forecast={forecast} post={post} />;
   },
 });
 const trendsRoute = createRoute({

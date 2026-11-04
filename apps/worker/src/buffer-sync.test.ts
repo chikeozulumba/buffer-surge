@@ -3,7 +3,7 @@ import { schema } from "@surge/db";
 import { asc, eq } from "drizzle-orm";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type ForecastJob, syncBufferConnection } from "./buffer-sync.ts";
+import { type ForecastJob, type RecheckJob, syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { createFakeBuffer, type FakeBuffer, FIXTURE_NOW } from "./fixtures/buffer.ts";
 import type { MetricSnapshotJob } from "./metric-snapshot.ts";
@@ -14,6 +14,7 @@ const { db, sql } = createTestDb();
 let buffer: FakeBuffer;
 let queued: ForecastJob[];
 let snapshots: MetricSnapshotJob[];
+let rechecks: RecheckJob[];
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
@@ -21,6 +22,7 @@ beforeEach(() => {
   server.resetHandlers(...buffer.handlers);
   queued = [];
   snapshots = [];
+  rechecks = [];
 });
 afterAll(async () => {
   server.close();
@@ -38,6 +40,9 @@ function deps(overrides: { enqueueForecasts?: (jobs: ForecastJob[]) => Promise<v
     },
     enqueueMetricSnapshots: async (jobs: MetricSnapshotJob[]) => {
       snapshots.push(...jobs);
+    },
+    enqueueRechecks: async (jobs: RecheckJob[]) => {
+      rechecks.push(...jobs);
     },
     now: () => FIXTURE_NOW,
     ...overrides,
@@ -158,6 +163,34 @@ describe("buffer-sync", () => {
     const again = await syncBufferConnection(deps(), accountId);
     expect(again).toMatchObject({ created: 0, updated: 0, deleted: 0, forecastsQueued: 0 });
     expect(await changesOf(userId)).toHaveLength(7);
+  });
+
+  it("queues one pre-publish re-check per scheduled due time", async () => {
+    const { userId, accountId } = await createConnection(db);
+    const first = await syncBufferConnection(deps(), accountId);
+    expect(first).toMatchObject({ rechecksScheduled: 1 });
+    const stored = new Map((await postsOf(userId)).map((p) => [p.bufferPostId, p]));
+    const sched = stored.get("p_sched");
+    expect(rechecks).toEqual([{ postId: sched?.id, dueAt: sched?.dueAt }]);
+    expect(sched?.recheckScheduledFor).toEqual(sched?.dueAt);
+
+    // Same due time: nothing new.
+    rechecks = [];
+    await syncBufferConnection(deps(), accountId);
+    expect(rechecks).toEqual([]);
+
+    // Rescheduled: a re-check for the new time.
+    const post = buffer.state.posts.find((p) => p.id === "p_sched");
+    if (!post) throw new Error("fixture");
+    post.dueAt = new Date(FIXTURE_NOW.getTime() + 48 * 3_600_000).toISOString();
+    await syncBufferConnection(deps(), accountId);
+    expect(rechecks.map((r) => r.dueAt.toISOString())).toEqual([post.dueAt]);
+
+    // Moved to 20 minutes from now: too late for a re-check (the change forecast covers it).
+    rechecks = [];
+    post.dueAt = new Date(FIXTURE_NOW.getTime() + 20 * 60_000).toISOString();
+    await syncBufferConnection(deps(), accountId);
+    expect(rechecks).toEqual([]);
   });
 
   it("follows pagination and only treats posts inside the read window as deleted", async () => {

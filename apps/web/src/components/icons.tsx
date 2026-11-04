@@ -1,7 +1,10 @@
 // Hugeicons (free, stroke-rounded set): https://hugeicons.com
 import {
+  Alert02Icon,
   AlertCircleIcon,
   ChartIncreaseIcon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
   Download04Icon,
   Logout01Icon,
   NoteEditIcon,
@@ -32,3 +35,6 @@ export const IconConnection = (p: IconProps) => <Icon icon={Plug01Icon} {...p} /
 export const IconSettings = (p: IconProps) => <Icon icon={Settings02Icon} {...p} />;
 export const IconSignOut = (p: IconProps) => <Icon icon={Logout01Icon} size={16} {...p} />;
 export const IconAlert = (p: IconProps) => <Icon icon={AlertCircleIcon} size={16} {...p} />;
+export const IconWarning = (p: IconProps) => <Icon icon={Alert02Icon} size={18} {...p} />;
+export const IconClock = (p: IconProps) => <Icon icon={Clock01Icon} size={16} {...p} />;
+export const IconCheck = (p: IconProps) => <Icon icon={CheckmarkCircle02Icon} size={16} {...p} />;

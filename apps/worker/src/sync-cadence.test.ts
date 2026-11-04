@@ -34,6 +34,7 @@ const deps = () => ({
   sql,
   tokens: createTokenManager({ db, secret: TEST_SECRET, ...TEST_CLIENT, now: () => FIXTURE_NOW }),
   enqueueForecasts: async () => {},
+  enqueueRechecks: async () => {},
   enqueueMetricSnapshots: async () => {},
   now: () => clock,
 });

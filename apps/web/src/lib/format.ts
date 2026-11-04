@@ -65,3 +65,25 @@ const SERVICE_NAMES: Record<string, string> = {
 
 export const serviceName = (service: string) =>
   SERVICE_NAMES[service] ?? service.charAt(0).toUpperCase() + service.slice(1);
+
+const compactFmt = new Intl.NumberFormat(undefined, {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** 940, 1.2K, 34K. */
+export const compact = (n: number) => compactFmt.format(Math.round(n));
+
+/** +12%, −8%. */
+export function signedPercent(ratio: number): string {
+  const pct = Math.round(ratio * 100);
+  if (pct === 0) return "±0%";
+  return `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`;
+}
+
+const METRIC_NAMES: Record<string, string> = {
+  impressions: "impressions",
+  views: "views",
+  reach: "people reached",
+};
+export const metricName = (metric: string) => METRIC_NAMES[metric] ?? metric;

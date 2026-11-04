@@ -1,3 +1,4 @@
+import { postForecastResponse } from "@surge/shared/forecasts";
 import {
   channelsResponse,
   type PostsQuery,
@@ -34,6 +35,8 @@ export const api = {
     return getJson(`/api/posts${qs.size ? `?${qs}` : ""}`, postsResponse);
   },
   post: (id: string) => getJson(`/api/posts/${encodeURIComponent(id)}`, postDetail),
+  postForecast: (id: string) =>
+    getJson(`/api/posts/${encodeURIComponent(id)}/forecast`, postForecastResponse),
   channels: () => getJson("/api/channels", channelsResponse),
   syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
   trends: (country: TrendCountry) =>

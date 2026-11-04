@@ -19,3 +19,6 @@ coverage
 
 # local https certs (apps/web)
 .certs
+
+# Editor swap files
+*.swp

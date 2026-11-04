@@ -13,6 +13,7 @@ import {
   PrePublishCheck,
   SensitiveFlag,
 } from "@/components/forecast";
+import { GrowthCards } from "@/components/GrowthCards";
 import { ChannelAvatar, StatusPill } from "@/components/posts";
 import { EmptyState, Spinner } from "@/components/ui";
 import { fullTime, postTime, relativeTime, serviceName } from "@/lib/format";
@@ -158,6 +159,8 @@ export function PostPage({ post, forecast }: { post: PostDetail; forecast: PostF
           This post was deleted in Buffer {relativeTime(post.deletedAt)}.
         </div>
       )}
+
+      <GrowthCards data={forecast} />
 
       <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-5 max-[900px]:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-5">

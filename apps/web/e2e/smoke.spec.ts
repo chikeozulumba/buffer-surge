@@ -15,7 +15,12 @@ const { db, sql } = createDb(
   process.env.DATABASE_URL ?? "postgres://surge:surge@localhost:5432/surge",
 );
 
-const removeUser = () => db.delete(schema.user).where(eq(schema.user.email, EMAIL));
+const E2E_TERM = "e2e autumn knitwear";
+const removeUser = async () => {
+  await db.delete(schema.user).where(eq(schema.user.email, EMAIL));
+  await db.delete(schema.trendSeries).where(eq(schema.trendSeries.normalizedTerm, E2E_TERM));
+  await db.delete(schema.trends).where(eq(schema.trends.normalizedTerm, E2E_TERM));
+};
 
 test.beforeAll(removeUser);
 test.afterAll(async () => {
@@ -55,6 +60,51 @@ async function seedForecast(userId: string) {
     })
     .returning();
   if (!post) throw new Error("post");
+  // A trend the post matches, with a day of rising search traffic.
+  const [trend] = await db
+    .insert(schema.trends)
+    .values({
+      source: "google_rss",
+      country: "GB",
+      term: "autumn knitwear",
+      normalizedTerm: E2E_TERM,
+      approxTraffic: 5000,
+      startedAt: new Date(Date.now() - 30 * 3_600_000),
+      firstSeenAt: new Date(Date.now() - 30 * 3_600_000),
+      lastSeenAt: new Date(),
+      expiresAt: new Date(Date.now() + 2 * 3_600_000),
+    })
+    .returning();
+  await db.insert(schema.trendSeries).values(
+    [30, 24, 18, 12, 6, 1].map((h, i) => ({
+      ts: new Date(Date.now() - h * 3_600_000),
+      source: "google_rss",
+      country: "GB",
+      normalizedTerm: E2E_TERM,
+      value: [1000, 1200, 1100, 1900, 2600, 3400][i] ?? 0,
+    })),
+  );
+  // An earlier, lower estimate, so "Forecast changes" has something to show.
+  await db.insert(schema.forecasts).values({
+    postId: post.id,
+    userId,
+    contentHash: "e2e-old",
+    reason: "new",
+    modelVersion: "baseline-v1",
+    method: "service-prior",
+    targetMetric: "impressions",
+    days: Array.from({ length: 8 }, (_, day) => ({
+      day,
+      p10: 150 * (day + 1),
+      p50: 300 * (day + 1),
+      p90: 700 * (day + 1),
+    })),
+    drivers: [],
+    explanation: "",
+    topics: [],
+    llmMode: "offline",
+    createdAt: new Date(Date.now() - 2 * 86_400_000),
+  });
   await db.insert(schema.forecasts).values({
     postId: post.id,
     userId,
@@ -80,7 +130,9 @@ async function seedForecast(userId: string) {
       { country: "GB", fit: 0.6, term: "autumn knitwear" },
       { country: "NG", fit: 0.2, term: null },
     ],
-    matchedTrends: [{ trendId: "t", term: "autumn knitwear", country: "GB", score: 0.6 }],
+    matchedTrends: [
+      { trendId: trend?.id ?? "", term: "autumn knitwear", country: "GB", score: 0.6 },
+    ],
     dueAt: due,
     llmMode: "offline",
   });
@@ -206,7 +258,14 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   });
 
   await page.goto(`/posts/${postId}`);
-  await expect(page.getByRole("heading", { name: "7-day forecast" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "7-day forecast" }).first()).toBeVisible();
+  const strip = page.getByRole("region", { name: "Post summary" });
+  await expect(strip.getByRole("heading", { name: "Forecast changes" })).toBeVisible();
+  await expect(strip.getByText("+33%")).toBeVisible(); // 3.2k vs the first 2.4k
+  await expect(
+    strip.getByRole("heading", { name: "“autumn knitwear” in United Kingdom" }),
+  ).toBeVisible();
+  await shot(page, "post");
   await expect(page).toHaveTitle("Autumn knitwear drops Friday #autumn · forecast");
   await expect(page.getByText("Expect about 3.2k impressions")).toBeVisible();
   await expect(page.getByRole("img", { name: /Cumulative impressions forecast/ })).toBeVisible();

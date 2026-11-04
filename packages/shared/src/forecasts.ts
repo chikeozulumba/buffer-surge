@@ -96,6 +96,16 @@ export const postForecastResponse = z.object({
   recheck: prePublishCheck.nullable(),
   /** When the pre-publish re-check will run, for scheduled posts. */
   recheckAt: isoDate.nullable(),
+  /** Every forecast run's day-7 median, oldest first: how the estimate moved. */
+  revisions: z.array(z.object({ at: isoDate, p50: z.number(), reason: z.string() })),
+  /** Recent search traffic (Google's approximate searches, hourly) for the matched trends. */
+  trendMomentum: z.array(
+    z.object({
+      term: z.string(),
+      country: z.string(),
+      points: z.array(z.object({ ts: isoDate, value: z.number() })),
+    }),
+  ),
 });
 export type PostForecastResponse = z.infer<typeof postForecastResponse>;
 

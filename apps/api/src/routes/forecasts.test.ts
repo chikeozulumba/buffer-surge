@@ -1,6 +1,6 @@
 import { schema } from "@surge/db";
 import { forecastVsActual, postForecastResponse, postsResponse } from "@surge/shared";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BUFFER_ACCOUNT, bufferHandlers } from "../fixtures/buffer.ts";
@@ -180,6 +180,8 @@ describe("GET /api/posts/:id/forecast", () => {
       actual: [],
       recheck: null,
       recheckAt: null,
+      revisions: [],
+      trendMomentum: [],
     });
   });
 
@@ -219,6 +221,61 @@ describe("GET /api/posts/:id/forecast", () => {
     ]);
     const vs = res.forecast && forecastVsActual(res.forecast.days, res.actual);
     expect(vs).toMatchObject({ day: 1, actual: 500, verdict: "above", within: 1, of: 2 });
+  });
+
+  it("lists forecast revisions and the matched trends' recent search traffic", async () => {
+    const [trend] = await db
+      .insert(schema.trends)
+      .values({
+        source: "google_rss",
+        country: "GB",
+        term: "storm warning",
+        normalizedTerm: "fc-test storm warning",
+        approxTraffic: 2000,
+        startedAt: at(-30),
+        firstSeenAt: at(-30),
+        lastSeenAt: at(0),
+        expiresAt: at(2),
+      })
+      .returning();
+    await db.insert(schema.trendSeries).values(
+      [-30, -20, -10, -1].map((h, i) => ({
+        ts: at(h),
+        source: "google_rss",
+        country: "GB",
+        normalizedTerm: "fc-test storm warning",
+        value: 1000 * (i + 1),
+      })),
+    );
+    await db
+      .update(schema.forecasts)
+      .set({
+        matchedTrends: [
+          { trendId: trend?.id ?? "", term: "storm warning", country: "GB", score: 0.5 },
+        ],
+      })
+      .where(
+        and(
+          eq(schema.forecasts.postId, ids.checked ?? ""),
+          eq(schema.forecasts.reason, "pre-publish-recheck"),
+        ),
+      );
+    try {
+      const res = postForecastResponse.parse((await forecastOf("checked")).body);
+      expect(res.revisions.map((r) => [r.reason, r.p50])).toEqual([
+        ["new", 800],
+        ["pre-publish-recheck", 640],
+      ]);
+      expect(res.trendMomentum).toHaveLength(1);
+      expect(res.trendMomentum[0]?.points.map((p) => p.value)).toEqual([1000, 2000, 3000, 4000]);
+    } finally {
+      await db
+        .delete(schema.trendSeries)
+        .where(eq(schema.trendSeries.normalizedTerm, "fc-test storm warning"));
+      await db
+        .delete(schema.trends)
+        .where(eq(schema.trends.normalizedTerm, "fc-test storm warning"));
+    }
   });
 
   it("puts each post's latest day-7 range in the posts list", async () => {

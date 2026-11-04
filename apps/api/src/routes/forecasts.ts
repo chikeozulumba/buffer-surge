@@ -7,13 +7,16 @@ import {
   RECHECK_LEAD_MS,
   statusGroup,
 } from "@surge/shared";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import { shownForecast } from "../forecast-select.ts";
 
-const { posts, forecasts, postMetricsDaily } = schema;
+const { posts, forecasts, postMetricsDaily, trends, trendSeries } = schema;
+
+/** How far back the trend momentum lines go. */
+const MOMENTUM_WINDOW_MS = 72 * 3_600_000;
 
 /** Sent posts are forecast for their first 7 days only. */
 const SENT_WINDOW_MS = 7 * 24 * 3_600_000;
@@ -132,6 +135,38 @@ export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
     const check = checkIndex >= 0 ? history[checkIndex] : undefined;
     const recheckTime = post.dueAt ? post.dueAt.getTime() - RECHECK_LEAD_MS : null;
 
+    // Search traffic for the post's top matched trends (RSS approximate searches).
+    const matched = (shown?.matchedTrends ?? []).slice(0, 2);
+    const trendMomentum = await Promise.all(
+      matched.map(async (m) => {
+        const [trend] = z.uuid().safeParse(m.trendId).success
+          ? await db
+              .select({ normalized: trends.normalizedTerm })
+              .from(trends)
+              .where(eq(trends.id, m.trendId))
+          : [];
+        const points = trend
+          ? await db
+              .select({ ts: trendSeries.ts, value: trendSeries.value })
+              .from(trendSeries)
+              .where(
+                and(
+                  eq(trendSeries.source, "google_rss"),
+                  eq(trendSeries.country, m.country),
+                  eq(trendSeries.normalizedTerm, trend.normalized),
+                  gte(trendSeries.ts, new Date(t - MOMENTUM_WINDOW_MS)),
+                ),
+              )
+              .orderBy(asc(trendSeries.ts))
+          : [];
+        return {
+          term: m.term,
+          country: m.country,
+          points: points.map((p) => ({ ts: p.ts.toISOString(), value: p.value })),
+        };
+      }),
+    );
+
     const body: PostForecastResponse = {
       forecast: shown ? toView(shown, sent ? null : post.contentHash) : null,
       pending,
@@ -141,6 +176,12 @@ export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
         post.status === "scheduled" && !check && recheckTime !== null && recheckTime > t
           ? new Date(recheckTime).toISOString()
           : null,
+      revisions: history.map((f) => ({
+        at: f.createdAt.toISOString(),
+        p50: day7(f),
+        reason: f.reason,
+      })),
+      trendMomentum,
     };
     return c.json(body);
   });

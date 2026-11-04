@@ -145,7 +145,7 @@ const postRoute = createRoute({
     if (error instanceof ApiError && error.status === 404) {
       return (
         <ErrorAlert>
-          This post isn't in Forcast. It may belong to another account.{" "}
+          This post isn't in Forecast. It may belong to another account.{" "}
           <Link to="/posts">Back to posts</Link>
         </ErrorAlert>
       );

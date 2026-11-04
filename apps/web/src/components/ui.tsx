@@ -48,7 +48,7 @@ export function ErrorAlert({ children }: { children: ReactNode }) {
   );
 }
 
-// The forcast logo: dark ink on light themes, light ink on dark and black
+// The forecast logo: dark ink on light themes, light ink on dark and black
 // (public/logo-light.png, logo-dark.png). `iconOnly` shows the violet "o" mark.
 export function Wordmark({
   className,
@@ -62,7 +62,7 @@ export function Wordmark({
   if (iconOnly) {
     return (
       <img
-        alt="forcast"
+        alt="forecast"
         className={cn("flex-none", className)}
         height={height}
         src="/mark.png"
@@ -70,19 +70,19 @@ export function Wordmark({
       />
     );
   }
-  // The logo files are 640 × 188.
-  const width = Math.round((height * 640) / 188);
+  // The logo files are 680 × 173.
+  const width = Math.round((height * 680) / 173);
   return (
     <span className={cn("inline-flex flex-none", className)}>
       <img
-        alt="forcast"
+        alt="forecast"
         className="block in-data-[theme=black]:hidden in-data-[theme=dark]:hidden"
         height={height}
         src="/logo-light.png"
         width={width}
       />
       <img
-        alt="forcast"
+        alt="forecast"
         className="hidden in-data-[theme=black]:block in-data-[theme=dark]:block"
         height={height}
         src="/logo-dark.png"

@@ -116,10 +116,15 @@ class PipelineContext:
             )
         return self._priors[1]
 
-    def trend_vector(self, term: str) -> Vector:
-        if term not in self._trend_vectors:
-            self._trend_vectors[term] = self.embedder.embed([term])[0]
-        return self._trend_vectors[term]
+    def trend_vectors(self, terms: list[str]) -> dict[str, Vector]:
+        """Embeddings for trend terms, cached per process. New terms go in one batched
+        call: one at a time, BGE-M3 on a small CPU takes seconds per term."""
+        missing = sorted({t for t in terms if t not in self._trend_vectors})
+        for i in range(0, len(missing), 64):
+            chunk = missing[i : i + 64]
+            for term, v in zip(chunk, self.embedder.embed(chunk), strict=True):
+                self._trend_vectors[term] = v
+        return {t: self._trend_vectors[t] for t in terms}
 
 
 UNSENT_STATUSES = ("draft", "needs_approval", "scheduled")
@@ -157,15 +162,15 @@ def forecast_post(
     # Trend matching: the post against every live trend. The channel's own
     # country (by timezone) feeds the flags and features; the rest feed the map.
     countries = trend_countries(post.timezone)
+    live_trends = data.live_trends(conn, None, now)
+    trend_vecs = ctx.trend_vectors([t.term for t in live_trends])
     scored = sorted(
         (
             (
-                TrendCandidate(
-                    t.term, t.country, round(cosine(vectors[0], ctx.trend_vector(t.term)), 3)
-                ),
+                TrendCandidate(t.term, t.country, round(cosine(vectors[0], trend_vecs[t.term]), 3)),
                 t,
             )
-            for t in data.live_trends(conn, None, now)
+            for t in live_trends
         ),
         key=lambda c: -c[0].similarity,
     )

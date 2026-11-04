@@ -28,7 +28,8 @@ export function createApp({
   log?: boolean;
 }) {
   const app = new Hono<AppEnv>().basePath("/api");
-  if (log) app.use(logger());
+  // Paths only: query strings can carry OAuth codes and state (the Buffer callback).
+  if (log) app.use(logger((line, ...rest) => console.log(line.replace(/\?\S*/, ""), ...rest)));
 
   app.get("/health", (c) => c.json({ ok: true }));
 

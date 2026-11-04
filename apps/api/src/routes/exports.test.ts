@@ -177,7 +177,7 @@ describe("GET /api/exports/forecasts.csv", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(res.headers.get("content-disposition")).toBe(
-      'attachment; filename="forcast-2026-10-01-to-2026-10-31.csv"',
+      'attachment; filename="forecast-2026-10-01-to-2026-10-31.csv"',
     );
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM for Excel
@@ -246,7 +246,7 @@ describe("GET /api/exports/forecasts.pdf", () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
-    expect(doc.getTitle()).toBe("forcast report");
+    expect(doc.getTitle()).toBe("Forecast report");
   });
 
   it("paginates long reports", async () => {

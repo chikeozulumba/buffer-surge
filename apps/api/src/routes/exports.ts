@@ -15,7 +15,7 @@ export function exportRoutes(db: Db, now: () => Date = () => new Date()) {
     if (!q.success) return null;
     const { rows, truncated } = await exportRows(db, { userId, ...q.data });
     const to = new Date(q.data.until.getTime() - 86_400_000);
-    return { ...q.data, rows, truncated, name: `forcast-${isoDay(q.data.from)}-to-${isoDay(to)}` };
+    return { ...q.data, rows, truncated, name: `forecast-${isoDay(q.data.from)}-to-${isoDay(to)}` };
   };
 
   const headers = (type: string, filename: string, truncated: boolean) => ({

@@ -55,7 +55,13 @@ class BgeM3Embedder:
         self._model = SentenceTransformer("BAAI/bge-m3")
 
     def embed(self, texts: list[str]) -> list[Vector]:
-        out = self._model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
+        out = self._model.encode(
+            texts,
+            batch_size=32,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=False,
+        )
         return [np.asarray(row, dtype=np.float32) for row in out]
 
 

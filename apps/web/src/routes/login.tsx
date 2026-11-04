@@ -34,13 +34,13 @@ export function LoginPage({
 
   return (
     <AuthCard
-      footer="Forcast only reads your Buffer account and posts. It never posts or changes anything."
+      footer="Forecast only reads your Buffer account and posts. It never posts or changes anything."
       subtitle={
         mode === "sign-up"
-          ? "Use your Buffer account to get started. Forcast will forecast how your posts perform."
+          ? "Use your Buffer account to get started. Forecast predicts how your posts will perform."
           : "Forecast how your Buffer posts will perform."
       }
-      title={mode === "sign-up" ? "Create your Forcast account" : "Sign in to Forcast"}
+      title={mode === "sign-up" ? "Create your Forecast account" : "Sign in to Forecast"}
     >
       <BufferSignInButton redirectTo={safePath(redirectTo)} />
     </AuthCard>

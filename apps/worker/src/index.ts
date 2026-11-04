@@ -74,6 +74,10 @@ const bufferSync = new Worker<BufferSyncPayload>(
   },
   { connection, concurrency: 4 },
 );
+// One line per sync, so production shows what happened (counts only, no content).
+bufferSync.on("completed", (job, result) =>
+  console.log(`buffer-sync ${job.data.connectionId}: ${JSON.stringify(result)}`),
+);
 bufferSync.on("failed", (job, err) =>
   console.error(`buffer-sync ${job?.data.connectionId ?? "?"} failed: ${err.message}`),
 );
@@ -101,6 +105,7 @@ const trendsRss = new Worker<TrendsRssPayload>(
   // One feed at a time: 10 light requests an hour, never a burst at Google.
   { connection, concurrency: 1 },
 );
+trendsRss.on("completed", (job) => console.log(`trends-rss ${job.data.country}: ok`));
 trendsRss.on("failed", (job, err) =>
   console.error(`trends-rss ${job?.data.country ?? "?"} failed: ${err.message}`),
 );
@@ -133,6 +138,26 @@ async function reconcile() {
     await reconcileTraining(trainQueue);
   } catch (err) {
     console.error("training schedule failed", err);
+  }
+  await logQueueCounts();
+}
+
+// Queue depths, logged when they change: shows stuck or idle queues in production.
+let lastCounts = "";
+async function logQueueCounts() {
+  try {
+    const queues = [syncQueue, forecastQueue, metricQueue, trendsRssQueue, trainQueue];
+    const parts = await Promise.all(
+      queues.map(async (q) => {
+        const c = await q.getJobCounts("wait", "active", "delayed", "completed", "failed");
+        return `${q.name} w${c.wait} a${c.active} d${c.delayed} c${c.completed} f${c.failed}`;
+      }),
+    );
+    const line = parts.join(" | ");
+    if (line !== lastCounts) console.log(`queues: ${line}`);
+    lastCounts = line;
+  } catch (err) {
+    console.error("queue counts failed", err);
   }
 }
 await reconcile();

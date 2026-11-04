@@ -124,7 +124,7 @@ export function BestSlots({ forecast, dueAt }: { forecast: ForecastView; dueAt: 
         </ol>
       )}
       <p className="mt-2 text-ink-3 text-xs">
-        {SLOT_BASIS[forecast.bestSlots[0]?.basis ?? "typical"]} Forcast can't change posts:
+        {SLOT_BASIS[forecast.bestSlots[0]?.basis ?? "typical"]} Forecast can't change posts:
         reschedule in Buffer and the forecast updates.
       </p>
     </section>
@@ -139,7 +139,7 @@ const SLOT_BASIS = {
 } as const;
 
 const METHOD_TEXT: Record<ForecastView["method"], string> = {
-  lightgbm: "Forcast model",
+  lightgbm: "Trained model",
   "channel-baseline": "This channel's recent posts",
   "service-prior": "First estimate from typical posts",
 };
@@ -161,7 +161,7 @@ export function CountryMap({ forecast, home }: { forecast: ForecastView; home: s
       <h3 className="mb-1 font-semibold text-sm">Where it's trending</h3>
       {forecast.countryMatches.length === 0 ? (
         <p className="text-ink-2 text-sm">
-          Nothing trending right now matches this post in the countries Forcast follows.
+          Nothing trending right now matches this post in the countries Forecast follows.
         </p>
       ) : (
         <Suspense fallback={<div className="aspect-[2/1] w-full rounded-tile bg-canvas-strong" />}>
@@ -216,7 +216,7 @@ export function PrePublishCheck({ data }: { data: PostForecastResponse }) {
           <p className="flex items-start gap-1.5 text-ink-2 text-sm">
             <IconClock className="mt-0.5 flex-none" />
             <span>
-              Forcast re-checks this post against live trends at{" "}
+              Forecast re-checks this post against live trends at{" "}
               <time dateTime={recheckAt} title={fullTime(recheckAt)}>
                 {postTime(recheckAt)}
               </time>

@@ -78,12 +78,12 @@ function ForecastSection({ post, data }: { post: PostDetail; data: PostForecastR
         <h2 className={cardTitle}>Forecast</h2>
         {data.pending ? (
           <EmptyState title="Forecast on its way">
-            Forcast is forecasting this post's first 7 days, with what drives it and the best times
+            Forecast is working out this post's first 7 days, with what drives it and the best times
             to post. This usually takes under a minute.
           </EmptyState>
         ) : (
           <EmptyState title="No forecast">
-            This post went out before Forcast was following it, so there's nothing to compare.
+            This post went out before Forecast was following it, so there's nothing to compare.
           </EmptyState>
         )}
       </section>

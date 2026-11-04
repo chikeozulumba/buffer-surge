@@ -91,8 +91,8 @@ export async function toPdf(
   meta: { from: Date; until: Date; owner: string; generatedAt: Date; truncated: boolean },
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle("forcast report");
-  doc.setProducer("forcast");
+  doc.setTitle("Forecast report");
+  doc.setProducer("forecast");
   doc.setCreationDate(meta.generatedAt);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -104,7 +104,7 @@ export async function toPdf(
   pages.push(page);
 
   // Title and summary.
-  page.drawText("forcast report", { x: M, y: H - M - 18, size: 20, font: bold, color: INK });
+  page.drawText("Forecast report", { x: M, y: H - M - 18, size: 20, font: bold, color: INK });
   page.drawText(pdfSafe(`${meta.owner} · ${range} (UTC)`), {
     x: M,
     y: H - M - 38,

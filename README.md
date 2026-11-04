@@ -1,6 +1,6 @@
-# forcast
+# forecast
 
-The product is called **forcast** (logo in `apps/web/public/logo-{light,dark}.png`, mark in `mark.png`). The codebase keeps its original working name, Surge (`@surge/*` packages).
+The product is called **forecast** (logo in `apps/web/public/logo-{light,dark}.png`, mark in `mark.png`). The codebase keeps its original working name, Surge (`@surge/*` packages).
 
 Forecasts how Buffer posts will perform over their first 7 days, with drivers, trend matching and best slots. Buffer access is **read-only**.
 
@@ -173,7 +173,7 @@ Exports stop at 5,000 posts (`x-surge-truncated: true`, and a note in the PDF).
 
 ## Deployment
 
-**Railway** (project `forcast`, private networking): `api` (public domain `api-production-dd4f.up.railway.app`), `worker`, `ml` (volume at `/models`, which also caches the BGE-M3 weights), `postgres` and `Redis`. Services are deployed with `railway up --service <name>` from the repository root, since the repo has no Git remote yet.
+**Railway** (project `forecast`, private networking): `api` (public domain `api-production-dd4f.up.railway.app`), `worker`, `ml` (volume at `/models`, which also caches the BGE-M3 weights), `postgres` and `Redis`. Services are deployed with `railway up --service <name>` from the repository root, since the repo has no Git remote yet.
 
 - **postgres:** the same `timescale/timescaledb-ha:pg18` image as local Docker (TimescaleDB and pgvector; Railway's TimescaleDB templates are Postgres 16/17). A volume is mounted at `/var/lib/postgresql/data` with `PGDATA` in a subfolder, and `RAILWAY_RUN_UID=0`, because Railway volumes are root-owned; the image's entrypoint drops to `postgres` itself. Its `DATABASE_URL` variable points at the private domain, and the other services reference it.
 - **App services:** each builds from the repository root with its Dockerfile. The `railway.json` next to each Dockerfile records the settings, but Railway has deprecated config-as-code (in favour of `.railway/railway.ts`), so the same settings are applied to the services through Railway's API:

@@ -2,16 +2,17 @@
    (meet-paystack-addon/packages/ui). Flat and friendly: white cards with
    hairlines on a grey canvas, pill-shaped buttons, generous corners, and
    statuses as soft tinted pills.
-   Font: Google Sans (variable, self-hosted via Fontsource) for body,
-   labels, figures and headings. Import "@fontsource-variable/google-sans"
-   in the app before this file.
+   Fonts (variable, self-hosted via Fontsource): Google Sans for body and
+   labels; Bricolage Grotesque for headings and display figures. Import
+   "@fontsource-variable/google-sans" and
+   "@fontsource-variable/bricolage-grotesque" in the app before this file.
 
    Usage: @import "tailwindcss"; then @import this file, and
    @source the package's src/ so recipes.ts classes are generated. */
 
 @theme {
   --font-sans: "Google Sans Variable", "Google Sans", system-ui, sans-serif;
-  --font-display: "Google Sans Variable", "Google Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Google Sans Variable", system-ui, sans-serif;
 
   /* Brand: "Violet & Mint" from webgradients.com/palette
        Primary   #8b5cf6  violet (ring); #7c4ddf for buttons/links (AA 5.3:1)
@@ -134,7 +135,8 @@
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
   }
-  /* Headings use the display family (also Google Sans). */
+  /* Headings use the display family (Bricolage Grotesque; its optical size
+     axis tightens large titles and opens up small ones automatically). */
   h1,
   h2,
   h3 {

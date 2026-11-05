@@ -31,6 +31,7 @@ export function Sparkline({
   dir,
   baseline,
   color: override,
+  edge = false,
 }: {
   values: readonly number[];
   dir: Direction;
@@ -38,6 +39,8 @@ export function Sparkline({
   baseline?: number;
   /** Overrides the direction colour (the forecast's own series colour, when nothing is compared). */
   color?: string;
+  /** Edge-to-edge along a card's bottom: taller, the area fills to the edge. */
+  edge?: boolean;
 }) {
   const W = 120;
   const H = 40;
@@ -52,7 +55,7 @@ export function Sparkline({
   const color = override ?? DIRECTION[dir].color;
   const last = values.length - 1;
   return (
-    <div aria-hidden className="relative h-10 w-full">
+    <div aria-hidden className={cn("relative w-full", edge ? "h-14" : "h-10")}>
       <svg
         aria-hidden
         className="h-full w-full overflow-visible"
@@ -71,7 +74,12 @@ export function Sparkline({
           />
         )}
         {values.length > 1 && (
-          <path d={`${line} L${W},${H} L0,${H} Z`} fill={color} fillOpacity="0.08" stroke="none" />
+          <path
+            d={`${line} L${W},${H} L0,${H} Z`}
+            fill={color}
+            fillOpacity={edge ? 0.12 : 0.08}
+            stroke="none"
+          />
         )}
         <path
           d={line}
@@ -84,7 +92,7 @@ export function Sparkline({
         />
       </svg>
       {/* The end point, outside the stretched SVG so it stays round. */}
-      {last >= 0 && (
+      {last >= 0 && !edge && (
         <span
           className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-paper"
           style={{
@@ -110,33 +118,67 @@ type Growth = {
   note?: string;
 };
 
+const PILL = {
+  up: "bg-success/10 text-success",
+  down: "bg-danger/10 text-danger",
+  flat: "bg-fill text-ink-2",
+} as const;
+
+/**
+ * A metric card: title and growth/fall pill on top, the figure, then the
+ * relative line along the card's bottom edge. Cards in a row share a height,
+ * so their charts line up.
+ */
 function GrowthCard({ g }: { g: Growth }) {
   const dir = g.change === null ? "flat" : direction(g.change);
   const d = DIRECTION[dir];
   return (
-    <section className={cn(card(), "flex min-w-0 flex-col gap-2 px-5 py-4")}>
-      <h3 className="truncate text-ink-2 text-sm">{g.title}</h3>
-      <p className="flex items-baseline gap-1.5">
-        <span className="font-bold font-display text-[26px] text-pitch leading-none tracking-[-0.02em] tabular-nums">
-          {g.value}
-        </span>
-        <span className="truncate text-ink-3 text-sm">{g.unit}</span>
-      </p>
-      <Sparkline
-        baseline={g.baseline}
-        color={g.change === null ? "var(--color-chart-forecast)" : undefined}
-        dir={dir}
-        values={g.values}
-      />
-      {g.change === null ? (
-        <p className="text-ink-3 text-xs">{g.note}</p>
-      ) : (
-        <p className={cn("flex items-center gap-1 font-semibold text-xs", d.text)}>
-          <HugeiconsIcon aria-hidden color="currentColor" icon={d.icon} size={14} strokeWidth={2} />
-          <span className="tabular-nums">{signedPercent(g.change)}</span>
-          <span className="font-normal text-ink-3">{g.changeLabel}</span>
+    <section
+      className={cn(card({ flush: true }), "flex h-full min-w-0 flex-col")}
+      aria-label={g.title}
+    >
+      <div className="flex flex-col gap-2 px-5 pt-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 truncate pt-0.5 font-semibold text-ink-2 text-sm">{g.title}</h3>
+          {g.change !== null && (
+            <span
+              className={cn(
+                "inline-flex flex-none items-center gap-0.5 rounded-full px-2 py-0.5 font-bold text-xs tabular-nums",
+                PILL[dir],
+              )}
+              title={`${signedPercent(g.change)} ${g.changeLabel}`}
+            >
+              <HugeiconsIcon
+                aria-hidden
+                color="currentColor"
+                icon={d.icon}
+                size={13}
+                strokeWidth={2.2}
+              />
+              {signedPercent(g.change)}
+            </span>
+          )}
+        </div>
+        <p className="flex items-baseline gap-1.5">
+          <span className="font-bold font-display text-[28px] text-pitch leading-none tracking-[-0.02em] tabular-nums">
+            {g.value}
+          </span>
+          <span className="truncate text-ink-3 text-sm">{g.unit}</span>
         </p>
-      )}
+        <p className="min-h-4 truncate text-ink-3 text-xs">
+          {g.change === null ? g.note : g.changeLabel}
+        </p>
+      </div>
+      {/* The chart runs edge to edge along the bottom. */}
+      <div className="mt-auto pt-3">
+        <Sparkline
+          baseline={g.baseline}
+          color={g.change === null ? "var(--color-chart-forecast)" : undefined}
+          dir={dir}
+          edge
+          values={g.values}
+        />
+      </div>
     </section>
   );
 }
@@ -227,7 +269,7 @@ export function GrowthCards({ data }: { data: PostForecastResponse }) {
   return (
     <section
       aria-label="Post summary"
-      className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3"
+      className="mb-5 grid auto-rows-fr grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3"
     >
       {cards.map((g) => (
         <GrowthCard g={g} key={g.title} />

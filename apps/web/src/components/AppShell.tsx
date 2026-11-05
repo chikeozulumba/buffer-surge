@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, type LinkProps, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SessionData } from "@/lib/auth-client";
+import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 import { IconExports, IconPosts, IconSettings, IconSignOut, IconTrends } from "./icons";
 import { ThemePicker } from "./ThemePicker";
@@ -116,6 +117,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const online = useOnline();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   const menuRef = useDismiss(menuOpen, closeMenu);
@@ -164,6 +166,20 @@ export function AppShell({
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-[1240px] px-[clamp(16px,3.5vw,44px)] pt-6 pb-16 max-[860px]:px-4 max-[860px]:pt-5 max-[860px]:pb-[calc(88px+env(safe-area-inset-bottom))]">
+        {!online && (
+          <p
+            className="mb-4 flex items-center gap-3 rounded-tile bg-butter/20 px-4 py-2.5 text-sm text-warn"
+            role="status"
+          >
+            <img
+              alt=""
+              className="h-8 w-auto in-data-[theme=black]:invert in-data-[theme=dark]:invert"
+              height={32}
+              src="/illustrations/phone-hotspot.svg"
+            />
+            You're offline. Forecast shows what it last loaded and catches up when you reconnect.
+          </p>
+        )}
         {children}
       </main>
 

@@ -381,6 +381,12 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   );
   await expect(page.getByRole("heading", { name: "Pre-publish check" })).toBeVisible();
 
+  // Not found: an unknown page, and a post that isn't this user's.
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { name: "This page doesn't exist" })).toBeVisible();
+  await page.goto("/posts/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByRole("heading", { name: "This post isn't in Forecast" })).toBeVisible();
+  await shot(page, "post-404");
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Target countries" })).toBeVisible();
   await shot(page, "settings");

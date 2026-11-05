@@ -34,14 +34,16 @@ function decodeCursor(raw: string) {
 
 type Day7 = { p10: number; p50: number; p90: number; metric: string };
 
-/** The post's latest forecast, day 7 only (the list's range bar). */
+/** The post's latest default forecast, day 7 only (the list's range bar). The user's own
+ * forecasts can have other timelines (a 3-day one has no day 7), so they're left out. */
 const latestDay7 = sql<Day7 | null>`(
   select jsonb_build_object(
     'p10', (f.days -> 7 ->> 'p10')::float8,
     'p50', (f.days -> 7 ->> 'p50')::float8,
     'p90', (f.days -> 7 ->> 'p90')::float8,
     'metric', f.target_metric)
-  from forecasts f where f.post_id = ${posts.id}
+  from forecasts f
+  where f.post_id = ${posts.id} and f.requested_by = 'system'
   order by f.created_at desc limit 1)`;
 
 const channelColumns = {

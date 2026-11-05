@@ -3,8 +3,9 @@ import type { TrendsResponse } from "@surge/shared/trends";
 import { alert, card, input } from "@surge/ui";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { StateView } from "@/components/StateView";
 import { TrendRow } from "@/components/trends";
-import { EmptyState, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -86,15 +87,19 @@ export function TrendsPage({
               <TrendRow key={t.id} now={now} rank={i + 1} trend={t} />
             ))}
           </ol>
+        ) : data.stale && !data.refreshedAt ? (
+          <StateView art="trends-failed" title={`Couldn't read trends for ${name}`}>
+            Google Trends didn't answer the last poll. Forecast tries again every hour.
+          </StateView>
         ) : data.refreshedAt ? (
-          <EmptyState title={`Nothing trending in ${name} right now`}>
+          <StateView art="no-trends" title={`Nothing trending in ${name} right now`}>
             The list refreshes every hour.
-          </EmptyState>
+          </StateView>
         ) : (
-          <EmptyState title="Fetching trends">
+          <StateView art="no-trends" title="Fetching trends">
             Forecast reads Google Trends for {name} every hour. The first list appears within a few
             minutes.
-          </EmptyState>
+          </StateView>
         )}
       </div>
 

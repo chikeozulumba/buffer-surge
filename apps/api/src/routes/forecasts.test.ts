@@ -320,6 +320,11 @@ describe("GET /api/posts/:id/forecast", () => {
     expect(res.forecasts[0]?.days).toHaveLength(15);
     expect(res.forecast?.requestedBy).toBe("system");
     expect(res.revisions).toHaveLength(1);
+    // The list's day-7 range ignores it (a 14-day forecast's last day isn't day 7).
+    const list = postsResponse.parse(
+      await (await app.request("/api/posts?limit=100", { headers: { cookie } })).json(),
+    );
+    expect(list.posts.find((p) => p.id === ids.sched)?.forecast?.p50).toBe(800);
   });
 
   it("is scoped to the signed-in user", async () => {

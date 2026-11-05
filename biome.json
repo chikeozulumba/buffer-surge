@@ -14,7 +14,8 @@
       "!**/drizzle/meta",
       "!services",
       "!**/*.gen.*",
-      "!**/worker-configuration.d.ts"
+      "!**/worker-configuration.d.ts",
+      "!apps/web/public/illustrations"
     ]
   },
   "formatter": {

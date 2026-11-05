@@ -1,5 +1,6 @@
 import { countryCode, countryName } from "@surge/shared/countries";
 import { postStatusGroup } from "@surge/shared/posts";
+import { button, card } from "@surge/ui";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -13,7 +14,7 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { AppShell } from "@/components/AppShell";
-import { ErrorAlert } from "@/components/ui";
+import { errorState, StateView } from "@/components/StateView";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
@@ -144,8 +145,68 @@ async function authed<T>(load: () => Promise<T>, href: string): Promise<T> {
   }
 }
 
-function LoadError() {
-  return <ErrorAlert>Couldn't load this page. Check your connection and try again.</ErrorAlert>;
+/** A page that failed to load: what went wrong, and the next step that could fix it. */
+function LoadError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const router = useRouter();
+  const online = typeof navigator === "undefined" ? true : navigator.onLine;
+  const e = errorState(error, online);
+  return (
+    <div className={card()}>
+      <StateView
+        actions={
+          <>
+            {e.retry && (
+              <button
+                className={button({ variant: "primary" })}
+                onClick={() => {
+                  reset?.();
+                  void router.invalidate();
+                }}
+                type="button"
+              >
+                Try again
+              </button>
+            )}
+            {e.reload && (
+              <button
+                className={button({ variant: e.retry ? "secondary" : "primary" })}
+                onClick={() => window.location.reload()}
+                type="button"
+              >
+                Reload page
+              </button>
+            )}
+            <Link className={button()} to="/posts">
+              Back to posts
+            </Link>
+          </>
+        }
+        alert
+        art={e.art}
+        title={e.title}
+      >
+        {e.body}
+      </StateView>
+    </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center p-6">
+      <StateView
+        actions={
+          <Link className={button({ variant: "primary" })} to="/posts">
+            Go to your posts
+          </Link>
+        }
+        art="not-found"
+        title="This page doesn't exist"
+      >
+        The link may be old or mistyped.
+      </StateView>
+    </div>
+  );
 }
 
 const postsRoute = createRoute({
@@ -183,16 +244,25 @@ const postRoute = createRoute({
       ]);
       return { post, forecast, recheck: prefs.recheck };
     }, location.href),
-  errorComponent: function PostError({ error }) {
+  errorComponent: function PostError({ error, reset }) {
     if (error instanceof ApiError && error.status === 404) {
       return (
-        <ErrorAlert>
-          This post isn't in Forecast. It may belong to another account.{" "}
-          <Link to="/posts">Back to posts</Link>
-        </ErrorAlert>
+        <div className={card()}>
+          <StateView
+            actions={
+              <Link className={button({ variant: "primary" })} to="/posts">
+                Back to posts
+              </Link>
+            }
+            art="not-found"
+            title="This post isn't in Forecast"
+          >
+            It may have been deleted in Buffer, or it belongs to another account.
+          </StateView>
+        </div>
       );
     }
-    return <LoadError />;
+    return <LoadError error={error} reset={reset} />;
   },
   head: ({ loaderData }) =>
     pageTitle(
@@ -276,6 +346,8 @@ export const router = createRouter({
     },
   },
   defaultPreload: "intent",
+  defaultErrorComponent: LoadError,
+  defaultNotFoundComponent: NotFound,
 });
 
 declare module "@tanstack/react-router" {

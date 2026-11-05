@@ -7,13 +7,14 @@ import type {
   SyncStatusResponse,
 } from "@surge/shared/posts";
 import { alert, button, card, input } from "@surge/ui";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BufferSignInButton } from "@/components/BufferSignIn";
 import { PostSummaryPanel } from "@/components/PostSummary";
 import { groupForecast, groupPosts, PostRow, rangeScale } from "@/components/posts";
+import { StateView } from "@/components/StateView";
 import { SyncButton } from "@/components/SyncButton";
-import { EmptyState, PageHeader, Spinner } from "@/components/ui";
+import { PageHeader, Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
@@ -211,12 +212,42 @@ export function PostsPage({
                   />
                 ))}
               </ul>
+            ) : sync.status === "reauth_required" ? (
+              <StateView
+                actions={<BufferSignInButton redirectTo="/posts" />}
+                art="reconnect"
+                title="Reconnect Buffer to see your posts"
+              >
+                Buffer stopped accepting Forecast's access. Sign in with Buffer again; Forecast
+                still only reads your posts.
+              </StateView>
             ) : firstSync ? (
-              <EmptyState title="Fetching your posts">
-                This takes a minute or two. Drafts, scheduled and sent posts will appear here.
-              </EmptyState>
+              <StateView art="syncing" title="Fetching your posts">
+                <span className="inline-flex items-center gap-2">
+                  <Spinner /> This takes a minute or two. Drafts, scheduled and sent posts will
+                  appear here.
+                </span>
+              </StateView>
+            ) : search.status || search.channel ? (
+              <StateView
+                actions={
+                  <Link className={button()} search={{}} to="/posts">
+                    Show all posts
+                  </Link>
+                }
+                art="no-posts"
+                title={empty?.title ?? "No posts"}
+              >
+                {empty?.body}
+              </StateView>
             ) : (
-              <EmptyState title={empty?.title ?? ""}>{empty?.body}</EmptyState>
+              <StateView
+                actions={<SyncButton lastSucceededAt={sync.lastSucceededAt} />}
+                art="no-posts"
+                title={empty?.title ?? "No posts yet"}
+              >
+                {empty?.body}
+              </StateView>
             )}
           </div>
 

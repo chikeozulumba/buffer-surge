@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { Dialog, Segmented } from "./Dialog";
 import { ActualSummary, ForecastChart } from "./forecast";
 import { IconCheck, IconClock, IconWarning } from "./icons";
+import { StateView } from "./StateView";
 import { Spinner } from "./ui";
 import { toast } from "./ui/sonner";
 
@@ -632,12 +633,31 @@ export function ForecastsSection({ post, data }: { post: PostDetail; data: PostF
             .
           </p>
         </div>
+      ) : data.pending ? (
+        <StateView art="forecasting" size="sm" title="Forecast on its way">
+          <span className="inline-flex items-center gap-2">
+            <Spinner /> Working out this post's first 7 days. This usually takes under a minute.
+          </span>
+        </StateView>
       ) : (
-        <p className="text-ink-2">
-          {data.pending
-            ? "Forecast is working out this post's first 7 days. This usually takes under a minute."
-            : "This post went out before Forecast was following it, so there's nothing to compare."}
-        </p>
+        <StateView
+          actions={
+            !post.deletedAt && (
+              <button
+                className={button({ size: "sm", variant: "outline" })}
+                onClick={() => setOpen(true)}
+                type="button"
+              >
+                Make a forecast
+              </button>
+            )
+          }
+          art="no-forecast"
+          size="sm"
+          title="No forecast for this post"
+        >
+          It went out before Forecast was following it. You can still make one to compare.
+        </StateView>
       )}
 
       <NewForecastDialog onClose={() => setOpen(false)} onCreate={create} open={open} />

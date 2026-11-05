@@ -1,5 +1,5 @@
 import type { CountryCode } from "@surge/shared/countries";
-import { postForecastResponse } from "@surge/shared/forecasts";
+import { type CreateForecastRequest, postForecastResponse } from "@surge/shared/forecasts";
 import {
   channelsResponse,
   type PostsQuery,
@@ -7,7 +7,11 @@ import {
   postsResponse,
   syncStatusResponse,
 } from "@surge/shared/posts";
-import { type PreferencesUpdate, preferencesResponse } from "@surge/shared/preferences";
+import {
+  type PreferencesUpdate,
+  preferencesResponse,
+  type RecheckSettings,
+} from "@surge/shared/preferences";
 import { trendsResponse } from "@surge/shared/trends";
 import type { z } from "zod";
 
@@ -45,12 +49,16 @@ async function putJson<T extends z.ZodType>(
   return schema.parse(await res.json());
 }
 
-/** POST with no body; resolves on 2xx, throws ApiError otherwise. */
-async function post(path: string): Promise<void> {
+/** POST (optionally JSON); resolves on 2xx, throws ApiError otherwise. */
+async function post(path: string, body?: unknown): Promise<void> {
   const res = await fetch(path, {
     method: "POST",
     credentials: "include",
-    headers: { accept: "application/json" },
+    headers: {
+      accept: "application/json",
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!res.ok) throw new ApiError(res.status, `POST ${path} → ${res.status}`);
 }
@@ -58,6 +66,11 @@ async function post(path: string): Promise<void> {
 export const api = {
   /** "Sync now": queue a read of the user's Buffer posts. */
   syncNow: () => post("/api/sync"),
+  /** Ask for a forecast with a timeline and sources; it's made in the background. */
+  createForecast: (postId: string, body: CreateForecastRequest) =>
+    post(`/api/posts/${encodeURIComponent(postId)}/forecasts`, body),
+  saveRecheck: (body: RecheckSettings) =>
+    putJson("/api/preferences/recheck", body, preferencesResponse),
   preferences: () => getJson("/api/preferences", preferencesResponse),
   savePreferences: (body: PreferencesUpdate) =>
     putJson("/api/preferences", body, preferencesResponse),

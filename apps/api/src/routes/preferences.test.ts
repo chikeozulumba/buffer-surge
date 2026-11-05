@@ -9,9 +9,13 @@ import { createTestApp, signIn } from "../test-utils.ts";
 const OWNER = { ...BUFFER_ACCOUNT, id: "buf_pref_owner", email: "owner@prefs-test.surge.dev" };
 const server = setupServer();
 let refreshed: string[][] = [];
+let synced = 0;
 const { app, db, sql } = createTestApp({
   refreshForecasts: async (ids) => {
     refreshed.push(ids);
+  },
+  requestSync: async () => {
+    synced++;
   },
 });
 let cookie = "";
@@ -83,13 +87,16 @@ const put = (body: unknown) =>
 describe("/api/preferences", () => {
   it("has no target countries until the user picks them", async () => {
     const res = await app.request("/api/preferences", { headers: { cookie } });
-    expect(preferencesResponse.parse(await res.json())).toEqual({ targetCountries: null });
+    expect(preferencesResponse.parse(await res.json())).toEqual({
+      targetCountries: null,
+      recheck: { enabled: true, leadMinutes: 30, dropAlertPct: 20 },
+    });
   });
 
   it("saves 1–5 countries and re-forecasts the live posts", async () => {
     const res = await put({ targetCountries: ["GB", "NG"] });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ targetCountries: ["GB", "NG"] });
+    expect(await res.json()).toMatchObject({ targetCountries: ["GB", "NG"] });
     const got = await app.request("/api/preferences", { headers: { cookie } });
     expect(preferencesResponse.parse(await got.json()).targetCountries).toEqual(["GB", "NG"]);
     expect(refreshed).toHaveLength(1);
@@ -111,6 +118,33 @@ describe("/api/preferences", () => {
       expect((await put({ targetCountries })).status).toBe(400);
     }
     expect((await put("nope")).status).toBe(400);
+  });
+
+  it("changes the pre-publish check and re-queues checks at the new lead", async () => {
+    const putRecheck = (body: unknown) =>
+      app.request("/api/preferences/recheck", {
+        method: "PUT",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const res = await putRecheck({ enabled: true, leadMinutes: 120, dropAlertPct: 30 });
+    expect(res.status).toBe(200);
+    expect(preferencesResponse.parse(await res.json()).recheck).toEqual({
+      enabled: true,
+      leadMinutes: 120,
+      dropAlertPct: 30,
+    });
+    expect(synced).toBe(1);
+    // Only the drop threshold changes: nothing to re-queue.
+    await putRecheck({ enabled: true, leadMinutes: 120, dropAlertPct: 10 });
+    expect(synced).toBe(1);
+    for (const bad of [
+      { enabled: true, leadMinutes: 7, dropAlertPct: 20 },
+      { enabled: "yes" },
+      null,
+    ]) {
+      expect((await putRecheck(bad)).status).toBe(400);
+    }
   });
 
   it("needs a session", async () => {

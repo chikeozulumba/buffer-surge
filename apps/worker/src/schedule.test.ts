@@ -91,19 +91,26 @@ describe("recheckEnqueuer", () => {
     const postId = randomUUID();
     const dueAt = new Date("2026-11-03T18:00:00Z");
     const enqueue = recheckEnqueuer(forecastQueue, () => now);
-    await enqueue([{ postId, dueAt }]);
-    await enqueue([{ postId, dueAt }]);
-    await enqueue([{ postId, dueAt: new Date("2026-11-04T09:00:00Z") }]);
+    await enqueue([{ postId, dueAt, leadMinutes: 30 }]);
+    await enqueue([{ postId, dueAt, leadMinutes: 30 }]);
+    await enqueue([{ postId, dueAt: new Date("2026-11-04T09:00:00Z"), leadMinutes: 30 }]);
+    // A different lead for the same due time is a separate job, an hour before.
+    await enqueue([{ postId, dueAt, leadMinutes: 60 }]);
 
     const delayed = (await forecastQueue.getJobs(["delayed"])).filter(
       (j) => j.data.postId === postId,
     );
-    expect(delayed).toHaveLength(2);
-    const first = delayed.find((j) => j.data.dueAt === dueAt.toISOString());
+    expect(delayed).toHaveLength(3);
+    const first = delayed.find(
+      (j) => j.data.dueAt === dueAt.toISOString() && j.data.leadMinutes === 30,
+    );
+    const hourBefore = delayed.find((j) => j.data.leadMinutes === 60);
+    expect(hourBefore?.opts.delay).toBe(5 * 3_600_000);
     expect(first?.data).toEqual({
       postId,
       reason: "pre-publish-recheck",
       dueAt: "2026-11-03T18:00:00.000Z",
+      leadMinutes: 30,
     });
     expect(first?.opts.delay).toBe(5.5 * 3_600_000);
     expect(forecastPayload.safeParse(first?.data).success).toBe(true);

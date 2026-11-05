@@ -57,6 +57,13 @@
       "when": 1793834755068,
       "tag": "0007_target_countries",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793838003823,
+      "tag": "0008_custom_forecasts_recheck_settings",
+      "breakpoints": true
     }
   ]
 }

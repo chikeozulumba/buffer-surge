@@ -176,6 +176,7 @@ describe("GET /api/posts/:id/forecast", () => {
     const { body } = await forecastOf("new");
     expect(postForecastResponse.parse(body)).toEqual({
       forecast: null,
+      forecasts: [],
       pending: true,
       actual: [],
       recheck: null,
@@ -290,6 +291,35 @@ describe("GET /api/posts/:id/forecast", () => {
       metric: "impressions",
     });
     expect(byId.get(ids.sent ?? "")?.p50).toBe(2400); // latest, not the pre-send one
+  });
+
+  it("lists the user's own forecasts without letting them replace the default", async () => {
+    const [owner] = await db.select().from(schema.user).where(eq(schema.user.email, OWNER.email));
+    await db.insert(schema.forecasts).values({
+      postId: ids.sched ?? "",
+      userId: owner?.id ?? "",
+      contentHash: "s2",
+      reason: "user",
+      requestedBy: "user",
+      horizonDays: 14,
+      sources: ["google_trends"],
+      modelVersion: "baseline-v1",
+      method: "channel-baseline",
+      targetMetric: "impressions",
+      days: Array.from({ length: 15 }, (_, day) => ({ day, p10: day, p50: day * 2, p90: day * 3 })),
+      drivers: [],
+      explanation: "",
+      topics: [],
+      llmMode: "offline",
+    });
+    const res = postForecastResponse.parse((await forecastOf("sched")).body);
+    expect(res.forecasts.map((f) => [f.requestedBy, f.horizonDays])).toEqual([
+      ["user", 14],
+      ["system", 7],
+    ]);
+    expect(res.forecasts[0]?.days).toHaveLength(15);
+    expect(res.forecast?.requestedBy).toBe("system");
+    expect(res.revisions).toHaveLength(1);
   });
 
   it("is scoped to the signed-in user", async () => {

@@ -26,6 +26,7 @@ from surge_ml import data
 from surge_ml.dataset import build_examples
 from surge_ml.embeddings import Embedder, Vector, cosine
 from surge_ml.features import DAYS, PostInput, build_features, channel_stats
+from surge_ml.horizon import fit_horizon
 from surge_ml.llm import ExplainInput, Llm, TrendCandidate
 from surge_ml.models import (
     BASELINE_VERSION,
@@ -142,23 +143,40 @@ def forecast_post(
     post_id: str,
     reason: str,
     due_at: datetime | None = None,
+    *,
+    lead_minutes: int | None = None,
+    horizon_days: int = 7,
+    sources: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Forecast one post. `due_at` is the due time a pre-publish re-check was queued for."""
+    """Forecast one post.
+
+    `due_at` and `lead_minutes` are what a pre-publish re-check was queued
+    for. `horizon_days` and `sources` shape forecasts the user asks for: the
+    timeline (1–30 days) and the inputs used (google_trends, channel_history).
+    """
     post = data.load_post(conn, post_id)
     if post is None or post.deleted:
         return {"postId": post_id, "status": "skipped", "reason": "missing"}
-    if reason == "pre-publish-recheck" and (
-        post.status != "scheduled"
-        or post.due_at is None
-        or due_at is None
-        or abs((post.due_at - due_at).total_seconds()) > 60
-    ):
-        # Rescheduled, sent early, or back to draft: a re-check for the new time is queued.
-        return {"postId": post_id, "status": "skipped", "reason": "stale"}
+    if reason == "pre-publish-recheck":
+        if not post.recheck_enabled:
+            return {"postId": post_id, "status": "skipped", "reason": "disabled"}
+        if (
+            post.status != "scheduled"
+            or post.due_at is None
+            or due_at is None
+            or abs((post.due_at - due_at).total_seconds()) > 60
+            or (lead_minutes is not None and lead_minutes != post.recheck_lead_minutes)
+        ):
+            # Rescheduled, sent early, back to draft, or the lead changed: a new one is queued.
+            return {"postId": post_id, "status": "skipped", "reason": "stale"}
+    use = set(sources if sources is not None else ["google_trends", "channel_history"])
     now: datetime = ctx.now()
     at = post.sent_at or post.due_at or now
 
     history, target = data.channel_history(conn, post.channel_id, before=at)
+    if "channel_history" not in use:
+        # Same target metric, but forecast as if the channel were new.
+        history = []
 
     # Topics and embeddings.
     topics, live_topics = ctx.llm.topics(post.text)
@@ -169,7 +187,7 @@ def forecast_post(
     # countries (else the channel's, by timezone) feed the flags and features;
     # every country gets a fit score for the map and the per-country view.
     countries = post.target_countries or trend_countries(post.timezone)
-    live_trends = data.live_trends(conn, None, now)
+    live_trends = data.live_trends(conn, None, now) if "google_trends" in use else []
     trend_vecs = ctx.trend_vectors([t.term for t in live_trends])
     scored = sorted(
         (
@@ -268,6 +286,7 @@ def forecast_post(
         }
         for d in range(DAYS)
     ]
+    days = fit_horizon(days, horizon_days)
     explanation, live_explain = ctx.llm.explain(
         ExplainInput(
             target_metric=target,
@@ -276,6 +295,7 @@ def forecast_post(
             p90=days[-1]["p90"],
             driver_labels=[d.label for d in drivers],
             method=method,
+            days=horizon_days,
         )
     )
     live = [live_topics, live_flags, live_explain]
@@ -304,6 +324,9 @@ def forecast_post(
             "best_slots": slots,
             "due_at": post.due_at,
             "llm_mode": llm_mode,
+            "horizon_days": horizon_days,
+            "sources": sorted(use),
+            "requested_by": "user" if reason == "user" else "system",
         },
     )
     conn.commit()

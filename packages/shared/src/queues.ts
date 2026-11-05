@@ -40,9 +40,14 @@ export type TrendsKeywordPayload = z.infer<typeof trendsKeywordPayload>;
 
 export const forecastPayload = z.object({
   postId: z.string().min(1),
-  reason: z.enum(["new", "changed", "pre-publish-recheck"]),
+  reason: z.enum(["new", "changed", "pre-publish-recheck", "user"]),
   /** For pre-publish re-checks: the due time it was queued for (stale if the post moved). */
   dueAt: z.iso.datetime({ offset: true }).optional(),
+  /** For pre-publish re-checks: the lead it was queued with (stale if the user changed it). */
+  leadMinutes: z.number().int().positive().optional(),
+  /** For forecasts the user asks for: the timeline and the sources to use. */
+  horizonDays: z.number().int().min(1).max(30).optional(),
+  sources: z.array(z.enum(["google_trends", "channel_history", "x"])).optional(),
 });
 
 /** Pre-publish re-checks run this long before a scheduled post's due time. */

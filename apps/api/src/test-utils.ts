@@ -15,10 +15,15 @@ export function createTestApp({
   trends = noTrends,
   refreshForecasts,
   requestSync,
+  requestForecast,
 }: {
   trends?: TrendsDeps;
   refreshForecasts?: (postIds: string[]) => Promise<void>;
   requestSync?: (connectionId: string, jobId: string) => Promise<void>;
+  requestForecast?: (
+    payload: import("@surge/shared").ForecastPayload,
+    jobId: string,
+  ) => Promise<void>;
 } = {}) {
   const { db, sql } = createDb(
     process.env.DATABASE_URL ?? "postgres://surge:surge@localhost:5432/surge",
@@ -37,6 +42,7 @@ export function createTestApp({
       log: false,
       ...(refreshForecasts ? { refreshForecasts } : {}),
       ...(requestSync ? { requestSync } : {}),
+      ...(requestForecast ? { requestForecast } : {}),
     }),
     db,
     sql,

@@ -61,6 +61,8 @@ class ExplainInput:
     p90: float
     driver_labels: list[str]
     method: str
+    days: int = 7
+    """The forecast's timeline in days."""
 
 
 class Llm(Protocol):
@@ -107,6 +109,10 @@ def offline_flags(text: str, trends: list[TrendCandidate]) -> Flags:
     return Flags(sensitive, reason, round(min(max(relevance, 0.0), 1.0), 3))
 
 
+def span(days: int) -> str:
+    return "the first day" if days == 1 else f"the first {days} days"
+
+
 def fmt(n: float) -> str:
     if n >= 10_000:
         return f"{n / 1000:.0f}k"
@@ -118,8 +124,7 @@ def fmt(n: float) -> str:
 def offline_explanation(x: ExplainInput) -> str:
     metric = x.target_metric
     head = (
-        f"Expect about {fmt(x.p50)} {metric} in the first 7 days "
-        f"(likely {fmt(x.p10)}–{fmt(x.p90)})."
+        f"Expect about {fmt(x.p50)} {metric} in {span(x.days)} (likely {fmt(x.p10)}–{fmt(x.p90)})."
     )
     if x.method == "service-prior":
         return (
@@ -249,7 +254,7 @@ class LiveLlm:
 
     def explain(self, x: ExplainInput) -> tuple[str, bool]:
         facts = (
-            f"Metric: {x.target_metric}. Day-7 forecast: median {fmt(x.p50)}, "
+            f"Metric: {x.target_metric}. Forecast for {span(x.days)}: median {fmt(x.p50)}, "
             f"likely range {fmt(x.p10)} to {fmt(x.p90)}. Method: {x.method}. "
             f"Main factors: {'; '.join(x.driver_labels[:3]) or 'none'}."
         )

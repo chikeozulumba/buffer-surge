@@ -11,7 +11,7 @@ import {
 } from "@surge/buffer-client";
 import { type Db, type Sql, schema } from "@surge/db";
 import type { PostAsset, PostTag } from "@surge/db/schema";
-import { type ForecastPayload, RECHECK_LEAD_MS, statusGroup } from "@surge/shared";
+import { DEFAULT_RECHECK, type ForecastPayload, statusGroup } from "@surge/shared";
 import { and, eq, gt, gte, inArray, isNull, ne, or } from "drizzle-orm";
 
 import type { TokenManager } from "./buffer-tokens.ts";
@@ -35,8 +35,8 @@ const MAX_METRICS_PAGES = 4;
 const FORECAST_SENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ForecastJob = ForecastPayload & { contentHash: string };
-/** A pre-publish re-check: a forecast job delayed to RECHECK_LEAD_MS before `dueAt`. */
-export type RecheckJob = { postId: string; dueAt: Date };
+/** A pre-publish re-check: a forecast job delayed to `leadMinutes` before `dueAt`. */
+export type RecheckJob = { postId: string; dueAt: Date; leadMinutes: number };
 
 export type SyncDeps = {
   db: Db;
@@ -600,21 +600,36 @@ async function runSync(
     snapshotsScheduled += jobs.length;
   }
 
-  // A pre-publish re-check per scheduled due time, while there's still time
-  // to run it. A reschedule queues a new one; the old one finds itself stale.
-  const upcoming = await db
-    .select({ id: p.id, dueAt: p.dueAt })
-    .from(p)
-    .where(
-      and(
-        eq(p.userId, userId),
-        eq(p.status, "scheduled"),
-        isNull(p.deletedAt),
-        gt(p.dueAt, new Date(now().getTime() + RECHECK_LEAD_MS)),
-        or(isNull(p.recheckScheduledFor), ne(p.recheckScheduledFor, p.dueAt)),
-      ),
-    );
-  const rechecks = upcoming.flatMap((r) => (r.dueAt ? [{ postId: r.id, dueAt: r.dueAt }] : []));
+  // A pre-publish re-check per scheduled due time, at the user's lead and only
+  // if they have it on, while there's still time to run it. A reschedule (or a
+  // new lead, which clears recheck_scheduled_for) queues a new one; the old
+  // one finds itself stale.
+  const [prefs] = await db
+    .select({
+      enabled: schema.userPreferences.recheckEnabled,
+      lead: schema.userPreferences.recheckLeadMinutes,
+    })
+    .from(schema.userPreferences)
+    .where(eq(schema.userPreferences.userId, userId));
+  const recheckOn = prefs?.enabled ?? DEFAULT_RECHECK.enabled;
+  const leadMinutes = prefs?.lead ?? DEFAULT_RECHECK.leadMinutes;
+  const upcoming = !recheckOn
+    ? []
+    : await db
+        .select({ id: p.id, dueAt: p.dueAt })
+        .from(p)
+        .where(
+          and(
+            eq(p.userId, userId),
+            eq(p.status, "scheduled"),
+            isNull(p.deletedAt),
+            gt(p.dueAt, new Date(now().getTime() + leadMinutes * 60_000)),
+            or(isNull(p.recheckScheduledFor), ne(p.recheckScheduledFor, p.dueAt)),
+          ),
+        );
+  const rechecks = upcoming.flatMap((r) =>
+    r.dueAt ? [{ postId: r.id, dueAt: r.dueAt, leadMinutes }] : [],
+  );
   if (rechecks.length) {
     await deps.enqueueRechecks(rechecks);
     for (const r of rechecks) {

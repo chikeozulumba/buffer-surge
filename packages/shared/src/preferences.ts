@@ -11,9 +11,29 @@ export const targetCountries = z
   .max(MAX_TARGET_COUNTRIES, `Pick at most ${MAX_TARGET_COUNTRIES} countries`)
   .refine((cs) => new Set(cs).size === cs.length, "Each country once");
 
+/** How long before the due time the pre-publish check runs. */
+export const RECHECK_LEADS_MIN = [15, 30, 60, 120, 240] as const;
+/** The forecast drop (percent) the check flags. */
+export const RECHECK_DROP_ALERTS_PCT = [10, 20, 30, 50] as const;
+
+const oneOf = <T extends readonly number[]>(values: T) =>
+  z
+    .number()
+    .int()
+    .refine((v) => (values as readonly number[]).includes(v), `One of ${values.join(", ")}`);
+
+export const recheckSettings = z.object({
+  enabled: z.boolean(),
+  leadMinutes: oneOf(RECHECK_LEADS_MIN),
+  dropAlertPct: oneOf(RECHECK_DROP_ALERTS_PCT),
+});
+export type RecheckSettings = z.infer<typeof recheckSettings>;
+export const DEFAULT_RECHECK: RecheckSettings = { enabled: true, leadMinutes: 30, dropAlertPct: 20 };
+
 export const preferencesResponse = z.object({
   /** Null until the user has picked them (the welcome step). */
   targetCountries: targetCountries.nullable(),
+  recheck: recheckSettings,
 });
 export type PreferencesResponse = z.infer<typeof preferencesResponse>;
 

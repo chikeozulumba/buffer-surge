@@ -4,10 +4,58 @@ import { z } from "zod";
 
 const isoDate = z.iso.datetime({ offset: true });
 
-export const FORECAST_DAYS = 8; // cumulative days 0–7
+export const FORECAST_DAYS = 8; // cumulative days 0–7 (the default forecast)
+
+/** Timelines a user can ask for. The model predicts days 0–7; longer ones extend its curve. */
+export const FORECAST_HORIZONS = [1, 3, 7, 14, 30] as const;
+export const MODEL_HORIZON_DAYS = 7;
+export const forecastHorizon = z.union(FORECAST_HORIZONS.map((h) => z.literal(h)) as [
+  z.ZodLiteral<1>,
+  z.ZodLiteral<3>,
+  z.ZodLiteral<7>,
+  z.ZodLiteral<14>,
+  z.ZodLiteral<30>,
+]);
+
+/** What a forecast can draw on. X needs the paid X API (release 2), so it's not available yet. */
+export const FORECAST_SOURCES = [
+  {
+    id: "google_trends",
+    name: "Google Trends",
+    description: "What's trending in your target countries now",
+    available: true,
+  },
+  {
+    id: "channel_history",
+    name: "Channel history",
+    description: "How this channel's past posts did",
+    available: true,
+  },
+  {
+    id: "x",
+    name: "X (Twitter) trends",
+    description: "Needs X API access, which isn't set up yet",
+    available: false,
+  },
+] as const;
+export type ForecastSourceId = (typeof FORECAST_SOURCES)[number]["id"];
+export const forecastSource = z.enum(["google_trends", "channel_history", "x"]);
+export const DEFAULT_SOURCES: ForecastSourceId[] = ["google_trends", "channel_history"];
+
+export const createForecastRequest = z.object({
+  horizonDays: forecastHorizon,
+  sources: z
+    .array(forecastSource)
+    .refine((s) => new Set(s).size === s.length, "Each source once")
+    .refine(
+      (s) => s.every((id) => FORECAST_SOURCES.find((f) => f.id === id)?.available),
+      "X trends aren't available yet",
+    ),
+});
+export type CreateForecastRequest = z.infer<typeof createForecastRequest>;
 
 export const forecastDay = z.object({
-  day: z.number().int().min(0).max(7),
+  day: z.number().int().min(0).max(30),
   p10: z.number(),
   p50: z.number(),
   p90: z.number(),
@@ -32,7 +80,12 @@ export const forecastView = z.object({
   method: forecastMethod,
   modelVersion: z.string(),
   targetMetric: z.string(),
-  days: z.array(forecastDay).length(FORECAST_DAYS),
+  /** Cumulative days 0..horizonDays. */
+  days: z.array(forecastDay).min(2).max(31),
+  horizonDays: z.number().int().min(1).max(30),
+  sources: z.array(forecastSource),
+  /** "system" for the default forecasts, "user" for ones asked for on the post page. */
+  requestedBy: z.enum(["system", "user"]),
   drivers: z.array(forecastDriver),
   explanation: z.string(),
   topics: z.array(z.string()),
@@ -89,6 +142,8 @@ export type ActualDay = z.infer<typeof actualDay>;
 export const postForecastResponse = z.object({
   /** For sent posts, the last forecast made before it went out (what actuals are compared to). */
   forecast: forecastView.nullable(),
+  /** Every forecast for the post, newest first: the defaults and the ones the user asked for. */
+  forecasts: z.array(forecastView),
   /** A forecast for the post as it is now is still on its way. */
   pending: z.boolean(),
   /** Cumulative values of the forecast's target metric, from metric snapshots. */

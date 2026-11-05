@@ -113,7 +113,10 @@ export async function exportRows(
         .where(inArray(postMetricsDaily.postId, chunk))
         .orderBy(asc(postMetricsDaily.day), desc(postMetricsDaily.capturedAt)),
     ]);
-    for (const r of fRows) history.set(r.postId, [...(history.get(r.postId) ?? []), r]);
+    // Exports compare the default forecasts; the user's extra ones stay on the post page.
+    for (const r of fRows) {
+      if (r.requestedBy !== "user") history.set(r.postId, [...(history.get(r.postId) ?? []), r]);
+    }
     for (const { postId, ...m } of mRows) actuals.set(postId, [...(actuals.get(postId) ?? []), m]);
   }
 

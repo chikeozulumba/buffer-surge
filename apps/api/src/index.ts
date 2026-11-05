@@ -14,6 +14,7 @@ const app = createApp({
   trends: trends.deps,
   refreshForecasts: trends.refreshForecasts,
   requestSync: trends.requestSync,
+  requestForecast: trends.requestForecast,
 });
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {

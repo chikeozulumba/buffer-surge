@@ -322,6 +322,32 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(
     strip.getByRole("heading", { name: "“autumn knitwear” in United Kingdom" }),
   ).toBeVisible();
+  // Forecasts: the default listed, and a dialog to make another.
+  const forecasts = page.getByRole("region", { name: "Forecasts" });
+  await expect(forecasts.getByRole("tab", { name: /7-day forecast/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await forecasts.getByRole("button", { name: "New forecast" }).click();
+  const dialog = page.getByRole("dialog", { name: "New forecast" });
+  await dialog.getByText("30 days").click();
+  await expect(dialog.getByText(/later days extend its curve/)).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: /X \(Twitter\) trends/ })).toBeDisabled();
+  await shot(page, "new-forecast");
+  await dialog.getByRole("button", { name: "Cancel" }).click(); // generating would queue a real job
+  // Pre-publish check at the top, with its settings (drop alert only: no sync is queued).
+  const check = page.getByRole("region", { name: "Pre-publish check" });
+  await check.getByRole("button", { name: "Configure" }).click();
+  const settings = page.getByRole("dialog", { name: "Pre-publish check" });
+  await settings.getByText("30%").click();
+  await shot(page, "recheck-settings");
+  await settings.getByRole("button", { name: "Save check" }).click();
+  await expect(settings).toBeHidden();
+  const [prefsNow] = await db
+    .select()
+    .from(schema.userPreferences)
+    .where(eq(schema.userPreferences.userId, user?.id ?? ""));
+  expect(prefsNow?.recheckDropAlertPct).toBe(30);
   await shot(page, "post");
   await expect(page).toHaveTitle("Autumn knitwear drops Friday #autumn · forecast");
   await expect(page.getByText("Expect about 3.2k impressions")).toBeVisible();

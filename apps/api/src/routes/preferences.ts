@@ -1,5 +1,12 @@
 import { type Db, schema } from "@surge/db";
-import { POST_STATUS_GROUPS, type PreferencesResponse, preferencesUpdate } from "@surge/shared";
+import {
+  DEFAULT_RECHECK,
+  POST_STATUS_GROUPS,
+  type PreferencesResponse,
+  preferencesUpdate,
+  type RecheckSettings,
+  recheckSettings,
+} from "@surge/shared";
 import { and, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
@@ -9,16 +16,72 @@ export type RefreshForecasts = (postIds: string[]) => Promise<void>;
 
 const SENT_WINDOW_MS = 7 * 24 * 3_600_000;
 
-export function preferencesRoutes(db: Db, refresh: RefreshForecasts, now = () => new Date()) {
+/** Queue a sync for a user's Buffer connection (re-queues pre-publish checks). */
+export type SyncUser = (userId: string) => Promise<void>;
+
+type PrefsRow = typeof schema.userPreferences.$inferSelect;
+
+export function recheckOf(row: PrefsRow | undefined): RecheckSettings {
+  if (!row) return DEFAULT_RECHECK;
+  const parsed = recheckSettings.safeParse({
+    enabled: row.recheckEnabled,
+    leadMinutes: row.recheckLeadMinutes,
+    dropAlertPct: row.recheckDropAlertPct,
+  });
+  return parsed.success ? parsed.data : DEFAULT_RECHECK;
+}
+
+export function preferencesRoutes(
+  db: Db,
+  refresh: RefreshForecasts,
+  syncUser: SyncUser = async () => {},
+  now = () => new Date(),
+) {
   const app = new Hono<AppEnv>();
   const { userPreferences: prefs, posts } = schema;
 
+  const respond = (row: PrefsRow | undefined): PreferencesResponse => ({
+    targetCountries: (row?.targetCountries as PreferencesResponse["targetCountries"]) ?? null,
+    recheck: recheckOf(row),
+  });
+
   app.get("/preferences", async (c) => {
     const [row] = await db.select().from(prefs).where(eq(prefs.userId, c.var.user.id));
-    const body: PreferencesResponse = {
-      targetCountries: (row?.targetCountries as PreferencesResponse["targetCountries"]) ?? null,
-    };
-    return c.json(body);
+    return c.json(respond(row));
+  });
+
+  // The pre-publish check: on/off, how long before posting it runs, the drop it flags.
+  app.put("/preferences/recheck", async (c) => {
+    const parsed = recheckSettings.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "invalid" }, 400);
+    }
+    const userId = c.var.user.id;
+    const [before] = await db.select().from(prefs).where(eq(prefs.userId, userId));
+    if (!before) return c.json({ error: "pick target countries first" }, 409);
+    const next = parsed.data;
+    const [row] = await db
+      .update(prefs)
+      .set({
+        recheckEnabled: next.enabled,
+        recheckLeadMinutes: next.leadMinutes,
+        recheckDropAlertPct: next.dropAlertPct,
+        updatedAt: new Date(),
+      })
+      .where(eq(prefs.userId, userId))
+      .returning();
+    const old = recheckOf(before);
+    if (old.enabled !== next.enabled || old.leadMinutes !== next.leadMinutes) {
+      // Re-queue checks for scheduled posts at the new lead (old jobs skip as stale).
+      await db
+        .update(posts)
+        .set({ recheckScheduledFor: null })
+        .where(
+          and(eq(posts.userId, userId), inArray(posts.status, [...POST_STATUS_GROUPS.scheduled])),
+        );
+      await syncUser(userId);
+    }
+    return c.json(respond(row));
   });
 
   app.put("/preferences", async (c) => {
@@ -56,8 +119,8 @@ export function preferencesRoutes(db: Db, refresh: RefreshForecasts, now = () =>
         );
       if (live.length) await refresh(live.map((p) => p.id));
     }
-    const body: PreferencesResponse = { targetCountries };
-    return c.json(body);
+    const [row] = await db.select().from(prefs).where(eq(prefs.userId, userId));
+    return c.json(respond(row));
   });
 
   return app;

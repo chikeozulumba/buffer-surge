@@ -2,6 +2,7 @@ import {
   boolean,
   doublePrecision,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -89,6 +90,12 @@ export const forecasts = pgTable(
     bestSlots: jsonb("best_slots").$type<BestSlot[]>().default([]).notNull(),
     /** posts.due_at when the forecast ran: a pre-publish re-check for an older time is stale. */
     dueAt: timestamp("due_at", { withTimezone: true }),
+    /** Days forecast (days holds 0..horizon). 7 for the default; users can ask for 1–30. */
+    horizonDays: integer("horizon_days").default(7).notNull(),
+    /** What the forecast drew on: google_trends, channel_history (x once available). */
+    sources: text("sources").array().default(["google_trends", "channel_history"]).notNull(),
+    /** "system" (the default forecasts) or "user" (asked for from the post page). */
+    requestedBy: text("requested_by").default("system").notNull(),
     /** "live" when Haiku and Jev were called, "offline" for the built-in fallbacks. */
     llmMode: text("llm_mode").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

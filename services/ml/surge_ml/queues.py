@@ -16,11 +16,20 @@ class Queues:
     TRAIN = "train"
 
 
+Source = Literal["google_trends", "channel_history", "x"]
+DEFAULT_SOURCES: tuple[Source, ...] = ("google_trends", "channel_history")
+
+
 class ForecastPayload(BaseModel):
     post_id: str = Field(alias="postId", min_length=1)
-    reason: Literal["new", "changed", "pre-publish-recheck"]
+    reason: Literal["new", "changed", "pre-publish-recheck", "user"]
     # The due time a pre-publish re-check was queued for (stale if the post moved).
     due_at: datetime | None = Field(default=None, alias="dueAt")
+    # The lead a re-check was queued with (stale if the user changed it).
+    lead_minutes: int | None = Field(default=None, alias="leadMinutes")
+    # Forecasts the user asks for: timeline (days) and sources.
+    horizon_days: int = Field(default=7, alias="horizonDays", ge=1, le=30)
+    sources: list[Source] = Field(default_factory=lambda: list(DEFAULT_SOURCES))
 
 
 class TrainPayload(BaseModel):

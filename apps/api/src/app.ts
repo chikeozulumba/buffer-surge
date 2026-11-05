@@ -1,4 +1,5 @@
-import type { Db } from "@surge/db";
+import { type Db, schema } from "@surge/db";
+import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { Auth } from "./auth.ts";
@@ -6,6 +7,7 @@ import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { postsRoutes } from "./routes/posts.ts";
 import { preferencesRoutes, type RefreshForecasts } from "./routes/preferences.ts";
+import { type RequestForecast, requestRoutes } from "./routes/requests.ts";
 import { type RequestSync, syncRoutes } from "./routes/sync.ts";
 import { type TrendsDeps, trendsRoutes } from "./routes/trends.ts";
 
@@ -24,6 +26,7 @@ export function createApp({
   trends,
   refreshForecasts = async () => {},
   requestSync = async () => {},
+  requestForecast = async () => {},
   log = true,
 }: {
   auth: Auth;
@@ -31,6 +34,7 @@ export function createApp({
   trends: TrendsDeps;
   refreshForecasts?: RefreshForecasts;
   requestSync?: RequestSync;
+  requestForecast?: RequestForecast;
   log?: boolean;
 }) {
   const app = new Hono<AppEnv>().basePath("/api");
@@ -58,8 +62,17 @@ export function createApp({
   app.route("/", postsRoutes(db));
   app.route("/", forecastRoutes(db));
   app.route("/", exportRoutes(db));
-  app.route("/", preferencesRoutes(db, refreshForecasts));
+  // Changing pre-publish settings syncs the user's connection, which re-queues checks.
+  const syncUser = async (userId: string) => {
+    const [connection] = await db
+      .select({ id: schema.account.id })
+      .from(schema.account)
+      .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, "buffer")));
+    if (connection) await requestSync(connection.id, `settings-${connection.id}-${Date.now()}`);
+  };
+  app.route("/", preferencesRoutes(db, refreshForecasts, syncUser));
   app.route("/", syncRoutes(db, requestSync));
+  app.route("/", requestRoutes(db, requestForecast));
   app.route("/", trendsRoutes(db, trends));
 
   return app;

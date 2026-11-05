@@ -171,7 +171,7 @@ describe("buffer-sync", () => {
     expect(first).toMatchObject({ rechecksScheduled: 1 });
     const stored = new Map((await postsOf(userId)).map((p) => [p.bufferPostId, p]));
     const sched = stored.get("p_sched");
-    expect(rechecks).toEqual([{ postId: sched?.id, dueAt: sched?.dueAt }]);
+    expect(rechecks).toEqual([{ postId: sched?.id, dueAt: sched?.dueAt, leadMinutes: 30 }]);
     expect(sched?.recheckScheduledFor).toEqual(sched?.dueAt);
 
     // Same due time: nothing new.
@@ -189,6 +189,27 @@ describe("buffer-sync", () => {
     // Moved to 20 minutes from now: too late for a re-check (the change forecast covers it).
     rechecks = [];
     post.dueAt = new Date(FIXTURE_NOW.getTime() + 20 * 60_000).toISOString();
+    await syncBufferConnection(deps(), accountId);
+    expect(rechecks).toEqual([]);
+  });
+
+  it("uses the user's pre-publish settings: their lead, or none when it's off", async () => {
+    const { userId, accountId } = await createConnection(db);
+    await db
+      .insert(schema.userPreferences)
+      .values({ userId, targetCountries: ["GB"], recheckLeadMinutes: 120 });
+    await syncBufferConnection(deps(), accountId);
+    expect(rechecks.map((r) => r.leadMinutes)).toEqual([120]);
+
+    rechecks = [];
+    await db
+      .update(schema.userPreferences)
+      .set({ recheckEnabled: false })
+      .where(eq(schema.userPreferences.userId, userId));
+    await db
+      .update(schema.posts)
+      .set({ recheckScheduledFor: null })
+      .where(eq(schema.posts.userId, userId));
     await syncBufferConnection(deps(), accountId);
     expect(rechecks).toEqual([]);
   });

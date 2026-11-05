@@ -319,3 +319,53 @@ def test_target_countries_drive_matching_and_every_country_is_scored(world: Worl
     assert scores["US"]["term"] == "autumn knitwear" and scores["US"]["fit"] >= 0.5
     assert scores["GB"]["term"] is None and scores["GB"]["fit"] < scores["US"]["fit"]
     assert all(0 <= c["fit"] <= 1 for c in f["country_scores"])
+
+
+def test_user_forecasts_take_a_timeline_and_sources(world: World, tmp_path: Path):
+    channel = world.channel()
+    world.trend("autumn knitwear")
+    post = world.post(channel, text="Autumn knitwear drops Friday. #autumn #knitwear")
+    result = forecast_post(
+        world.conn, ctx(tmp_path), post, "user", horizon_days=14, sources=["channel_history"]
+    )
+    assert result["status"] == "forecast"
+    with world.conn.cursor() as cur:
+        cur.execute(
+            """select horizon_days, sources, requested_by, days, matched_trends, explanation
+                 from forecasts where post_id = %s""",
+            (post,),
+        )
+        horizon, sources, by, days, matched, explanation = cur.fetchone()
+    assert (horizon, sources, by) == (14, ["channel_history"], "user")
+    assert [d["day"] for d in days] == list(range(15))
+    assert matched == []  # Google Trends left out
+    assert "first 14 days" in explanation
+
+
+def test_pre_publish_checks_follow_the_users_settings(world: World, tmp_path: Path):
+    channel = world.channel()
+    due = NOW + timedelta(hours=3)
+    post = world.post(channel, text="Launch day", at=due)
+    with world.conn.cursor() as cur:
+        cur.execute(
+            """insert into user_preferences (user_id, target_countries, recheck_lead_minutes)
+               values (%s, %s, 60)""",
+            (world.user_id, ["GB"]),
+        )
+    world.conn.commit()
+    old_lead = forecast_post(
+        world.conn, ctx(tmp_path), post, "pre-publish-recheck", due, lead_minutes=30
+    )
+    assert old_lead["reason"] == "stale"
+    ok = forecast_post(world.conn, ctx(tmp_path), post, "pre-publish-recheck", due, lead_minutes=60)
+    assert ok["status"] == "forecast"
+    with world.conn.cursor() as cur:
+        cur.execute(
+            "update user_preferences set recheck_enabled = false where user_id = %s",
+            (world.user_id,),
+        )
+    world.conn.commit()
+    off = forecast_post(
+        world.conn, ctx(tmp_path), post, "pre-publish-recheck", due, lead_minutes=60
+    )
+    assert off["reason"] == "disabled"

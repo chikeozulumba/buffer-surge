@@ -4,6 +4,7 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   type TooltipContentProps,
@@ -132,6 +133,20 @@ export default function ForecastChart({
               content={(props) => <ChartTooltip {...props} metric={forecast.targetMetric} />}
               cursor={{ stroke: "var(--color-line-strong)" }}
             />
+            {forecast.days.length > 8 && (
+              // Past day 7 the model's curve is extended, not learned.
+              <ReferenceLine
+                label={{
+                  value: "Extended",
+                  position: "insideTopRight",
+                  fill: "var(--color-ink-3)",
+                  fontSize: 11,
+                }}
+                stroke="var(--color-line-strong)"
+                strokeDasharray="4 4"
+                x="Day 7"
+              />
+            )}
             <Area
               activeDot={false}
               dataKey="band"

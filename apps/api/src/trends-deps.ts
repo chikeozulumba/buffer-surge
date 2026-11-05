@@ -39,6 +39,16 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
       },
     );
   }
+  /** A forecast the user asked for (timeline and sources in the payload). */
+  async function requestForecast(payload: ForecastPayload, jobId: string) {
+    await forecasts.add("forecast", payload, {
+      jobId,
+      attempts: 2,
+      backoff: { type: "fixed", delay: 30_000 },
+      removeOnComplete: { age: 24 * 3600 },
+      removeOnFail: { age: 7 * 24 * 3600 },
+    });
+  }
   /** Re-forecast posts (e.g. after the user changes target countries). */
   async function refreshForecasts(postIds: string[]) {
     const at = Date.now();
@@ -73,6 +83,7 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     queue,
     refreshForecasts,
     requestSync,
+    requestForecast,
     async close() {
       await Promise.all([queue.close(), forecasts.close(), syncs.close()]);
       redis.disconnect();

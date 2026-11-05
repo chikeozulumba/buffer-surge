@@ -3,7 +3,6 @@ import {
   type BufferSyncPayload,
   type ForecastPayload,
   type MetricSnapshotPayload,
-  RECHECK_LEAD_MS,
   TRENDS_POLL_EVERY_MS,
   type TrainPayload,
   type TrendsRssPayload,
@@ -83,19 +82,25 @@ export function forecastEnqueuer(queue: Queue<ForecastPayload>) {
 }
 
 /**
- * Pre-publish re-checks: a forecast job delayed to 30 minutes before the due
- * time. The id includes the due time, so re-adding is a no-op and a
- * reschedule adds a separate job (the old one is skipped as stale).
+ * Pre-publish re-checks: a forecast job delayed to the user's lead before the
+ * due time. The id includes the due time and lead, so re-adding is a no-op
+ * and a reschedule or new lead adds a separate job (the old one is skipped
+ * as stale).
  */
 export function recheckEnqueuer(queue: Queue<ForecastPayload>, now: () => Date = () => new Date()) {
   return async (jobs: RecheckJob[]) => {
     await queue.addBulk(
-      jobs.map(({ postId, dueAt }) => ({
+      jobs.map(({ postId, dueAt, leadMinutes }) => ({
         name: "forecast",
-        data: { postId, reason: "pre-publish-recheck" as const, dueAt: dueAt.toISOString() },
+        data: {
+          postId,
+          reason: "pre-publish-recheck" as const,
+          dueAt: dueAt.toISOString(),
+          leadMinutes,
+        },
         opts: {
-          jobId: `recheck-${postId}-${dueAt.getTime()}`,
-          delay: Math.max(0, dueAt.getTime() - RECHECK_LEAD_MS - now().getTime()),
+          jobId: `recheck-${postId}-${dueAt.getTime()}-l${leadMinutes}`,
+          delay: Math.max(0, dueAt.getTime() - leadMinutes * 60_000 - now().getTime()),
           attempts: 2,
           backoff: { type: "fixed", delay: 60_000 },
           removeOnComplete: { age: 7 * 24 * 3600 },

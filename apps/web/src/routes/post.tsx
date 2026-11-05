@@ -1,21 +1,13 @@
 import type { PostForecastResponse } from "@surge/shared/forecasts";
 import type { PostDetail } from "@surge/shared/posts";
-import { alert, badge, button, card, cardTitle } from "@surge/ui";
+import type { RecheckSettings } from "@surge/shared/preferences";
+import { alert, badge, button, card } from "@surge/ui";
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import {
-  ActualSummary,
-  BestSlots,
-  CountryMap,
-  Drivers,
-  ForecastChart,
-  ForecastMeta,
-  PrePublishCheck,
-  SensitiveFlag,
-} from "@/components/forecast";
+import { ForecastsSection, PrePublishStrip } from "@/components/ForecastTools";
+import { BestSlots, CountryMap, Drivers, SensitiveFlag } from "@/components/forecast";
 import { GrowthCards } from "@/components/GrowthCards";
 import { ChannelAvatar, StatusPill } from "@/components/posts";
-import { EmptyState, Spinner } from "@/components/ui";
 import { fullTime, postTime, relativeTime, serviceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -171,51 +163,15 @@ function Timeline({ post }: { post: PostDetail }) {
   );
 }
 
-/** The forecast chart card: title, explanation, band chart, result (sent), method. */
-function ForecastCard({ post, data }: { post: PostDetail; data: PostForecastResponse }) {
-  const { forecast } = data;
-  if (!forecast) {
-    return (
-      <section className={card()}>
-        <h2 className={cardTitle}>Forecast</h2>
-        {data.pending ? (
-          <EmptyState title="Forecast on its way">
-            Forecast is working out this post's first 7 days, with what drives it and the best times
-            to post. This usually takes under a minute.
-          </EmptyState>
-        ) : (
-          <EmptyState title="No forecast">
-            This post went out before Forecast was following it, so there's nothing to compare.
-          </EmptyState>
-        )}
-      </section>
-    );
-  }
-  const sent = post.statusGroup === "sent";
-  return (
-    <section className={cn(card(), "flex flex-col gap-3")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className={cn(cardTitle, "mr-auto")}>
-          {sent ? "Forecast vs actual" : "7-day forecast"}
-        </h2>
-        {forecast.method === "service-prior" && (
-          <span className={badge("neutral", { dot: false })}>First estimate</span>
-        )}
-        {data.pending && (
-          <span className="inline-flex items-center gap-1.5 text-ink-3 text-xs">
-            <Spinner /> Updating for your latest edits
-          </span>
-        )}
-      </div>
-      <p className="max-w-[72ch] text-ink-2">{forecast.explanation}</p>
-      <ForecastChart actual={data.actual} forecast={forecast} />
-      {sent && <ActualSummary actual={data.actual} forecast={forecast} />}
-      <ForecastMeta forecast={forecast} />
-    </section>
-  );
-}
-
-export function PostPage({ post, forecast }: { post: PostDetail; forecast: PostForecastResponse }) {
+export function PostPage({
+  post,
+  forecast,
+  recheck,
+}: {
+  post: PostDetail;
+  forecast: PostForecastResponse;
+  recheck: RecheckSettings;
+}) {
   useRefreshWhile(forecast.pending);
   const channel = post.channel.displayName || post.channel.name;
   const f = forecast.forecast;
@@ -231,98 +187,94 @@ export function PostPage({ post, forecast }: { post: PostDetail; forecast: PostF
         ← All posts
       </Link>
 
-      <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <ChannelAvatar badge channel={post.channel} size={44} />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate font-bold font-display text-[28px] text-pitch leading-tight tracking-[-0.02em]">
-            {channel}
-          </h1>
-          <p className="flex flex-wrap gap-x-3 text-ink-2 text-sm">
-            <span>{serviceName(post.service)}</span>
-            {when && (
-              <span>
-                {when.label}{" "}
-                <time dateTime={when.at} title={fullTime(when.at)}>
-                  {postTime(when.at)}
-                </time>
-              </span>
-            )}
-          </p>
-        </div>
-        <StatusPill status={post.status} />
-        {post.externalLink && (
-          <a
-            className={button({ variant: "secondary", size: "sm" })}
-            href={post.externalLink}
-            rel="noreferrer"
-            target="_blank"
-          >
-            View on {serviceName(post.service)}
-          </a>
-        )}
-      </header>
-
-      {post.deletedAt && (
-        <div className={cn(alert("neutral", { compact: true }), "mb-5")}>
-          This post was deleted in Buffer {relativeTime(post.deletedAt)}.
-        </div>
-      )}
-      {f && (
-        <div className="mb-5 empty:hidden">
-          <SensitiveFlag forecast={f} />
-        </div>
-      )}
-
-      <GrowthCards data={forecast} />
-
-      <div className="grid grid-cols-12 items-start gap-4">
-        <div className="col-span-8 min-w-0 max-[1023px]:col-span-12">
-          <ForecastCard data={forecast} post={post} />
-        </div>
-        <div className="col-span-4 flex min-w-0 flex-col gap-4 max-[1023px]:col-span-12">
-          <PostContent post={post} />
-          {(forecast.recheck || forecast.recheckAt) && (
-            <div className={card()}>
-              <PrePublishCheck data={forecast} />
-            </div>
-          )}
-          <Timeline post={post} />
-        </div>
-
-        {f && (
-          <>
-            <section
-              aria-label="What drives it"
-              className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}
-            >
-              <h3 className="mb-3 font-semibold text-sm">What drives it</h3>
-              <Drivers forecast={f} />
-            </section>
-            <div className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}>
-              {unsent ? (
-                <BestSlots dueAt={post.dueAt} forecast={f} />
-              ) : (
-                <section>
-                  <h3 className="mb-2 font-semibold text-sm">Topics</h3>
-                  {f.topics.length ? (
-                    <ul className="flex flex-wrap gap-1.5">
-                      {f.topics.map((t) => (
-                        <li className={badge("brand", { dot: false })} key={t}>
-                          {t}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-ink-3 text-sm">No topics found.</p>
-                  )}
-                </section>
+      {/* One gap size for the whole page: 16px between every section and card. */}
+      <div className="flex flex-col gap-4">
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <ChannelAvatar badge channel={post.channel} size={44} />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-bold font-display text-[28px] text-pitch leading-tight tracking-[-0.02em]">
+              {channel}
+            </h1>
+            <p className="flex flex-wrap gap-x-3 text-ink-2 text-sm">
+              <span>{serviceName(post.service)}</span>
+              {when && (
+                <span>
+                  {when.label}{" "}
+                  <time dateTime={when.at} title={fullTime(when.at)}>
+                    {postTime(when.at)}
+                  </time>
+                </span>
               )}
-            </div>
-            <div className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}>
-              <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
-            </div>
-          </>
+            </p>
+          </div>
+          <StatusPill status={post.status} />
+          {post.externalLink && (
+            <a
+              className={button({ variant: "secondary", size: "sm" })}
+              href={post.externalLink}
+              rel="noreferrer"
+              target="_blank"
+            >
+              View on {serviceName(post.service)}
+            </a>
+          )}
+        </header>
+
+        {post.deletedAt && (
+          <div className={alert("neutral", { compact: true })}>
+            This post was deleted in Buffer {relativeTime(post.deletedAt)}.
+          </div>
         )}
+        {f?.sensitive && <SensitiveFlag forecast={f} />}
+
+        <PrePublishStrip data={forecast} post={post} settings={recheck} />
+
+        <GrowthCards data={forecast} />
+
+        <div className="grid grid-cols-12 items-start gap-4">
+          <div className="col-span-8 min-w-0 max-[1023px]:col-span-12">
+            <ForecastsSection data={forecast} post={post} />
+          </div>
+          <div className="col-span-4 flex min-w-0 flex-col gap-4 max-[1023px]:col-span-12">
+            <PostContent post={post} />
+            <Timeline post={post} />
+          </div>
+
+          {f && (
+            <>
+              <section
+                aria-label="What drives it"
+                className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}
+              >
+                <h3 className="mb-3 font-semibold text-sm">What drives it</h3>
+                <Drivers forecast={f} />
+              </section>
+              <div className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}>
+                {unsent ? (
+                  <BestSlots dueAt={post.dueAt} forecast={f} />
+                ) : (
+                  <section>
+                    <h3 className="mb-2 font-semibold text-sm">Topics</h3>
+                    {f.topics.length ? (
+                      <ul className="flex flex-wrap gap-1.5">
+                        {f.topics.map((t) => (
+                          <li className={badge("brand", { dot: false })} key={t}>
+                            {t}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-ink-3 text-sm">No topics found.</p>
+                    )}
+                  </section>
+                )}
+              </div>
+              <div className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}>
+                <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </>
   );

@@ -30,6 +30,8 @@ class PostRow:
     deleted: bool
     target_countries: list[str] | None = None
     """The user's chosen countries (1–5), or None before they've picked."""
+    recheck_enabled: bool = True
+    recheck_lead_minutes: int = 30
 
 
 def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
@@ -37,7 +39,9 @@ def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
         cur.execute(
             """select p.id::text, p.user_id, p.channel_id::text, p.service, c.timezone, p.status,
                       p.text, p.assets, p.due_at, p.sent_at, p.content_hash,
-                      p.deleted_at is not null as deleted, up.target_countries
+                      p.deleted_at is not null as deleted, up.target_countries,
+                      coalesce(up.recheck_enabled, true) as recheck_enabled,
+                      coalesce(up.recheck_lead_minutes, 30) as recheck_lead_minutes
                  from posts p join buffer_channels c on c.id = p.channel_id
                  left join user_preferences up on up.user_id = p.user_id
                 where p.id = %s""",
@@ -60,6 +64,8 @@ def load_post(conn: psycopg.Connection[Any], post_id: str) -> PostRow | None:
         content_hash=r["content_hash"],
         deleted=r["deleted"],
         target_countries=list(r["target_countries"]) if r["target_countries"] else None,
+        recheck_enabled=bool(r["recheck_enabled"]),
+        recheck_lead_minutes=int(r["recheck_lead_minutes"]),
     )
 
 
@@ -196,12 +202,12 @@ def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
             """insert into forecasts (post_id, user_id, content_hash, reason, model_version, method,
                    target_metric, days, drivers, explanation, topics, sensitive, sensitive_reason,
                    trend_relevance, matched_trends, country_matches, country_scores, best_slots,
-                   due_at, llm_mode)
+                   due_at, llm_mode, horizon_days, sources, requested_by)
                values (%(post_id)s, %(user_id)s, %(content_hash)s, %(reason)s, %(model_version)s,
                    %(method)s, %(target_metric)s, %(days)s, %(drivers)s, %(explanation)s,
                    %(topics)s, %(sensitive)s, %(sensitive_reason)s, %(trend_relevance)s,
                    %(matched_trends)s, %(country_matches)s, %(country_scores)s, %(best_slots)s,
-                   %(due_at)s, %(llm_mode)s)
+                   %(due_at)s, %(llm_mode)s, %(horizon_days)s, %(sources)s, %(requested_by)s)
                returning id::text""",
             {
                 **row,
@@ -212,6 +218,9 @@ def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
                 "country_scores": json.dumps(row.get("country_scores", [])),
                 "best_slots": json.dumps(row.get("best_slots", [])),
                 "due_at": row.get("due_at"),
+                "horizon_days": row.get("horizon_days", 7),
+                "sources": row.get("sources", ["google_trends", "channel_history"]),
+                "requested_by": row.get("requested_by", "system"),
             },
         )
         result = cur.fetchone()

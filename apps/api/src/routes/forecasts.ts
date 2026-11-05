@@ -4,7 +4,6 @@ import {
   forecastMethod,
   type PostForecastResponse,
   type PrePublishCheck,
-  RECHECK_LEAD_MS,
   statusGroup,
 } from "@surge/shared";
 import { and, asc, desc, eq, gte } from "drizzle-orm";
@@ -12,6 +11,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import { shownForecast } from "../forecast-select.ts";
+import { recheckOf as recheckSettingsOf } from "./preferences.ts";
 
 const { posts, forecasts, postMetricsDaily, trends, trendSeries } = schema;
 
@@ -43,6 +43,11 @@ function toView(f: ForecastRow, currentHash: string | null): ForecastView {
     matchedTrends: f.matchedTrends.map(({ term, country, score }) => ({ term, country, score })),
     countryMatches: f.countryMatches,
     countryScores: f.countryScores,
+    horizonDays: f.horizonDays,
+    sources: f.sources.filter((x): x is "google_trends" | "channel_history" | "x" =>
+      ["google_trends", "channel_history", "x"].includes(x),
+    ),
+    requestedBy: f.requestedBy === "user" ? "user" : "system",
     bestSlots: f.bestSlots.map((b) => ({ ...b, basis: b.basis ?? "typical" })),
     llmMode: llmMode.parse(f.llmMode),
     current: currentHash === null || f.contentHash === currentHash,
@@ -85,14 +90,22 @@ export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
       .where(and(eq(posts.id, id.data), eq(posts.userId, c.var.user.id)));
     if (!post) return c.json({ error: "not found" }, 404);
 
-    const history = (
+    const all = (
       await db
         .select()
         .from(forecasts)
         .where(eq(forecasts.postId, post.id))
         .orderBy(desc(forecasts.createdAt))
-        .limit(50)
+        .limit(100)
     ).reverse(); // oldest first
+    // The default forecasts drive the cards, actuals and checks; the user's own
+    // (other timelines and sources) are listed alongside.
+    const history = all.filter((f) => f.requestedBy !== "user");
+    const [prefs] = await db
+      .select()
+      .from(schema.userPreferences)
+      .where(eq(schema.userPreferences.userId, c.var.user.id));
+    const recheckSettings = recheckSettingsOf(prefs);
     const latest = history.at(-1);
     const group = statusGroup(post.status);
     const sent = group === "sent" && post.sentAt !== null;
@@ -133,7 +146,10 @@ export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
         f.dueAt?.getTime() === (post.dueAt?.getTime() ?? Number.NaN),
     );
     const check = checkIndex >= 0 ? history[checkIndex] : undefined;
-    const recheckTime = post.dueAt ? post.dueAt.getTime() - RECHECK_LEAD_MS : null;
+    const recheckTime =
+      post.dueAt && recheckSettings.enabled
+        ? post.dueAt.getTime() - recheckSettings.leadMinutes * 60_000
+        : null;
 
     // Search traffic for the post's top matched trends (RSS approximate searches).
     const matched = (shown?.matchedTrends ?? []).slice(0, 2);
@@ -169,6 +185,7 @@ export function forecastRoutes(db: Db, now: () => Date = () => new Date()) {
 
     const body: PostForecastResponse = {
       forecast: shown ? toView(shown, sent ? null : post.contentHash) : null,
+      forecasts: [...all].reverse().map((f) => toView(f, sent ? null : post.contentHash)),
       pending,
       actual: actual.map((a) => ({ ...a, capturedAt: a.capturedAt.toISOString() })),
       recheck: check ? recheckOf(check, history[checkIndex - 1]) : null,

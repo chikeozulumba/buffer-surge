@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { compact, metricName, postTime, postWhen, serviceName } from "@/lib/format";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
+import { MediaStack } from "./MediaStack";
+import { ServiceIcon } from "./ServiceIcon";
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   draft: { label: "Draft", tone: "neutral" },
@@ -13,6 +15,8 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   sending: { label: "Sending", tone: "brand" },
   sent: { label: "Sent", tone: "success" },
   error: { label: "Failed", tone: "danger" },
+  // A multi-channel post whose channels differ (e.g. one failed).
+  mixed: { label: "Mixed", tone: "neutral" },
 };
 
 export function StatusPill({ status }: { status: string }) {
@@ -23,49 +27,87 @@ export function StatusPill({ status }: { status: string }) {
 export function ChannelAvatar({
   channel,
   size = 36,
+  badge = false,
 }: {
   channel: Pick<ChannelSummary, "avatar" | "name" | "service">;
   size?: 28 | 36 | 44;
+  /** The platform's icon, tucked on the avatar's corner. */
+  badge?: boolean;
 }) {
   const box = size === 28 ? "size-7" : size === 44 ? "size-11" : "size-9";
-  if (channel.avatar) {
-    return (
-      <img
-        alt=""
-        className={cn(box, "flex-none rounded-full border border-line bg-canvas object-cover")}
-        height={size}
-        loading="lazy"
-        src={channel.avatar}
-        width={size}
-      />
-    );
-  }
-  return (
+  const face = channel.avatar ? (
+    <img
+      alt=""
+      className={cn(box, "flex-none rounded-full bg-canvas object-cover")}
+      height={size}
+      loading="lazy"
+      src={channel.avatar}
+      width={size}
+    />
+  ) : (
     <span
       aria-hidden
       className={cn(
         box,
         // On a selected row (filled with the same tint) the initial sits on paper.
-        "grid flex-none place-items-center rounded-full bg-highlight font-bold text-primary text-xs group-aria-[current=true]:bg-paper",
+        "grid flex-none place-items-center rounded-full bg-highlight font-bold text-primary text-xs group-has-[a[aria-current=true]]:bg-paper",
       )}
     >
       {(channel.name || channel.service).slice(0, 1).toUpperCase()}
     </span>
   );
+  if (!badge) return face;
+  return (
+    <span className="relative inline-flex flex-none">
+      {face}
+      <span
+        className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-paper text-ink-2 shadow-[0_0_0_1.5px_var(--color-paper)]"
+        title={serviceName(channel.service)}
+      >
+        <ServiceIcon service={channel.service} size={11} />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Buffer stores one post per channel, so a post sent to several channels
+ * arrives as several posts: same text, same time. Group those into one row.
+ */
+export function groupPosts(posts: readonly PostSummary[]): PostSummary[][] {
+  const groups = new Map<string, PostSummary[]>();
+  for (const p of posts) {
+    const at = p.sentAt ?? p.dueAt;
+    // Without a time (drafts), only identical drafts created in the same minute group.
+    const minute = Math.floor(Date.parse(at ?? p.createdAt) / 60_000);
+    const key = `${p.text.trim()}\u0000${minute}`;
+    const g = groups.get(key);
+    if (g && !g.some((x) => x.channel.id === p.channel.id)) g.push(p);
+    else if (!g) groups.set(key, [p]);
+    else groups.set(`${key}\u0000${p.id}`, [p]);
+  }
+  return [...groups.values()];
+}
+
+/** A group's forecast: summed across channels when they report the same metric. */
+export function groupForecast(group: readonly PostSummary[]): PostSummary["forecast"] {
+  const fs = group.flatMap((p) => (p.forecast ? [p.forecast] : []));
+  const first = fs[0];
+  if (!first) return null;
+  if (fs.length === 1 || fs.some((f) => f.metric !== first.metric)) return first;
+  const sum = (k: "p10" | "p50" | "p90") => fs.reduce((t, f) => t + f[k], 0);
+  return { p10: sum("p10"), p50: sum("p50"), p90: sum("p90"), metric: first.metric };
 }
 
 const channelLabel = (c: ChannelSummary) => c.displayName || c.name;
 
-function mediaLabel(n: number) {
-  if (!n) return null;
-  return n === 1 ? "1 attachment" : `${n} attachments`;
-}
-
 /** A shared log scale for the list's range bars, so rows compare at a glance. */
 export type RangeScale = { lo: number; hi: number };
 
-export function rangeScale(posts: readonly PostSummary[]): RangeScale | null {
-  const fs = posts.flatMap((p) => (p.forecast ? [p.forecast] : []));
+export function rangeScale(
+  items: readonly { forecast: PostSummary["forecast"] }[],
+): RangeScale | null {
+  const fs = items.flatMap((p) => (p.forecast ? [p.forecast] : []));
   if (!fs.length) return null;
   return { lo: Math.min(...fs.map((f) => f.p10)), hi: Math.max(...fs.map((f) => f.p90)) };
 }
@@ -112,80 +154,141 @@ export function RangeBar({
   );
 }
 
-function ForecastCell({ post, scale }: { post: PostSummary; scale: RangeScale | null }) {
-  if (post.forecast && scale) return <RangeBar forecast={post.forecast} scale={scale} />;
-  const live = post.statusGroup === "draft" || post.statusGroup === "scheduled";
+function ForecastCell({
+  group,
+  scale,
+}: {
+  group: readonly PostSummary[];
+  scale: RangeScale | null;
+}) {
+  const forecast = groupForecast(group);
+  const post = group[0];
+  if (forecast && scale) {
+    return (
+      <>
+        <RangeBar forecast={forecast} scale={scale} />
+        {group.length > 1 && (
+          <p className="mt-1 text-ink-3 text-xs">across {group.length} channels</p>
+        )}
+      </>
+    );
+  }
+  const live = post?.statusGroup === "draft" || post?.statusGroup === "scheduled";
   return <p className="text-ink-3 text-xs">{live ? "Forecasting…" : "No forecast"}</p>;
 }
 
+/** Overlapping avatars for a multi-channel post (platforms are named in the meta line). */
+function AvatarStack({ group }: { group: readonly PostSummary[] }) {
+  const shown = group.slice(0, 3);
+  return (
+    <span className="flex min-w-9 flex-none flex-col items-start pt-1">
+      <span className="flex">
+        {shown.map((p, i) => (
+          <span
+            className={cn("rounded-full shadow-[0_0_0_2px_var(--color-paper)]", i > 0 && "-ml-2.5")}
+            key={p.id}
+          >
+            <ChannelAvatar channel={p.channel} size={28} />
+          </span>
+        ))}
+      </span>
+      {group.length > 3 && <span className="mt-1 text-ink-3 text-xs">+{group.length - 3}</span>}
+    </span>
+  );
+}
+
+/** Each channel with its platform icon: "[ig] ada.studio  [in] Ada Studio". */
+function ChannelList({ group }: { group: readonly PostSummary[] }) {
+  const shown = group.slice(0, 3);
+  return (
+    <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+      {shown.map((p) => (
+        <span className="inline-flex min-w-0 items-center gap-1 text-ink-2" key={p.id}>
+          <span className="text-ink-3" title={serviceName(p.service)}>
+            <ServiceIcon service={p.service} size={12} />
+          </span>
+          <span className="truncate">{channelLabel(p.channel)}</span>
+        </span>
+      ))}
+      {group.length > 3 && <span className="text-ink-3">+{group.length - 3} more</span>}
+    </span>
+  );
+}
+
 /**
- * One post in the list. On wide screens the row selects the post for the
- * summary panel; on narrow ones it opens the post's page. Selection and hover
- * are fills, not borders.
+ * One post in the list: a single post, or the same post on several channels.
+ * On wide screens the row selects it for the summary panel; on narrow ones it
+ * opens the post's page. Selection and hover are fills, not borders.
  */
 export function PostRow({
-  post,
-  selected = false,
+  group,
+  selectedId,
   scale = null,
 }: {
-  post: PostSummary;
-  selected?: boolean;
+  group: readonly PostSummary[];
+  selectedId?: string | undefined;
   scale?: RangeScale | null;
 }) {
+  const selectedPost = group.find((p) => p.id === selectedId);
+  const post = selectedPost ?? group[0];
+  if (!post) return null;
+  const multi = group.length > 1;
   const when = postWhen(post);
-  const media = mediaLabel(post.assetCount);
+  const sameStatus = group.every((p) => p.status === post.status);
+  const status = sameStatus ? <StatusPill status={post.status} /> : <StatusPill status="mixed" />;
   return (
-    <li>
+    // The fill (hover, selected) is on the item, so the media below the link shares it.
+    <li
+      className={cn(
+        "group rounded-tile transition-colors has-[a:hover]:bg-fill/70",
+        selectedPost && "bg-highlight has-[a:hover]:bg-highlight",
+      )}
+    >
       <PostLink
-        className={cn(
-          "group grid grid-cols-[auto_minmax(0,1fr)_150px_150px] items-start gap-x-4 rounded-tile px-4 py-3.5 text-ink no-underline transition-colors hover:bg-fill/70 hover:no-underline max-[760px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[640px]:grid-cols-[auto_minmax(0,1fr)]",
-          selected && "bg-highlight hover:bg-highlight",
-        )}
+        className="grid grid-cols-[auto_minmax(0,1fr)_150px_150px] items-start gap-x-4 rounded-tile px-4 py-3.5 text-ink no-underline hover:no-underline max-[760px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[640px]:grid-cols-[auto_minmax(0,1fr)]"
         id={post.id}
-        selected={selected}
+        selected={!!selectedPost}
       >
-        <ChannelAvatar channel={post.channel} />
+        {multi ? <AvatarStack group={group} /> : <ChannelAvatar badge channel={post.channel} />}
         <div className="min-w-0">
           <p className="line-clamp-2 whitespace-pre-line break-words text-base">
             {post.text.trim() || <span className="text-ink-3">No text</span>}
           </p>
           <p className="mt-1 flex min-w-0 gap-3 text-sm">
-            <span className="truncate text-ink-2">{channelLabel(post.channel)}</span>
-            <span className="flex-none text-ink-3">{serviceName(post.service)}</span>
-            {media && <span className="flex-none text-ink-3">{media}</span>}
+            {multi ? (
+              <ChannelList group={group} />
+            ) : (
+              <span className="truncate text-ink-2">{channelLabel(post.channel)}</span>
+            )}
           </p>
           {/* Narrow: the forecast moves under the text. */}
           <div className="mt-2.5 hidden max-w-[220px] max-[760px]:block">
-            <ForecastCell post={post} scale={scale} />
+            <ForecastCell group={group} scale={scale} />
           </div>
           {/* Phones: status and time too. */}
           <div className="mt-2 hidden items-center gap-2 text-ink-2 text-sm max-[640px]:flex">
-            <StatusPill status={post.status} />
+            {status}
             <span>
               {when.label} {postTime(when.at)}
             </span>
           </div>
         </div>
         <div className="pt-0.5 max-[760px]:hidden">
-          <ForecastCell post={post} scale={scale} />
+          <ForecastCell group={group} scale={scale} />
         </div>
         <div className="flex flex-col items-end gap-1.5 max-[640px]:hidden">
-          <StatusPill status={post.status} />
+          {status}
           <span className="whitespace-nowrap text-ink-2 text-sm tabular-nums">
             {when.label} {postTime(when.at)}
           </span>
         </div>
-        {post.thumbnail && (
-          <img
-            alt=""
-            className="col-start-2 mt-3 size-16 rounded-tile object-cover max-[640px]:size-14"
-            height={64}
-            loading="lazy"
-            src={post.thumbnail}
-            width={64}
-          />
-        )}
       </PostLink>
+      {/* Outside the link: the stack is its own button. Lined up with the text column. */}
+      {post.media.length > 0 && (
+        <div className="-mt-1.5 pr-4 pb-3.5 pl-[68px]">
+          <MediaStack media={post.media} total={post.assetCount} />
+        </div>
+      )}
     </li>
   );
 }

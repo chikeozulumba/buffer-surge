@@ -11,7 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BufferSignInButton } from "@/components/BufferSignIn";
 import { PostSummaryPanel } from "@/components/PostSummary";
-import { PostRow, rangeScale } from "@/components/posts";
+import { groupForecast, groupPosts, PostRow, rangeScale } from "@/components/posts";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
@@ -113,9 +113,12 @@ export function PostsPage({
 
   const empty = EMPTY[search.status ?? "all"] ?? EMPTY.all;
   // The summary panel shows the chosen post, else the first in the list.
-  const selected = posts.find((p) => p.id === search.post) ?? posts[0];
+  // The same post on several channels shows as one row.
+  const groups = groupPosts(posts);
+  const selectedGroup = groups.find((g) => g.some((p) => p.id === search.post)) ?? groups[0] ?? [];
+  const selected = selectedGroup.find((p) => p.id === search.post) ?? selectedGroup[0];
   // One scale for every range bar in the list.
-  const scale = rangeScale(posts);
+  const scale = rangeScale(groups.map((g) => ({ forecast: groupForecast(g) })));
   const firstSync = sync.status === "pending" && !sync.lastSucceededAt;
 
   return (
@@ -197,8 +200,13 @@ export function PostsPage({
           <div className={card({ flush: true })}>
             {posts.length ? (
               <ul aria-label="Posts" className="flex flex-col gap-0.5 p-2">
-                {posts.map((p) => (
-                  <PostRow key={p.id} post={p} scale={scale} selected={p.id === selected?.id} />
+                {groups.map((g) => (
+                  <PostRow
+                    group={g}
+                    key={g[0]?.id}
+                    scale={scale}
+                    selectedId={selectedGroup === g ? selected?.id : undefined}
+                  />
                 ))}
               </ul>
             ) : firstSync ? (
@@ -225,7 +233,11 @@ export function PostsPage({
         </div>
         {selected && (
           <div className="sticky top-6 max-[1023px]:hidden">
-            <PostSummaryPanel post={selected} targetCountries={targetCountries} />
+            <PostSummaryPanel
+              channels={selectedGroup}
+              post={selected}
+              targetCountries={targetCountries}
+            />
           </div>
         )}
       </div>

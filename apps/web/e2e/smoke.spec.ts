@@ -136,6 +136,31 @@ async function seedForecast(userId: string) {
     dueAt: due,
     llmMode: "offline",
   });
+  // Three media files (inline SVG tiles, no network) on the scheduled post.
+  const tile = (hex: string) =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${hex}"/></svg>`)}`;
+  await db
+    .update(schema.posts)
+    .set({
+      assets: ["#7c4ddf", "#0d9488", "#f2c200"].map((hex, i) => ({
+        type: "image",
+        mimeType: "image/png",
+        source: `https://example.com/${i}.png`,
+        thumbnail: tile(hex),
+      })),
+    })
+    .where(eq(schema.posts.id, post.id));
+  // A second channel, so the next post goes out on two channels at once (one row).
+  const [facebook] = await db
+    .insert(schema.bufferChannels)
+    .values({
+      userId,
+      bufferChannelId: "ch_e2e_fb",
+      organizationId: "org_e2e",
+      name: "Smoke Studio",
+      service: "facebook",
+    })
+    .returning();
   // A few more, so the list's range bars have something to compare.
   for (const [i, [status, scale]] of (
     [
@@ -167,6 +192,22 @@ async function seedForecast(userId: string) {
       })
       .returning();
     if (!extra) continue;
+    if (i === 0 && facebook) {
+      // The same post, same time, on Facebook too.
+      await db.insert(schema.posts).values({
+        userId,
+        channelId: facebook.id,
+        bufferPostId: "p_e2e_fb",
+        organizationId: "org_e2e",
+        status,
+        service: "facebook",
+        text: "Studio tour: how a jumper gets made",
+        sentAt: at,
+        bufferCreatedAt: at,
+        bufferUpdatedAt: at,
+        contentHash: "e2e-fb",
+      });
+    }
     await db.insert(schema.forecasts).values({
       postId: extra.id,
       userId,
@@ -248,6 +289,20 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
   await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+  // The same post on two channels is one row, naming both.
+  const tour = page.getByRole("listitem").filter({ hasText: "Studio tour" });
+  await expect(tour).toHaveCount(1);
+  await expect(tour).toContainText("Smoke Studio");
+  // Several media files: a stack with the count, fanning out when clicked.
+  const stack = page.getByRole("button", { name: "Show 3 media files" });
+  await expect(stack).toHaveAttribute("aria-expanded", "false");
+  await stack.click();
+  await expect(page.getByRole("button", { name: "Hide 3 media files" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await tour.getByRole("link").click();
+  await expect(page.getByRole("navigation", { name: "Channels for this post" })).toBeVisible();
   await shot(page, "posts");
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";

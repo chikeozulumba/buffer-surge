@@ -45,6 +45,8 @@ export const postSummary = z.object({
   channel: channelSummary,
   assetCount: z.number().int(),
   thumbnail: z.string().nullable(),
+  /** Up to 8 attachments, for the list's media stack. */
+  media: z.array(z.object({ type: z.string(), thumbnail: z.string().nullable() })),
   dueAt: isoDate.nullable(),
   sentAt: isoDate.nullable(),
   createdAt: isoDate,

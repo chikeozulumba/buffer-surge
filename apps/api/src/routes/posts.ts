@@ -92,6 +92,7 @@ function toSummary(r: SummaryRow): PostSummary {
     channel: r.channel,
     assetCount: r.assets.length,
     thumbnail: r.assets.find((a) => a.thumbnail)?.thumbnail ?? null,
+    media: r.assets.slice(0, 8).map((a) => ({ type: a.type, thumbnail: a.thumbnail ?? null })),
     dueAt: r.dueAt?.toISOString() ?? null,
     sentAt: r.sentAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),

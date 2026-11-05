@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { compact, metricName, postTime, postWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ChannelAvatar, StatusPill } from "./posts";
+import { ServiceIcon } from "./ServiceIcon";
 import { Spinner } from "./ui";
 
 /** One country's trend fit as a doughnut: a single value against a full ring. */
@@ -76,9 +77,12 @@ function usePostForecast(postId: string) {
 /** The right-hand panel on /posts: the selected post and its fit in each target country. */
 export function PostSummaryPanel({
   post,
+  channels = [post],
   targetCountries,
 }: {
   post: PostSummary;
+  /** The same post on other channels (a grouped row): switch between them. */
+  channels?: readonly PostSummary[];
   targetCountries: CountryCode[];
 }) {
   const { data, failed } = usePostForecast(post.id);
@@ -91,7 +95,7 @@ export function PostSummaryPanel({
   return (
     <aside aria-label="Post summary" className={cn(card(), "flex flex-col gap-4")}>
       <div className="flex items-center gap-3">
-        <ChannelAvatar channel={post.channel} size={36} />
+        <ChannelAvatar badge channel={post.channel} size={36} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-sm">
             {post.channel.displayName || post.channel.name}
@@ -102,6 +106,24 @@ export function PostSummaryPanel({
         </div>
         <StatusPill status={post.status} />
       </div>
+      {channels.length > 1 && (
+        <nav aria-label="Channels for this post" className="flex flex-wrap gap-1.5">
+          {channels.map((c) => (
+            <Link
+              aria-current={c.id === post.id ? "true" : undefined}
+              className="inline-flex items-center gap-1.5 rounded-full bg-fill px-2.5 py-1 text-ink-2 text-xs no-underline hover:bg-fill-hover hover:no-underline aria-[current=true]:bg-highlight aria-[current=true]:font-semibold aria-[current=true]:text-pitch"
+              key={c.id}
+              replace
+              resetScroll={false}
+              search={(prev: Record<string, unknown>) => ({ ...prev, post: c.id })}
+              to="/posts"
+            >
+              <ServiceIcon service={c.service} size={12} />
+              {c.channel.displayName || c.channel.name}
+            </Link>
+          ))}
+        </nav>
+      )}
       <p className="line-clamp-4 whitespace-pre-line break-words text-sm">
         {post.text.trim() || <span className="text-ink-3">No text</span>}
       </p>

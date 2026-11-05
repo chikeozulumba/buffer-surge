@@ -213,3 +213,68 @@ export function forecastVsActual(
     of: points.length,
   };
 }
+
+// ── Recommendations ──────────────────────────────────────────────────
+
+/** Driver groups that come from the post's content (as opposed to its timing). */
+const CONTENT_DRIVERS = new Set([
+  "media",
+  "hashtags",
+  "length",
+  "mentions",
+  "link",
+  "emoji",
+  "question",
+  "trend",
+  "sensitive",
+]);
+
+export type Recommendation = {
+  kind: "RE_SCHEDULE" | "EDIT_POST_CONTENT";
+  /** Expected gain on the forecast's median from following it (0.14 = +14%). */
+  gain: number;
+  /** Why, in a sentence. */
+  reason: string;
+  /** For RE_SCHEDULE: the suggested time. */
+  slot?: { at: string; lift: number };
+};
+
+/**
+ * One recommendation per forecast for a post that hasn't gone out: move it
+ * to a better time, or change its content, whichever the forecast says
+ * would help more. Null once the post is sent (nothing left to change).
+ */
+export function recommend(f: ForecastView, post: { statusGroup: string }): Recommendation | null {
+  if (post.statusGroup !== "draft" && post.statusGroup !== "scheduled") return null;
+
+  const slot = [...f.bestSlots].sort((a, b) => b.lift - a.lift)[0];
+  const scheduleGain = slot ? Math.max(slot.lift, 0) : 0;
+
+  // Content: drivers pulling the forecast down, a sensitive moment, or no trend fit.
+  const drags = f.drivers.filter((d) => CONTENT_DRIVERS.has(d.feature) && d.effect < 0);
+  const worst = [...drags].sort((a, b) => a.effect - b.effect)[0];
+  let contentGain = drags.reduce((t, d) => t - d.effect, 0);
+  let contentReason = worst ? `${worst.label} is holding it back.` : "";
+  if (f.sensitive) {
+    // Posting into a sensitive moment risks more than reach: always worth a look.
+    contentGain = Math.max(contentGain, 0.25);
+    contentReason = `${f.sensitiveReason ?? "It touches a sensitive moment"}. Check the tone first.`;
+  } else if (!contentReason && f.trendRelevance < 0.3) {
+    contentGain = Math.max(contentGain, 0.05);
+    contentReason = "It doesn't match what's trending in your countries yet.";
+  }
+
+  if (slot && scheduleGain >= contentGain) {
+    return {
+      kind: "RE_SCHEDULE",
+      gain: scheduleGain,
+      reason: "A better time is coming up this week.",
+      slot: { at: slot.at, lift: slot.lift },
+    };
+  }
+  return {
+    kind: "EDIT_POST_CONTENT",
+    gain: contentGain,
+    reason: contentReason || "Its time is already one of the best; the content is the lever left.",
+  };
+}

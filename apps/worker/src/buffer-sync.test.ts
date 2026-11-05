@@ -165,6 +165,22 @@ describe("buffer-sync", () => {
     expect(await changesOf(userId)).toHaveLength(7);
   });
 
+  it("keeps who picked each post's time (Buffer's queue or the user) without logging a change", async () => {
+    const { userId, accountId } = await createConnection(db);
+    await syncBufferConnection(deps(), accountId);
+    const sched = (await postsOf(userId)).find((p) => p.bufferPostId === "p_sched");
+    expect([sched?.isCustomScheduled, sched?.shareMode]).toEqual([false, "addToQueue"]);
+    const before = (await changesOf(userId)).length;
+    const post = buffer.state.posts.find((p) => p.id === "p_sched");
+    if (!post) throw new Error("fixture");
+    post.isCustomScheduled = true;
+    post.shareMode = "customScheduled";
+    await syncBufferConnection(deps(), accountId);
+    const after = (await postsOf(userId)).find((p) => p.bufferPostId === "p_sched");
+    expect([after?.isCustomScheduled, after?.shareMode]).toEqual([true, "customScheduled"]);
+    expect(await changesOf(userId)).toHaveLength(before);
+  });
+
   it("queues one pre-publish re-check per scheduled due time", async () => {
     const { userId, accountId } = await createConnection(db);
     const first = await syncBufferConnection(deps(), accountId);

@@ -111,6 +111,8 @@
 
   --animate-menu-in: menu-in 0.12s ease-out;
   --animate-pulse-dot: pulse-dot 1.6s infinite;
+  /* The recommended action: a soft violet halo that breathes (static under reduced motion). */
+  --animate-cta-glow: cta-glow 2.2s ease-in-out infinite;
 
   @keyframes menu-in {
     from {
@@ -121,6 +123,19 @@
   @keyframes pulse-dot {
     50% {
       opacity: 0.25;
+    }
+  }
+  @keyframes cta-glow {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 0 rgb(124 77 223 / 0.45),
+        0 6px 18px -6px rgb(124 77 223 / 0.5);
+    }
+    50% {
+      box-shadow:
+        0 0 0 6px rgb(124 77 223 / 0),
+        0 10px 24px -6px rgb(124 77 223 / 0.6);
     }
   }
 }

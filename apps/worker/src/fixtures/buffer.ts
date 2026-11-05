@@ -19,6 +19,8 @@ export type FakePost = {
   tags: { id: string; name: string }[];
   metrics?: { name: string; type: string; unit: string; value: number }[] | null;
   metricsUpdatedAt?: string | null;
+  isCustomScheduled?: boolean;
+  shareMode?: string;
 };
 
 /** Metrics in the shape Buffer's PostMetric returns (name, type, unit, value). */
@@ -83,6 +85,9 @@ export function samplePosts(): FakePost[] {
       status: "scheduled",
       text: "Launch day! New collection drops at noon",
       dueAt: at(24),
+      // Buffer picked this time from the posting schedule.
+      isCustomScheduled: false,
+      shareMode: "addToQueue",
       sentAt: null,
       createdAt: at(-2),
       updatedAt: at(-2),

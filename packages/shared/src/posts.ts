@@ -98,6 +98,8 @@ export const postDetail = postSummary.extend({
   tags: z.array(z.object({ id: z.string(), name: z.string() })),
   deletedAt: isoDate.nullable(),
   changes: z.array(postChange),
+  /** Who picked the due time: Buffer (queue / posting schedule) or the user. Null if unknown. */
+  timeChosenBy: z.enum(["buffer", "user"]).nullable(),
 });
 export type PostDetail = z.infer<typeof postDetail>;
 

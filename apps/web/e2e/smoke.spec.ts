@@ -54,6 +54,8 @@ async function seedForecast(userId: string) {
       service: "instagram",
       text: "Autumn knitwear drops Friday #autumn",
       dueAt: due,
+      isCustomScheduled: false, // Buffer's queue picked the time
+      shareMode: "addToQueue",
       bufferCreatedAt: new Date(),
       bufferUpdatedAt: new Date(),
       contentHash: "e2e",
@@ -322,6 +324,26 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(
     strip.getByRole("heading", { name: "“autumn knitwear” in United Kingdom" }),
   ).toBeVisible();
+  // Overview: one sticky column with the smaller pieces.
+  const overview = page.getByRole("complementary", { name: "Overview" });
+  await expect(overview.getByRole("heading", { name: "Overview" })).toBeVisible();
+  expect(await overview.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+  await expect(overview.getByText("+14% vs its time now")).toBeVisible();
+  // The forecast's recommendation: reschedule, with that action highlighted.
+  const rec = page.getByRole("region", { name: "Recommendation" });
+  await expect(rec.getByText("Recommended: reschedule")).toBeVisible();
+  const changeTime = rec.getByRole("button", { name: "Change scheduled time" });
+  await expect(changeTime).toHaveClass(/animate-cta-glow/);
+  await expect(rec.getByRole("button", { name: "Edit post content" })).not.toHaveClass(
+    /animate-cta-glow/,
+  );
+  // Buffer picked the time, so changing it asks first.
+  await changeTime.click();
+  const confirm = page.getByRole("dialog", { name: "Buffer picked this time" });
+  await expect(confirm).toBeVisible();
+  await shot(page, "confirm-time");
+  await confirm.getByRole("button", { name: "Keep Buffer's time" }).click();
+  await expect(confirm).toBeHidden();
   // Forecasts: the default listed, and a dialog to make another.
   const forecasts = page.getByRole("region", { name: "Forecasts" });
   await expect(forecasts.getByRole("tab", { name: /7-day forecast/ })).toHaveAttribute(

@@ -9,6 +9,7 @@ import {
   type ForecastView,
   MODEL_HORIZON_DAYS,
   type PostForecastResponse,
+  recommend,
 } from "@surge/shared/forecasts";
 import type { PostDetail } from "@surge/shared/posts";
 import {
@@ -329,6 +330,138 @@ function NewForecastDialog({
   );
 }
 
+// ── Recommendation ────────────────────────────────────────────────────
+
+/** Buffer has no link to a single post, so actions open Buffer's publishing app. */
+const BUFFER_APP = "https://publish.buffer.com/";
+
+const RECOMMENDED_CTA =
+  "animate-cta-glow motion-reduce:animate-none motion-reduce:shadow-[0_0_0_3px_rgb(124_77_223/0.35)]";
+
+function openInBuffer(post: PostDetail, what: string) {
+  window.open(BUFFER_APP, "_blank", "noopener,noreferrer");
+  const snippet = post.text.trim().slice(0, 40) || "this post";
+  toast(`${what} in Buffer`, {
+    description: `Find “${snippet}${post.text.trim().length > 40 ? "…" : ""}” in ${post.channel.displayName || post.channel.name}'s queue. Forecast updates after your change syncs.`,
+  });
+}
+
+/**
+ * The forecast's recommendation and the two actions it can lead to, with the
+ * recommended one highlighted. Forecast can't change posts, so both open Buffer.
+ */
+function RecommendationPanel({ post, forecast }: { post: PostDetail; forecast: ForecastView }) {
+  const rec = recommend(forecast, post);
+  const [confirm, setConfirm] = useState(false);
+  if (!rec) return null;
+  const reschedule = rec.kind === "RE_SCHEDULE";
+  const slot = rec.slot;
+  const timeLabel = post.dueAt ? "Change scheduled time" : "Schedule it";
+
+  function changeTime() {
+    // Buffer chose this time from the posting schedule: say what moving it means first.
+    if (post.timeChosenBy === "buffer") setConfirm(true);
+    else openInBuffer(post, "Change the time");
+  }
+
+  return (
+    <section
+      aria-label="Recommendation"
+      className="flex flex-col gap-3 rounded-tile bg-highlight/60 p-4"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className={badge("brand", { dot: false })}>
+          {reschedule ? "Recommended: reschedule" : "Recommended: edit the post"}
+        </span>
+        {!reschedule && rec.gain >= 0.01 && (
+          <span className="font-semibold text-sm text-success tabular-nums">
+            about {signedPercent(rec.gain)} reach
+          </span>
+        )}
+      </div>
+      <p className="text-ink text-sm">
+        {reschedule && slot ? (
+          <>
+            Posting{" "}
+            <time className="font-semibold" dateTime={slot.at} title={fullTime(slot.at)}>
+              {postTime(slot.at)}
+            </time>{" "}
+            instead could reach about {signedPercent(slot.lift)} more.
+          </>
+        ) : (
+          rec.reason
+        )}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className={cn(
+            button({ variant: reschedule ? "primary" : "secondary", size: "sm" }),
+            reschedule && RECOMMENDED_CTA,
+          )}
+          onClick={changeTime}
+          type="button"
+        >
+          {timeLabel}
+        </button>
+        <button
+          className={cn(
+            button({ variant: reschedule ? "secondary" : "primary", size: "sm" }),
+            !reschedule && RECOMMENDED_CTA,
+          )}
+          onClick={() => openInBuffer(post, "Edit the post")}
+          type="button"
+        >
+          Edit post content
+        </button>
+      </div>
+      {post.timeChosenBy === "buffer" && (
+        <p className="text-ink-3 text-xs">
+          Buffer picked this post's time from your posting schedule.
+        </p>
+      )}
+      <Dialog
+        description="This post's time came from your Buffer posting schedule (its queue). If you move it, it becomes a custom time: it leaves that queue slot, and Buffer won't re-time it if you change your schedule."
+        footer={
+          <>
+            <button className={button()} onClick={() => setConfirm(false)} type="button">
+              Keep Buffer's time
+            </button>
+            <button
+              className={button({ variant: "primary" })}
+              onClick={() => {
+                setConfirm(false);
+                openInBuffer(post, "Change the time");
+              }}
+              type="button"
+            >
+              Change it in Buffer
+            </button>
+          </>
+        }
+        onClose={() => setConfirm(false)}
+        open={confirm}
+        title="Buffer picked this time"
+      >
+        {slot && (
+          <p className="rounded-tile bg-fill px-4 py-3 text-sm">
+            Forecast suggests{" "}
+            <time className="font-semibold" dateTime={slot.at}>
+              {postTime(slot.at)}
+            </time>{" "}
+            ({signedPercent(slot.lift)} reach) instead of{" "}
+            {post.dueAt ? (
+              <time dateTime={post.dueAt}>{postTime(post.dueAt)}</time>
+            ) : (
+              "the queue slot"
+            )}
+            .
+          </p>
+        )}
+      </Dialog>
+    </section>
+  );
+}
+
 function forecastTitle(f: ForecastView) {
   return f.requestedBy === "user" ? `${horizonLabel(f.horizonDays)} forecast` : "7-day forecast";
 }
@@ -452,6 +585,7 @@ export function ForecastsSection({ post, data }: { post: PostDetail; data: PostF
 
       {selected ? (
         <div className="flex flex-col gap-3" role="tabpanel">
+          <RecommendationPanel forecast={selected} post={post} />
           <p className="max-w-[72ch] text-ink-2">{selected.explanation}</p>
           <ForecastChart
             actual={selected.requestedBy === "system" ? data.actual : []}

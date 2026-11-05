@@ -20,6 +20,10 @@ export const bufferPost = z.object({
   createdAt: dateTime,
   updatedAt: dateTime,
   externalLink: z.string().nullable().optional(),
+  /** True when the user picked the time; false when Buffer did (queue / posting schedule). */
+  isCustomScheduled: z.boolean().nullable().optional(),
+  /** How it was scheduled: addToQueue, shareNext, shareNow, customScheduled, … */
+  shareMode: z.string().nullable().optional(),
   assets: z
     .array(
       z.object({
@@ -122,6 +126,7 @@ export const QUERIES = {
     edges {
       node {
         id channelId channelService status text dueAt sentAt createdAt updatedAt externalLink
+        isCustomScheduled shareMode
         assets { type mimeType source thumbnail }
         tags { id name }
       }

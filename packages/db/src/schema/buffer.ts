@@ -97,6 +97,11 @@ export const posts = pgTable(
     metricsSyncedAt: timestamp("metrics_synced_at", { withTimezone: true }),
     /** The sent_at that metric-snapshot jobs were scheduled for (rescheduled if it changes). */
     snapshotsScheduledFor: timestamp("snapshots_scheduled_for", { withTimezone: true }),
+    /** Buffer's isCustomScheduled: true when the user picked the time, false when Buffer's
+     * queue / posting schedule did. Null until read. */
+    isCustomScheduled: boolean("is_custom_scheduled"),
+    /** Buffer's shareMode (addToQueue, shareNext, shareNow, customScheduled, …). */
+    shareMode: text("share_mode"),
     /** The due_at a pre-publish re-check was queued for (queued again if the post is rescheduled). */
     recheckScheduledFor: timestamp("recheck_scheduled_for", { withTimezone: true }),
     /** Set when the post no longer appears in Buffer (deleted there). */

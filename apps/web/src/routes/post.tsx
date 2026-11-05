@@ -1,7 +1,7 @@
 import type { PostForecastResponse } from "@surge/shared/forecasts";
 import type { PostDetail } from "@surge/shared/posts";
 import type { RecheckSettings } from "@surge/shared/preferences";
-import { alert, badge, button, card } from "@surge/ui";
+import { alert, badge, button, card, cardTitle } from "@surge/ui";
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { ForecastsSection, PrePublishStrip } from "@/components/ForecastTools";
@@ -69,7 +69,7 @@ function PostContent({ post }: { post: PostDetail }) {
   const long = text.length > 280 || text.split("\n").length > 6;
   const [open, setOpen] = useState(false);
   return (
-    <section aria-label="Post" className={cn(card(), "flex flex-col gap-3")}>
+    <section aria-label="Post" className="flex flex-col gap-3">
       <p
         className={cn(
           "whitespace-pre-wrap break-words text-base leading-relaxed",
@@ -123,8 +123,9 @@ function PostContent({ post }: { post: PostDetail }) {
 /** Due, sent and created in one row; the edit history folded away. */
 function Timeline({ post }: { post: PostDetail }) {
   return (
-    <section aria-label="Timeline" className={cn(card(), "flex flex-col gap-4")}>
-      <dl className="grid grid-cols-3 gap-3 max-[420px]:grid-cols-1">
+    <section aria-label="Timeline" className="flex flex-col gap-3">
+      <h3 className="font-semibold text-sm">Timeline</h3>
+      <dl className="grid grid-cols-3 gap-3 max-[420px]:grid-cols-1 [&_dd]:text-xs">
         <Fact label="Due">
           <When iso={post.dueAt} />
         </Fact>
@@ -231,49 +232,52 @@ export function PostPage({
 
         <GrowthCards data={forecast} />
 
-        <div className="grid grid-cols-12 items-start gap-4">
-          <div className="col-span-8 min-w-0 max-[1023px]:col-span-12">
+        <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-4 max-[1023px]:grid-cols-1">
+          <div className="min-w-0">
             <ForecastsSection data={forecast} post={post} />
           </div>
-          <div className="col-span-4 flex min-w-0 flex-col gap-4 max-[1023px]:col-span-12">
-            <PostContent post={post} />
-            <Timeline post={post} />
-          </div>
-
-          {f && (
-            <>
-              <section
-                aria-label="What drives it"
-                className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}
-              >
-                <h3 className="mb-3 font-semibold text-sm">What drives it</h3>
-                <Drivers forecast={f} />
-              </section>
-              <div className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}>
-                {unsent ? (
+          {/* Everything else about the post, in one column that stays in view. */}
+          <aside
+            aria-label="Overview"
+            className={cn(
+              card({ flush: true }),
+              "sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto max-[1023px]:static max-[1023px]:max-h-none",
+            )}
+          >
+            <h2 className={cn(cardTitle, "px-5 pt-4 pb-1")}>Overview</h2>
+            <div className="flex flex-col divide-y divide-line [&>*]:px-5 [&>*]:py-4">
+              <PostContent post={post} />
+              <Timeline post={post} />
+              {f && (
+                <section aria-label="What drives it">
+                  <h3 className="mb-2 font-semibold text-sm">What drives it</h3>
+                  <Drivers forecast={f} />
+                </section>
+              )}
+              {f && unsent && (
+                <div>
                   <BestSlots dueAt={post.dueAt} forecast={f} />
-                ) : (
-                  <section>
-                    <h3 className="mb-2 font-semibold text-sm">Topics</h3>
-                    {f.topics.length ? (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {f.topics.map((t) => (
-                          <li className={badge("brand", { dot: false })} key={t}>
-                            {t}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-ink-3 text-sm">No topics found.</p>
-                    )}
-                  </section>
-                )}
-              </div>
-              <div className={cn(card(), "col-span-4 self-stretch max-[1023px]:col-span-12")}>
-                <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
-              </div>
-            </>
-          )}
+                </div>
+              )}
+              {f && !unsent && f.topics.length > 0 && (
+                <section>
+                  <h3 className="mb-2 font-semibold text-sm">Topics</h3>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {f.topics.map((t) => (
+                      <li className={badge("brand", { dot: false })} key={t}>
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {f && (
+                <div>
+                  <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
       </div>
     </>

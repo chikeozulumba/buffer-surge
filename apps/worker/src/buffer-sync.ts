@@ -462,6 +462,8 @@ async function runSync(
           bufferUpdatedAt: new Date(p.updatedAt),
           contentHash: hash,
           lastSyncedAt: syncedAt,
+          isCustomScheduled: p.isCustomScheduled ?? null,
+          shareMode: p.shareMode ?? null,
         };
 
         const prev = existing.get(p.id);
@@ -498,6 +500,16 @@ async function runSync(
         const change = diff(snapshotFromRow(prev), snap);
         const restored = prev.deletedAt !== null;
         if (!change.fields.length && !restored) {
+          // Who picked the time isn't a post change, but keep it current.
+          if (
+            prev.isCustomScheduled !== columns.isCustomScheduled ||
+            prev.shareMode !== columns.shareMode
+          ) {
+            await tx
+              .update(schema.posts)
+              .set({ isCustomScheduled: columns.isCustomScheduled, shareMode: columns.shareMode })
+              .where(eq(schema.posts.id, prev.id));
+          }
           unchanged.push(prev.id);
           continue;
         }

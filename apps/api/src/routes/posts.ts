@@ -169,6 +169,7 @@ export function postsRoutes(db: Db) {
         externalLink: posts.externalLink,
         tags: posts.tags,
         deletedAt: posts.deletedAt,
+        isCustomScheduled: posts.isCustomScheduled,
       })
       .from(posts)
       .innerJoin(channels, eq(channels.id, posts.channelId))
@@ -193,6 +194,8 @@ export function postsRoutes(db: Db) {
       tags: row.tags,
       deletedAt: row.deletedAt?.toISOString() ?? null,
       changes: changes.map((ch) => ({ ...ch, detectedAt: ch.detectedAt.toISOString() })),
+      timeChosenBy:
+        row.isCustomScheduled === null ? null : row.isCustomScheduled ? "user" : "buffer",
     };
     return c.json(body);
   });

@@ -178,11 +178,11 @@ Exports stop at 5,000 posts (`x-surge-truncated: true`, and a note in the PDF).
 - **postgres:** the same `timescale/timescaledb-ha:pg18` image as local Docker (TimescaleDB and pgvector; Railway's TimescaleDB templates are Postgres 16/17). A volume is mounted at `/var/lib/postgresql/data` with `PGDATA` in a subfolder, and `RAILWAY_RUN_UID=0`, because Railway volumes are root-owned; the image's entrypoint drops to `postgres` itself. Its `DATABASE_URL` variable points at the private domain, and the other services reference it.
 - **App services:** each builds from the repository root with its Dockerfile. The `railway.json` next to each Dockerfile records the settings, but Railway has deprecated config-as-code (in favour of `.railway/railway.ts`), so the same settings are applied to the services through Railway's API:
 
-| Service | Dockerfile | Notes |
-| --- | --- | --- |
-| `api` | `apps/api/Dockerfile` | pre-deploy `node packages/db/src/migrate.ts`; health check `/api/health` |
-| `worker` | `apps/worker/Dockerfile` | no domain |
-| `ml` | `services/ml/Dockerfile` | CPU-only torch (PyTorch's CPU index on Linux), `SURGE_EMBEDDER=bge-m3`; first start downloads about 2.3 GB of weights to `/models/hf` |
+| Service  | Dockerfile               | Notes                                                                                                                                 |
+| -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `api`    | `apps/api/Dockerfile`    | pre-deploy `node packages/db/src/migrate.ts`; health check `/api/health`                                                              |
+| `worker` | `apps/worker/Dockerfile` | no domain                                                                                                                             |
+| `ml`     | `services/ml/Dockerfile` | CPU-only torch (PyTorch's CPU index on Linux), `SURGE_EMBEDDER=bge-m3`; first start downloads about 2.3 GB of weights to `/models/hf` |
 
 Variables: `DATABASE_URL` and `REDIS_URL` reference the `postgres` and `redis` services' private URLs. `BETTER_AUTH_SECRET` is the same on `api` and `worker`, since the worker decrypts the Buffer tokens. `BETTER_AUTH_URL` is the web origin. `ml` runs with `SURGE_LLM_MODE=live`, which makes paid Haiku 5.5 and Jev calls on every forecast and needs `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. The Node clients connect to Redis over IPv4 or IPv6 (`family: 0`), since Railway's private network can be IPv6-only.
 

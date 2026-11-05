@@ -138,6 +138,30 @@ async function seedForecast(userId: string) {
     dueAt: due,
     llmMode: "offline",
   });
+  // Caption ideas, as the ML worker would write them for this content.
+  await db.insert(schema.captionVariants).values({
+    postId: post.id,
+    userId,
+    contentHash: "e2e",
+    targetMetric: "impressions",
+    original: { p10: 1600, p50: 3200, p90: 6400 },
+    variants: [
+      {
+        text: "Autumn knitwear drops Friday. Which colour are you after? #autumn",
+        angle: "Ends with a question",
+        changes: ["Asks a question"],
+        lift: 0.041,
+        p10: 1666,
+        p50: 3331,
+        p90: 6662,
+        sensitive: false,
+        sensitiveReason: null,
+        trendFit: 0.6,
+      },
+    ],
+    basis: "typical",
+    llmMode: "offline",
+  });
   // Three media files (inline SVG tiles, no network) on the scheduled post.
   const tile = (hex: string) =>
     `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${hex}"/></svg>`)}`;
@@ -357,6 +381,18 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(dialog.getByRole("checkbox", { name: /X \(Twitter\) trends/ })).toBeDisabled();
   await shot(page, "new-forecast");
   await dialog.getByRole("button", { name: "Cancel" }).click(); // generating would queue a real job
+  // Caption ideas: scored rewrites, copied for pasting into Buffer.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const ideas = page.getByRole("region", { name: "Caption ideas" });
+  await expect(ideas.getByRole("heading", { name: "Ends with a question" })).toBeVisible();
+  await expect(ideas.getByText("+4% impressions")).toBeVisible();
+  await expect(ideas.getByText("Asks a question")).toBeVisible();
+  await shot(page, "caption-ideas");
+  await ideas.getByRole("button", { name: "Copy caption" }).click();
+  await expect(page.getByText("Caption copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "Autumn knitwear drops Friday. Which colour are you after? #autumn",
+  );
   // Pre-publish check at the top, with its settings (drop alert only: no sync is queued).
   const check = page.getByRole("region", { name: "Pre-publish check" });
   await check.getByRole("button", { name: "Configure" }).click();

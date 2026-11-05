@@ -131,6 +131,15 @@ On the synthetic dataset: pinball loss 0.0905 vs 0.1084 naive (16.5% better), co
 
 **Pre-publish re-check:** `buffer-sync` queues a delayed `forecast` job (`reason: pre-publish-recheck`) for 30 minutes before each scheduled post's due time (`posts.recheck_scheduled_for` records which time). A reschedule queues a new one, and the old job finds the post moved and skips itself as stale, as it does if the post went back to draft or out early. A post scheduled less than 30 minutes ahead isn't re-checked: its new or changed forecast has only just run. The re-check forecasts the post against live trends. The page then shows whether it raised the sensitive flag, how far the day-7 median moved since the forecast before it, and any trends it matches now that it didn't before.
 
+## Caption ideas (release 2)
+
+On an unsent post with a forecast, **Suggest captions** queues a `forecast` job with `reason: "captions"` (`POST /api/posts/:id/captions`; the page follows it at `GET /api/posts/:id/captions/requests/:jobId`). The ML worker (`services/ml/surge_ml/captions.py`) writes up to three rewrites and scores each against the original caption, then saves them to `caption_variants` (`GET /api/posts/:id/captions` returns the latest, marked stale once the post changes in Buffer).
+
+- **Writing:** Claude Haiku 5.5 with structured output, briefed with the platform's character limit, the drivers holding the forecast back, any sensitive reason and the trends in the user's countries. A rewrite that drops a link or @mention, goes over the limit or repeats the original is discarded. Offline, or if none survive, built-in rules write them instead: fewer hashtags, a shorter caption, the link in the first comment (LinkedIn, Facebook), a closing question, hashtags from the topics, a tie-in to a close trend.
+- **Scoring:** every caption, the original included, goes through embedding → trend fit in the user's countries → sensitive and trend flags → features. The score is the LightGBM day-7 median when the channel has a model; before that, a mild built-in estimate of typical content effects (the baselines ignore text), which the page says. A rewrite's lift is applied to the default forecast's day-7 P10/P50/P90. Rewrites forecast to do worse are dropped, unless they steer clear of a sensitive moment. Each comes with what changed ("5 hashtags instead of 9").
+- **Using one:** Surge never edits posts, so **Copy caption** puts it on the clipboard to paste into Buffer; the forecast updates after the change syncs.
+- **Cost:** live mode makes one Haiku call per request plus a Jev flags call for each caption scored (up to four), so requests are capped at 20 per user per day.
+
 ### Release 1 acceptance criteria
 
 The product spec isn't in the repo, so M6 is accepted against these (each has a test):

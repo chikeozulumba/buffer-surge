@@ -24,6 +24,7 @@ import { api } from "@/lib/api";
 import { compact, fullTime, metricName, postTime, relativeTime, signedPercent } from "@/lib/format";
 import { setCachedPreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { CAPTIONS_ID } from "./CaptionIdeas";
 import { Dialog, Segmented } from "./Dialog";
 import { ActualSummary, ForecastChart } from "./forecast";
 import { IconCheck, IconClock, IconWarning } from "./icons";
@@ -414,6 +415,11 @@ function RecommendationPanel({ post, forecast }: { post: PostDetail; forecast: F
         >
           Edit post content
         </button>
+        {!reschedule && (
+          <a className={button({ variant: "link", size: "sm" })} href={`#${CAPTIONS_ID}`}>
+            See caption ideas
+          </a>
+        )}
       </div>
       {post.timeChosenBy === "buffer" && (
         <p className="text-ink-3 text-xs">

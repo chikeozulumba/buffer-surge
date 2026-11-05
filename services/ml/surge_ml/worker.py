@@ -9,6 +9,7 @@ from typing import Any
 import psycopg
 from bullmq import Job, Worker
 
+from surge_ml.captions import suggest_captions
 from surge_ml.embeddings import create_embedder
 from surge_ml.llm import create_llm
 from surge_ml.pipeline import PipelineContext, forecast_post
@@ -32,6 +33,8 @@ def make_handlers(settings: Settings) -> tuple[Any, Any]:
 
     def run_forecast(payload: ForecastPayload) -> dict[str, Any]:
         with psycopg.connect(settings.database_url) as conn:
+            if payload.reason == "captions":
+                return suggest_captions(conn, ctx, payload.post_id)
             return forecast_post(
                 conn,
                 ctx,

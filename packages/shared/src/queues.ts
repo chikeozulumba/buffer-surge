@@ -40,7 +40,8 @@ export type TrendsKeywordPayload = z.infer<typeof trendsKeywordPayload>;
 
 export const forecastPayload = z.object({
   postId: z.string().min(1),
-  reason: z.enum(["new", "changed", "pre-publish-recheck", "user"]),
+  /** "captions": suggest caption rewrites for the post and score them (no forecast row). */
+  reason: z.enum(["new", "changed", "pre-publish-recheck", "user", "captions"]),
   /** For pre-publish re-checks: the due time it was queued for (stale if the post moved). */
   dueAt: z.iso.datetime({ offset: true }).optional(),
   /** For pre-publish re-checks: the lead it was queued with (stale if the user changed it). */

@@ -4,6 +4,7 @@ import type { RecheckSettings } from "@surge/shared/preferences";
 import { alert, badge, button, card, cardTitle } from "@surge/ui";
 import { Link, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import { CaptionIdeas } from "@/components/CaptionIdeas";
 import { ForecastsSection, PrePublishStrip } from "@/components/ForecastTools";
 import { BestSlots, CountryMap, Drivers, SensitiveFlag } from "@/components/forecast";
 import { GrowthCards } from "@/components/GrowthCards";
@@ -233,8 +234,9 @@ export function PostPage({
         <GrowthCards data={forecast} />
 
         <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-4 max-[1023px]:grid-cols-1">
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-4">
             <ForecastsSection data={forecast} post={post} />
+            {f && unsent && !post.deletedAt && <CaptionIdeas post={post} />}
           </div>
           {/* Everything else about the post, in one column that stays in view. */}
           <aside

@@ -22,7 +22,8 @@ DEFAULT_SOURCES: tuple[Source, ...] = ("google_trends", "channel_history")
 
 class ForecastPayload(BaseModel):
     post_id: str = Field(alias="postId", min_length=1)
-    reason: Literal["new", "changed", "pre-publish-recheck", "user"]
+    # "captions": suggest and score caption rewrites (see surge_ml/captions.py).
+    reason: Literal["new", "changed", "pre-publish-recheck", "user", "captions"]
     # The due time a pre-publish re-check was queued for (stale if the post moved).
     due_at: datetime | None = Field(default=None, alias="dueAt")
     # The lead a re-check was queued with (stale if the user changed it).

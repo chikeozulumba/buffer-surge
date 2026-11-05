@@ -227,3 +227,67 @@ def save_forecast(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
     if not result:
         raise RuntimeError("forecast insert returned nothing")
     return str(result[0])
+
+
+@dataclass(frozen=True)
+class ForecastRow:
+    id: str
+    content_hash: str
+    target_metric: str
+    day7: dict[str, float]
+    """The day-7 P10/P50/P90 (cumulative)."""
+    driver_labels: list[str]
+    """Labels of drivers pulling the forecast down, worst first."""
+    sensitive_reason: str | None
+    topics: list[str]
+
+
+def latest_forecast(conn: psycopg.Connection[Any], post_id: str) -> ForecastRow | None:
+    """The post's latest default (system, 7-day) forecast."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """select id::text, content_hash, target_metric, days, drivers, sensitive_reason, topics
+                 from forecasts
+                where post_id = %s and requested_by = 'system'
+                order by created_at desc limit 1""",
+            (post_id,),
+        )
+        r = cur.fetchone()
+    if not r:
+        return None
+    days = r["days"] or []
+    d7 = next((d for d in days if d.get("day") == DAYS - 1), days[-1] if days else None)
+    if d7 is None:
+        return None
+    drags = sorted(
+        (d for d in r["drivers"] or [] if d.get("effect", 0) < 0), key=lambda d: d["effect"]
+    )
+    return ForecastRow(
+        id=r["id"],
+        content_hash=r["content_hash"],
+        target_metric=r["target_metric"],
+        day7={"p10": float(d7["p10"]), "p50": float(d7["p50"]), "p90": float(d7["p90"])},
+        driver_labels=[str(d["label"]) for d in drags],
+        sensitive_reason=r["sensitive_reason"],
+        topics=list(r["topics"] or []),
+    )
+
+
+def save_captions(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
+    with conn.cursor() as cur:
+        cur.execute(
+            """insert into caption_variants (post_id, user_id, content_hash, forecast_id,
+                   target_metric, original, variants, basis, llm_mode)
+               values (%(post_id)s, %(user_id)s, %(content_hash)s, %(forecast_id)s,
+                   %(target_metric)s, %(original)s, %(variants)s, %(basis)s, %(llm_mode)s)
+               returning id::text""",
+            {
+                **row,
+                "original": json.dumps(row["original"]),
+                "variants": json.dumps(row["variants"]),
+            },
+        )
+        result = cur.fetchone()
+    if not result:
+        raise RuntimeError("caption insert returned nothing")
+    return str(result[0])

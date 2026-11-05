@@ -1,3 +1,8 @@
+import {
+  captionsRequestStatus,
+  captionsResponse,
+  createCaptionsResponse,
+} from "@surge/shared/captions";
 import type { CountryCode } from "@surge/shared/countries";
 import {
   type CreateForecastRequest,
@@ -97,6 +102,17 @@ export const api = {
     getJson(
       `/api/posts/${encodeURIComponent(postId)}/forecasts/requests/${encodeURIComponent(jobId)}`,
       forecastRequestStatus,
+    ),
+  /** The post's latest caption ideas (null before any were asked for). */
+  captions: (postId: string) =>
+    getJson(`/api/posts/${encodeURIComponent(postId)}/captions`, captionsResponse),
+  /** Ask for caption ideas; they're written and scored in the background. */
+  createCaptions: (postId: string) =>
+    postJson(`/api/posts/${encodeURIComponent(postId)}/captions`, {}, createCaptionsResponse),
+  captionsRequest: (postId: string, jobId: string) =>
+    getJson(
+      `/api/posts/${encodeURIComponent(postId)}/captions/requests/${encodeURIComponent(jobId)}`,
+      captionsRequestStatus,
     ),
   saveRecheck: (body: RecheckSettings) =>
     putJson("/api/preferences/recheck", body, preferencesResponse),

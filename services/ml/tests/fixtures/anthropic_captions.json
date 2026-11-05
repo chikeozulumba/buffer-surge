@@ -1,0 +1,15 @@
+{
+  "id": "msg_01CaptionsFixture",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"variants\": [{\"text\": \"Autumn knitwear lands Friday, made in Leeds. Which colour are you after? #autumn #knitwear\", \"angle\": \"Question that invites replies\"}, {\"text\": \"Made in Leeds, ready for cold mornings: the autumn knitwear drops Friday. #knitwear\", \"angle\": \"Stronger opening line\"}, {\"text\": \"New knitwear drops Friday 🍂 #autumn #knitwear\", \"angle\": \"Shorter caption\"}]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": { "input_tokens": 410, "output_tokens": 120 }
+}

@@ -71,6 +71,13 @@
       "when": 1793839575828,
       "tag": "0009_post_scheduling_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793872689897,
+      "tag": "0010_caption_variants",
+      "breakpoints": true
     }
   ]
 }

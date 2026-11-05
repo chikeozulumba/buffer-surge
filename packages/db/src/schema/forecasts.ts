@@ -102,3 +102,55 @@ export const forecasts = pgTable(
   },
   (t) => [index("forecasts_post_created_idx").on(t.postId, t.createdAt)],
 );
+
+/** One suggested rewrite of a post's caption, scored against the original. */
+export type CaptionVariant = {
+  text: string;
+  /** What the rewrite tries, in a few words ("Fewer hashtags"). */
+  angle: string;
+  /** What changed against the original, from the features ("3 hashtags instead of 9"). */
+  changes: string[];
+  /** Day-7 median change vs the original caption: 0.12 = +12%. */
+  lift: number;
+  /** Expected day-7 total for this caption. */
+  p10: number;
+  p50: number;
+  p90: number;
+  sensitive: boolean;
+  sensitiveReason: string | null;
+  /** 0–1 fit with what's trending in the user's countries (0.5 = at the match threshold). */
+  trendFit: number;
+};
+
+/**
+ * Caption ideas for an unsent post, asked for from the post page: up to
+ * three rewrites, each scored against the original caption with the same
+ * model (or, before a channel has a model, typical effects). A new row per
+ * request; the latest for the post's current content is the one shown.
+ */
+export const captionVariants = pgTable(
+  "caption_variants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** posts.content_hash the ideas were made for: stale once the post changes. */
+    contentHash: text("content_hash").notNull(),
+    /** The default forecast the ideas are scored against. */
+    forecastId: uuid("forecast_id").references(() => forecasts.id, { onDelete: "set null" }),
+    targetMetric: text("target_metric").notNull(),
+    /** The original caption's expected day-7 total, for comparison. */
+    original: jsonb("original").$type<{ p10: number; p50: number; p90: number }>().notNull(),
+    variants: jsonb("variants").$type<CaptionVariant[]>().notNull(),
+    /** "model" (LightGBM scored each caption) or "typical" (built-in content effects). */
+    basis: text("basis").notNull(),
+    /** "live" when Haiku wrote them, "offline" for the built-in rewrites. */
+    llmMode: text("llm_mode").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("caption_variants_post_created_idx").on(t.postId, t.createdAt)],
+);

@@ -28,7 +28,11 @@ export const recheckSettings = z.object({
   dropAlertPct: oneOf(RECHECK_DROP_ALERTS_PCT),
 });
 export type RecheckSettings = z.infer<typeof recheckSettings>;
-export const DEFAULT_RECHECK: RecheckSettings = { enabled: true, leadMinutes: 30, dropAlertPct: 20 };
+export const DEFAULT_RECHECK: RecheckSettings = {
+  enabled: true,
+  leadMinutes: 30,
+  dropAlertPct: 20,
+};
 
 export const preferencesResponse = z.object({
   /** Null until the user has picked them (the welcome step). */

@@ -9,13 +9,15 @@ export const FORECAST_DAYS = 8; // cumulative days 0–7 (the default forecast)
 /** Timelines a user can ask for. The model predicts days 0–7; longer ones extend its curve. */
 export const FORECAST_HORIZONS = [1, 3, 7, 14, 30] as const;
 export const MODEL_HORIZON_DAYS = 7;
-export const forecastHorizon = z.union(FORECAST_HORIZONS.map((h) => z.literal(h)) as [
-  z.ZodLiteral<1>,
-  z.ZodLiteral<3>,
-  z.ZodLiteral<7>,
-  z.ZodLiteral<14>,
-  z.ZodLiteral<30>,
-]);
+export const forecastHorizon = z.union(
+  FORECAST_HORIZONS.map((h) => z.literal(h)) as [
+    z.ZodLiteral<1>,
+    z.ZodLiteral<3>,
+    z.ZodLiteral<7>,
+    z.ZodLiteral<14>,
+    z.ZodLiteral<30>,
+  ],
+);
 
 /** What a forecast can draw on. X needs the paid X API (release 2), so it's not available yet. */
 export const FORECAST_SOURCES = [

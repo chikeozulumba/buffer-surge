@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { BufferSignInButton } from "@/components/BufferSignIn";
 import { PostSummaryPanel } from "@/components/PostSummary";
 import { groupForecast, groupPosts, PostRow, rangeScale } from "@/components/posts";
+import { SyncButton } from "@/components/SyncButton";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
@@ -193,6 +194,7 @@ export function PostsPage({
             </select>
           </label>
         )}
+        {sync.status !== "reauth_required" && <SyncButton lastSucceededAt={sync.lastSucceededAt} />}
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-5 max-[1023px]:grid-cols-1">

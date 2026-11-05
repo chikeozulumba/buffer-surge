@@ -52,10 +52,13 @@ const enqueueMetricSnapshots = metricSnapshotEnqueuer(metricQueue);
 const bufferSync = new Worker<BufferSyncPayload>(
   QUEUES.bufferSync,
   async (job: Job<BufferSyncPayload>, token?: string) => {
-    const { connectionId } = bufferSyncPayload.parse(job.data);
+    const { connectionId, manual } = bufferSyncPayload.parse(job.data);
     // Scheduled ticks come every 15 min; idle connections sync hourly (sync-cadence.ts).
-    const decision = await syncDecision(db, connectionId, new Date());
-    if (!decision.due) return { status: "skipped", reason: decision.reason };
+    // "Sync now" skips the cadence (the API caps it to one per 2 minutes).
+    if (!manual) {
+      const decision = await syncDecision(db, connectionId, new Date());
+      if (!decision.due) return { status: "skipped", reason: decision.reason };
+    }
     try {
       return await syncBufferConnection(
         { db, sql, tokens, enqueueForecasts, enqueueMetricSnapshots, enqueueRechecks },

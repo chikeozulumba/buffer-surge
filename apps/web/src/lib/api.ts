@@ -45,7 +45,19 @@ async function putJson<T extends z.ZodType>(
   return schema.parse(await res.json());
 }
 
+/** POST with no body; resolves on 2xx, throws ApiError otherwise. */
+async function post(path: string): Promise<void> {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw new ApiError(res.status, `POST ${path} → ${res.status}`);
+}
+
 export const api = {
+  /** "Sync now": queue a read of the user's Buffer posts. */
+  syncNow: () => post("/api/sync"),
   preferences: () => getJson("/api/preferences", preferencesResponse),
   savePreferences: (body: PreferencesUpdate) =>
     putJson("/api/preferences", body, preferencesResponse),

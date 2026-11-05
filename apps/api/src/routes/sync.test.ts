@@ -1,0 +1,67 @@
+import { schema } from "@surge/db";
+import { eq, inArray } from "drizzle-orm";
+import { setupServer } from "msw/node";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BUFFER_ACCOUNT, bufferHandlers } from "../fixtures/buffer.ts";
+import { createTestApp, signIn } from "../test-utils.ts";
+
+const OWNER = { ...BUFFER_ACCOUNT, id: "buf_sync_owner", email: "owner@sync-test.surge.dev" };
+const server = setupServer();
+const requested: [string, string][] = [];
+const { app, db, sql } = createTestApp({
+  requestSync: async (connectionId, jobId) => {
+    requested.push([connectionId, jobId]);
+  },
+});
+let cookie = "";
+
+beforeAll(async () => {
+  server.listen({ onUnhandledRequest: "error" });
+  await db.delete(schema.user).where(inArray(schema.user.email, [OWNER.email]));
+  server.resetHandlers(...bufferHandlers({ tokenRequests: [], graphql: [] }, OWNER));
+  cookie = (await signIn(app)).header();
+});
+afterAll(async () => {
+  server.close();
+  await db.delete(schema.user).where(inArray(schema.user.email, [OWNER.email]));
+  await sql.end();
+});
+
+const sync = (c = cookie) => app.request("/api/sync", { method: "POST", headers: { cookie: c } });
+
+describe("POST /api/sync", () => {
+  it("queues a manual sync for the user's Buffer connection, once per window", async () => {
+    expect((await sync()).status).toBe(202);
+    expect((await sync()).status).toBe(202);
+    const [user] = await db.select().from(schema.user).where(eq(schema.user.email, OWNER.email));
+    const [account] = await db
+      .select()
+      .from(schema.account)
+      .where(eq(schema.account.userId, user?.id ?? ""));
+    expect(requested).toHaveLength(2);
+    expect(requested[0]?.[0]).toBe(account?.id);
+    expect(requested[0]?.[1]).toMatch(new RegExp(`^manual-${account?.id}-w\\d+$`));
+    // Same window, same job id: BullMQ keeps one job.
+    expect(requested[1]?.[1]).toBe(requested[0]?.[1]);
+  });
+
+  it("refuses while the Buffer grant needs reconnecting", async () => {
+    const [user] = await db.select().from(schema.user).where(eq(schema.user.email, OWNER.email));
+    const [account] = await db
+      .select()
+      .from(schema.account)
+      .where(eq(schema.account.userId, user?.id ?? ""));
+    await db
+      .insert(schema.bufferSyncState)
+      .values({ accountId: account?.id ?? "", userId: user?.id ?? "", status: "reauth_required" })
+      .onConflictDoUpdate({
+        target: schema.bufferSyncState.accountId,
+        set: { status: "reauth_required" },
+      });
+    expect((await sync()).status).toBe(409);
+  });
+
+  it("needs a session", async () => {
+    expect((await sync("")).status).toBe(401);
+  });
+});

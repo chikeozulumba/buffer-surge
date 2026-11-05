@@ -289,6 +289,8 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
   await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+  // Not clicked here: it would queue a real buffer-sync job with the fixture tokens.
+  await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
   // The same post on two channels is one row, naming both.
   const tour = page.getByRole("listitem").filter({ hasText: "Studio tour" });
   await expect(tour).toHaveCount(1);

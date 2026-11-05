@@ -13,7 +13,14 @@ export const QUEUES = {
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
-export const bufferSyncPayload = z.object({ connectionId: z.string().min(1) });
+export const bufferSyncPayload = z.object({
+  connectionId: z.string().min(1),
+  /** "Sync now" from the posts page: runs even when the cadence says it isn't due. */
+  manual: z.boolean().optional(),
+});
+
+/** Manual syncs per connection are capped to one per window (Buffer's API budget). */
+export const MANUAL_SYNC_WINDOW_MS = 2 * 60 * 1000;
 export type BufferSyncPayload = z.infer<typeof bufferSyncPayload>;
 
 export const metricSnapshotPayload = z.object({

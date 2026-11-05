@@ -1,4 +1,9 @@
-import { type ForecastPayload, QUEUES, type TrendsKeywordPayload } from "@surge/shared";
+import {
+  type BufferSyncPayload,
+  type ForecastPayload,
+  QUEUES,
+  type TrendsKeywordPayload,
+} from "@surge/shared";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import type { TrendsDeps } from "./routes/trends.ts";
@@ -16,6 +21,24 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     connection: redis,
     ...(opts.prefix ? { prefix: opts.prefix } : {}),
   });
+  const syncs = new Queue<BufferSyncPayload>(QUEUES.bufferSync, {
+    connection: redis,
+    ...(opts.prefix ? { prefix: opts.prefix } : {}),
+  });
+  /** "Sync now": a manual buffer-sync job (same retry options as scheduled ones). */
+  async function requestSync(connectionId: string, jobId: string) {
+    await syncs.add(
+      "sync",
+      { connectionId, manual: true },
+      {
+        jobId,
+        attempts: 3,
+        backoff: { type: "exponential", delay: 60_000 },
+        removeOnComplete: { age: 24 * 3600, count: 1000 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    );
+  }
   /** Re-forecast posts (e.g. after the user changes target countries). */
   async function refreshForecasts(postIds: string[]) {
     const at = Date.now();
@@ -49,8 +72,9 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     redis,
     queue,
     refreshForecasts,
+    requestSync,
     async close() {
-      await Promise.all([queue.close(), forecasts.close()]);
+      await Promise.all([queue.close(), forecasts.close(), syncs.close()]);
       redis.disconnect();
     },
   };

@@ -41,12 +41,19 @@ def dotenv(path: Path) -> dict[str, str]:
 
 
 # The repository's .env (services/ml/surge_ml → repo root), as the Node apps read it.
-REPO_ENV = Path(__file__).resolve().parents[3] / ".env"
+def repo_env(file: Path) -> Path | None:
+    """The monorepo's .env (services/ml/surge_ml/settings.py → repo root), or None when the
+    package isn't inside the repo (the Docker image copies it to /app/surge_ml)."""
+    parents = file.resolve().parents
+    return parents[3] / ".env" if len(parents) > 3 else None
+
+
+REPO_ENV = repo_env(Path(__file__))
 
 
 def load_settings(env: dict[str, str] | None = None) -> Settings:
     # Real environment variables win; the repo .env fills the gaps (local dev).
-    e = {**dotenv(REPO_ENV), **os.environ} if env is None else env
+    e = {**(dotenv(REPO_ENV) if REPO_ENV else {}), **os.environ} if env is None else env
     mode = e.get("SURGE_LLM_MODE", "offline")
     if mode not in ("offline", "live"):
         raise SettingsError("SURGE_LLM_MODE must be 'offline' or 'live'")

@@ -168,3 +168,11 @@ def test_settings_fill_gaps_from_the_repo_env(tmp_path, monkeypatch):
     assert s.load_settings().database_url == "postgres://x@localhost:5433/surge"
     monkeypatch.setenv("DATABASE_URL", "postgres://real/env")
     assert s.load_settings().database_url == "postgres://real/env"  # the environment wins
+
+
+def test_repo_env_is_optional_outside_the_repo():
+    from surge_ml.settings import repo_env
+
+    # The Docker image: /app/surge_ml/settings.py has no repo root above it.
+    assert repo_env(Path("/app/surge_ml/settings.py")) is None
+    assert repo_env(Path("/r/services/ml/surge_ml/settings.py")) == Path("/r/.env")

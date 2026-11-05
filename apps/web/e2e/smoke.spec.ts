@@ -392,6 +392,32 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await shot(page, "settings");
   await page.goto("/exports");
   await expect(page).toHaveTitle("Exports · forecast");
+  // The date fields open a themed calendar; picking a day updates the download links.
+  const csv = page.getByRole("link", { name: "Download CSV" });
+  const initialFrom = new URL((await csv.getAttribute("href")) ?? "", "https://x").searchParams.get(
+    "from",
+  );
+  await page.getByLabel("From").click();
+  const calendar = page.locator(".surge-datepicker");
+  await expect(calendar).toBeVisible();
+  await shot(page, "exports-calendar");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await shot(page, "exports-calendar-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+  await calendar.getByRole("button", { name: "Previous month" }).click();
+  await calendar
+    .locator(".react-datepicker__day--001:not(.react-datepicker__day--outside-month)")
+    .click();
+  await expect(calendar).toBeHidden();
+  // The calendar opened on the current "From" month; the day picked is the 1st of the one before.
+  const [y, m] = (initialFrom ?? "").split("-").map(Number);
+  const prev = new Date(y ?? 0, (m ?? 1) - 2, 1);
+  const firstDay = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}-01`;
+  await expect(csv).toHaveAttribute("href", new RegExp(`from=${firstDay}&`));
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download CSV" }).click();
   const file = await (await download).path();

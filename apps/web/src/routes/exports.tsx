@@ -7,8 +7,8 @@ import {
 import type { ChannelSummary } from "@surge/shared/posts";
 import { button, card, field, input } from "@surge/ui";
 import { useId, useState } from "react";
+import { DateField, dateToDay, dayToDate } from "@/components/DateField";
 import { IconExports } from "@/components/icons";
-import { TextField } from "@/components/TextField";
 import { PageHeader } from "@/components/ui";
 import { serviceName } from "@/lib/format";
 
@@ -73,20 +73,20 @@ export function ExportsPage({ channels }: { channels: ChannelSummary[] }) {
       />
       <section className={card()}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <TextField
+          <DateField
             error={error}
             label="From"
-            max={to || undefined}
-            onChange={(e) => setFrom(e.target.value)}
-            type="date"
-            value={from}
+            maxDate={dayToDate(to)}
+            onChange={(d) => setFrom(dateToDay(d))}
+            range={{ role: "start", start: dayToDate(from), end: dayToDate(to) }}
+            value={dayToDate(from)}
           />
-          <TextField
+          <DateField
             label="To"
-            min={from}
-            onChange={(e) => setTo(e.target.value)}
-            type="date"
-            value={to}
+            minDate={dayToDate(from)}
+            onChange={(d) => setTo(dateToDay(d))}
+            range={{ role: "end", start: dayToDate(from), end: dayToDate(to) }}
+            value={dayToDate(to)}
           />
           <Select label="Channel" onChange={setChannelId} value={channelId}>
             <option value="">All channels</option>

@@ -1,0 +1,204 @@
+/* react-datepicker on the Surge tokens. The library's stylesheet handles
+   layout; this restyles it: a paper popover, the app's header, and days that
+   change fill (not borders) on hover, selection and range. Every colour is a
+   theme token, so light, dark and pitch black follow <html data-theme>. */
+
+.surge-datepicker-popper {
+  z-index: 40;
+}
+
+.surge-datepicker.react-datepicker {
+  display: flex;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-tile);
+  box-shadow:
+    0 10px 15px -3px rgb(15 23 42 / 0.1),
+    0 4px 6px -4px rgb(15 23 42 / 0.1);
+  padding: 12px;
+  animation: var(--animate-menu-in);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surge-datepicker.react-datepicker {
+    animation: none;
+  }
+}
+
+.surge-datepicker .react-datepicker__header {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.surge-datepicker .react-datepicker__month {
+  margin: 0;
+}
+
+.surge-datepicker .react-datepicker__day-names,
+.surge-datepicker .react-datepicker__week {
+  display: flex;
+}
+.surge-datepicker .react-datepicker__week + .react-datepicker__week {
+  margin-top: 2px;
+}
+
+.surge-datepicker .react-datepicker__day-name {
+  width: 38px;
+  margin: 0;
+  color: var(--color-ink-3);
+  font-size: var(--text-xs);
+  line-height: 28px;
+}
+
+.surge-datepicker .react-datepicker__day {
+  width: 38px;
+  margin: 0;
+  line-height: 36px;
+  color: var(--color-ink);
+  border-radius: var(--radius-control-sm);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s ease-out;
+}
+
+.surge-datepicker .react-datepicker__day:not([aria-disabled="true"]):hover {
+  background: var(--color-fill-hover);
+  border-radius: var(--radius-control-sm);
+}
+
+.surge-datepicker .react-datepicker__day--outside-month {
+  color: var(--color-ink-3);
+  opacity: 0.6;
+}
+
+.surge-datepicker .react-datepicker__day--today {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.surge-datepicker .react-datepicker__day--disabled,
+.surge-datepicker .react-datepicker__day--disabled:hover {
+  color: var(--color-ink-3);
+  opacity: 0.35;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+/* Keyboard focus: the focus halo, not a fill that reads as "selected". */
+.surge-datepicker .react-datepicker__day--keyboard-selected {
+  background: transparent;
+  box-shadow: var(--shadow-focus);
+}
+
+.surge-datepicker .react-datepicker__day--in-range,
+.surge-datepicker .react-datepicker__day--in-selecting-range:not(.react-datepicker__day--in-range),
+.surge-datepicker
+  .react-datepicker__month--selecting-range
+  .react-datepicker__day--in-range:not(.react-datepicker__day--in-selecting-range) {
+  background: var(--color-highlight);
+  color: var(--color-ink);
+  border-radius: var(--radius-control-sm);
+}
+
+.surge-datepicker .react-datepicker__day--selected,
+.surge-datepicker .react-datepicker__day--range-start,
+.surge-datepicker .react-datepicker__day--range-end,
+.surge-datepicker .react-datepicker__day--selecting-range-start,
+.surge-datepicker .react-datepicker__day--selecting-range-end,
+.surge-datepicker .react-datepicker__day--selected:not([aria-disabled="true"]):hover,
+.surge-datepicker .react-datepicker__day--range-start:not([aria-disabled="true"]):hover,
+.surge-datepicker .react-datepicker__day--range-end:not([aria-disabled="true"]):hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+
+/* Time list (date-and-time fields). */
+.surge-datepicker .react-datepicker__time-container {
+  border-left: 1px solid var(--color-line);
+  margin-left: 12px;
+  padding-left: 8px;
+  width: 96px;
+}
+.surge-datepicker .react-datepicker__header--time {
+  padding: 0 0 8px;
+}
+.surge-datepicker .react-datepicker-time__header {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  color: var(--color-pitch);
+  line-height: 32px;
+}
+.surge-datepicker .react-datepicker__time-container .react-datepicker__time {
+  background: transparent;
+}
+.surge-datepicker
+  .react-datepicker__time-container
+  .react-datepicker__time
+  .react-datepicker__time-box {
+  width: 100%;
+}
+/* Matches the library's long selector, so no !important is needed. */
+.surge-datepicker
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item {
+  height: auto;
+  padding: 6px 8px;
+  border-radius: var(--radius-control-sm);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.surge-datepicker
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item:hover {
+  background: var(--color-fill-hover);
+}
+.surge-datepicker
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item--selected,
+.surge-datepicker
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item--selected:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+.surge-datepicker
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item--disabled {
+  color: var(--color-ink-3);
+  opacity: 0.4;
+}
+
+.surge-datepicker .react-datepicker__aria-live {
+  position: absolute;
+  clip-path: circle(0);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* A range reads as one band: in-range days join up, rounded only at its
+   ends and at the edges of each week. */
+.surge-datepicker .react-datepicker__day.react-datepicker__day--in-range {
+  border-radius: 0;
+}
+.surge-datepicker .react-datepicker__day.react-datepicker__day--in-range:first-child,
+.surge-datepicker .react-datepicker__day.react-datepicker__day--range-start {
+  border-top-left-radius: var(--radius-control-sm);
+  border-bottom-left-radius: var(--radius-control-sm);
+}
+.surge-datepicker .react-datepicker__day.react-datepicker__day--in-range:last-child,
+.surge-datepicker .react-datepicker__day.react-datepicker__day--range-end {
+  border-top-right-radius: var(--radius-control-sm);
+  border-bottom-right-radius: var(--radius-control-sm);
+}

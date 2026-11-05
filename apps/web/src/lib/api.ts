@@ -1,5 +1,10 @@
 import type { CountryCode } from "@surge/shared/countries";
-import { type CreateForecastRequest, postForecastResponse } from "@surge/shared/forecasts";
+import {
+  type CreateForecastRequest,
+  createForecastResponse,
+  forecastRequestStatus,
+  postForecastResponse,
+} from "@surge/shared/forecasts";
 import {
   channelsResponse,
   type PostsQuery,
@@ -49,6 +54,22 @@ async function putJson<T extends z.ZodType>(
   return schema.parse(await res.json());
 }
 
+/** POST JSON and validate the JSON reply. */
+async function postJson<T extends z.ZodType>(
+  path: string,
+  body: unknown,
+  schema: T,
+): Promise<z.infer<T>> {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new ApiError(res.status, `POST ${path} → ${res.status}`);
+  return schema.parse(await res.json());
+}
+
 /** POST (optionally JSON); resolves on 2xx, throws ApiError otherwise. */
 async function post(path: string, body?: unknown): Promise<void> {
   const res = await fetch(path, {
@@ -66,9 +87,17 @@ async function post(path: string, body?: unknown): Promise<void> {
 export const api = {
   /** "Sync now": queue a read of the user's Buffer posts. */
   syncNow: () => post("/api/sync"),
+  /** Re-make a post's default forecast. */
+  refreshForecast: (postId: string) =>
+    post(`/api/posts/${encodeURIComponent(postId)}/forecast/refresh`),
   /** Ask for a forecast with a timeline and sources; it's made in the background. */
   createForecast: (postId: string, body: CreateForecastRequest) =>
-    post(`/api/posts/${encodeURIComponent(postId)}/forecasts`, body),
+    postJson(`/api/posts/${encodeURIComponent(postId)}/forecasts`, body, createForecastResponse),
+  forecastRequest: (postId: string, jobId: string) =>
+    getJson(
+      `/api/posts/${encodeURIComponent(postId)}/forecasts/requests/${encodeURIComponent(jobId)}`,
+      forecastRequestStatus,
+    ),
   saveRecheck: (body: RecheckSettings) =>
     putJson("/api/preferences/recheck", body, preferencesResponse),
   preferences: () => getJson("/api/preferences", preferencesResponse),

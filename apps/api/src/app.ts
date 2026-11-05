@@ -7,7 +7,7 @@ import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { postsRoutes } from "./routes/posts.ts";
 import { preferencesRoutes, type RefreshForecasts } from "./routes/preferences.ts";
-import { type RequestForecast, requestRoutes } from "./routes/requests.ts";
+import { type ForecastJobState, type RequestForecast, requestRoutes } from "./routes/requests.ts";
 import { type RequestSync, syncRoutes } from "./routes/sync.ts";
 import { type TrendsDeps, trendsRoutes } from "./routes/trends.ts";
 
@@ -27,6 +27,7 @@ export function createApp({
   refreshForecasts = async () => {},
   requestSync = async () => {},
   requestForecast = async () => {},
+  forecastJobState = async () => null,
   log = true,
 }: {
   auth: Auth;
@@ -35,6 +36,7 @@ export function createApp({
   refreshForecasts?: RefreshForecasts;
   requestSync?: RequestSync;
   requestForecast?: RequestForecast;
+  forecastJobState?: ForecastJobState;
   log?: boolean;
 }) {
   const app = new Hono<AppEnv>().basePath("/api");
@@ -72,7 +74,7 @@ export function createApp({
   };
   app.route("/", preferencesRoutes(db, refreshForecasts, syncUser));
   app.route("/", syncRoutes(db, requestSync));
-  app.route("/", requestRoutes(db, requestForecast));
+  app.route("/", requestRoutes(db, requestForecast, forecastJobState));
   app.route("/", trendsRoutes(db, trends));
 
   return app;

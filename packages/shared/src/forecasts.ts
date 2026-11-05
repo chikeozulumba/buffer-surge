@@ -56,6 +56,18 @@ export const createForecastRequest = z.object({
 });
 export type CreateForecastRequest = z.infer<typeof createForecastRequest>;
 
+export const createForecastResponse = z.object({ status: z.literal("queued"), jobId: z.string() });
+
+/** Where a requested forecast is: so the page can say when it's done, or why it failed. */
+export const forecastRequestStatus = z.object({
+  state: z.enum(["queued", "running", "done", "skipped", "failed", "unknown"]),
+  /** The new forecast, once done. */
+  forecastId: z.string().nullable(),
+  /** For skipped or failed requests: what to tell the user. */
+  message: z.string().nullable(),
+});
+export type ForecastRequestStatus = z.infer<typeof forecastRequestStatus>;
+
 export const forecastDay = z.object({
   day: z.number().int().min(0).max(30),
   p10: z.number(),

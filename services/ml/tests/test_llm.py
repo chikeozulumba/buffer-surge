@@ -149,3 +149,22 @@ def test_live_mode_requires_both_keys():
         {"SURGE_LLM_MODE": "live", "ANTHROPIC_API_KEY": "a", "OPENROUTER_API_KEY": "b"}
     )
     assert s.llm_mode == "live"
+
+
+def test_settings_fill_gaps_from_the_repo_env(tmp_path, monkeypatch):
+    from surge_ml import settings as s
+
+    env = tmp_path / ".env"
+    env.write_text(
+        '# local\nDATABASE_URL="postgres://x@localhost:5433/surge"\nSURGE_EMBEDDER=hash\n'
+    )
+    assert s.dotenv(env) == {
+        "DATABASE_URL": "postgres://x@localhost:5433/surge",
+        "SURGE_EMBEDDER": "hash",
+    }
+    monkeypatch.setattr(s, "REPO_ENV", env)
+    monkeypatch.setenv("SURGE_EMBEDDER", "hash")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert s.load_settings().database_url == "postgres://x@localhost:5433/surge"
+    monkeypatch.setenv("DATABASE_URL", "postgres://real/env")
+    assert s.load_settings().database_url == "postgres://real/env"  # the environment wins

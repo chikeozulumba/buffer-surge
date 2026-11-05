@@ -1,5 +1,6 @@
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 LlmMode = Literal["offline", "live"]
@@ -25,8 +26,27 @@ class SettingsError(ValueError):
     pass
 
 
+def dotenv(path: Path) -> dict[str, str]:
+    """KEY=value lines from a .env file (comments and blanks skipped)."""
+    out: dict[str, str] = {}
+    if not path.is_file():
+        return out
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        out[key.strip()] = value.strip().strip('"').strip("'")
+    return out
+
+
+# The repository's .env (services/ml/surge_ml → repo root), as the Node apps read it.
+REPO_ENV = Path(__file__).resolve().parents[3] / ".env"
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
-    e = dict(os.environ) if env is None else env
+    # Real environment variables win; the repo .env fills the gaps (local dev).
+    e = {**dotenv(REPO_ENV), **os.environ} if env is None else env
     mode = e.get("SURGE_LLM_MODE", "offline")
     if mode not in ("offline", "live"):
         raise SettingsError("SURGE_LLM_MODE must be 'offline' or 'live'")

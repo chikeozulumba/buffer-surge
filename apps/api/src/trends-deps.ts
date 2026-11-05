@@ -49,6 +49,12 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
       removeOnFail: { age: 7 * 24 * 3600 },
     });
   }
+  /** A requested forecast's state (for the page's progress). */
+  async function forecastJobState(jobId: string) {
+    const job = await forecasts.getJob(jobId);
+    if (!job) return null;
+    return { state: await job.getState(), failedReason: job.failedReason, result: job.returnvalue };
+  }
   /** Re-forecast posts (e.g. after the user changes target countries). */
   async function refreshForecasts(postIds: string[]) {
     const at = Date.now();
@@ -84,6 +90,7 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     refreshForecasts,
     requestSync,
     requestForecast,
+    forecastJobState,
     async close() {
       await Promise.all([queue.close(), forecasts.close(), syncs.close()]);
       redis.disconnect();

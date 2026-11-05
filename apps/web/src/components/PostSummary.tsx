@@ -1,7 +1,7 @@
 import { type CountryCode, countryName } from "@surge/shared/countries";
 import type { PostForecastResponse } from "@surge/shared/forecasts";
 import type { PostSummary } from "@surge/shared/posts";
-import { card, cardTitle } from "@surge/ui";
+import { button, card, cardTitle } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { ChannelAvatar, StatusPill } from "./posts";
 import { ServiceIcon } from "./ServiceIcon";
 import { Spinner } from "./ui";
+import { toast } from "./ui/sonner";
 
 /** One country's trend fit as a doughnut: a single value against a full ring. */
 export function FitDoughnut({ fit, label }: { fit: number | null; label: string }) {
@@ -47,6 +48,41 @@ export function FitDoughnut({ fit, label }: { fit: number | null; label: string 
         {pct === null ? "—" : `${pct}%`}
       </text>
     </svg>
+  );
+}
+
+/** For forecasts made before trend fit existed: ask for a fresh one. */
+function UpdateForecast({ postId }: { postId: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "queued">("idle");
+  async function update() {
+    setState("busy");
+    try {
+      await api.refreshForecast(postId);
+      cache.delete(postId);
+      setState("queued");
+    } catch {
+      setState("idle");
+      toast.error("Couldn't update the forecast", { description: "Try again in a moment." });
+    }
+  }
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-tile bg-fill px-3 py-2 text-ink-2 text-xs">
+      <span className="min-w-0 flex-1">
+        {state === "queued"
+          ? "Updating: the new forecast appears here in a minute or two."
+          : "This forecast was made before trend fit was added."}
+      </span>
+      {state !== "queued" && (
+        <button
+          className={button({ size: "xs", variant: "outline" })}
+          disabled={state === "busy"}
+          onClick={update}
+          type="button"
+        >
+          {state === "busy" ? <Spinner /> : "Update forecast"}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -155,6 +191,7 @@ export function PostSummaryPanel({
           How closely this post matches what's trending in each of your countries right now. Buffer
           doesn't report results by country.
         </p>
+        {forecast && !hasScores && <UpdateForecast postId={post.id} />}
         <ul className="grid grid-cols-2 gap-x-2 gap-y-4">
           {targetCountries.map((code) => {
             const s = scores.get(code);
@@ -164,13 +201,15 @@ export function PostSummaryPanel({
                 <FitDoughnut fit={forecast && s ? s.fit : null} label={name} />
                 <span className="mt-1 font-semibold text-sm">{name}</span>
                 <span className="line-clamp-2 text-ink-3 text-xs">
-                  {!forecast || !hasScores
+                  {!forecast
                     ? "Waiting for a forecast"
-                    : s?.term
-                      ? `“${s.term}”`
-                      : s
-                        ? "No matching trend"
-                        : "No trends yet"}
+                    : !hasScores
+                      ? "Not in this forecast"
+                      : s?.term
+                        ? `“${s.term}”`
+                        : s
+                          ? "No matching trend"
+                          : "No trends yet"}
                 </span>
               </li>
             );

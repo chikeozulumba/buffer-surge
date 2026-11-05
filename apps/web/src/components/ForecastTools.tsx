@@ -474,7 +474,9 @@ export function ForecastsSection({ post, data }: { post: PostDetail; data: PostF
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [waiting, setWaiting] = useState<{ since: number; label: string } | null>(null);
+  const [waiting, setWaiting] = useState<{ jobId: string; since: number; label: string } | null>(
+    null,
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
@@ -485,33 +487,56 @@ export function ForecastsSection({ post, data }: { post: PostDetail; data: PostF
   ];
   const selected = list.find((f) => f.id === selectedId) ?? list[0] ?? null;
 
-  // A requested forecast arrives in the background: reload until it's here.
+  // A requested forecast is made in the background: follow its job until it's
+  // done (then show it) or fails (then say so).
   useEffect(() => {
     if (!waiting) return;
-    const arrived = data.forecasts.find(
-      (f) => f.requestedBy === "user" && Date.parse(f.createdAt) >= waiting.since - 5000,
-    );
-    if (arrived) {
-      setWaiting(null);
-      setSelectedId(arrived.id);
-      toast.success(`${forecastTitle(arrived)} ready`);
-      return;
-    }
-    if (Date.now() - waiting.since > 3 * 60_000) {
-      setWaiting(null);
-      toast("Still working on it", {
-        description: "The forecast will appear here when it's done.",
-      });
-      return;
-    }
-    timer.current = setTimeout(() => void router.invalidate(), 4000);
-  }, [waiting, data.forecasts, router]);
+    let stop = false;
+    const tick = async () => {
+      if (stop) return;
+      const age = Date.now() - waiting.since;
+      try {
+        const s = await api.forecastRequest(post.id, waiting.jobId);
+        if (stop) return;
+        if (s.state === "done") {
+          await router.invalidate();
+          setWaiting(null);
+          if (s.forecastId) setSelectedId(s.forecastId);
+          toast.success(`${waiting.label} ready`);
+          return;
+        }
+        if (
+          s.state === "failed" ||
+          s.state === "skipped" ||
+          (s.state === "unknown" && age > 20_000)
+        ) {
+          setWaiting(null);
+          toast.error(`Couldn't make the ${waiting.label}`, {
+            description: s.message ?? "The request was lost. Try again in a moment.",
+          });
+          return;
+        }
+      } catch {}
+      if (age > 3 * 60_000) {
+        setWaiting(null);
+        toast("Still working on it", {
+          description: "The forecast will appear here when it's done.",
+        });
+        return;
+      }
+      timer.current = setTimeout(tick, 3000);
+    };
+    timer.current = setTimeout(tick, 1500);
+    return () => {
+      stop = true;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [waiting, post.id, router]);
 
   async function create(req: CreateForecastRequest) {
     try {
-      const since = Date.now();
-      await api.createForecast(post.id, req);
-      setWaiting({ since, label: `${horizonLabel(req.horizonDays)} forecast` });
+      const { jobId } = await api.createForecast(post.id, req);
+      setWaiting({ jobId, since: Date.now(), label: `${horizonLabel(req.horizonDays)} forecast` });
     } catch {
       toast.error("Couldn't start the forecast", { description: "Try again in a moment." });
     }

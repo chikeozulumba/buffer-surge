@@ -147,6 +147,20 @@ describe("/api/preferences", () => {
     }
   });
 
+  it("re-makes one post's default forecast on request", async () => {
+    const res = await app.request(`/api/posts/${ids.draft}/forecast/refresh`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(res.status).toBe(202);
+    expect(refreshed).toEqual([[ids.draft]]);
+    const bad = await app.request("/api/posts/not-a-uuid/forecast/refresh", {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(bad.status).toBe(404);
+  });
+
   it("needs a session", async () => {
     expect((await app.request("/api/preferences")).status).toBe(401);
   });

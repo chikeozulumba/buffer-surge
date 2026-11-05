@@ -45,6 +45,19 @@ export function preferencesRoutes(
     recheck: recheckOf(row),
   });
 
+  // Re-make a post's default forecast (e.g. one made before trend fit existed).
+  app.post("/posts/:id/forecast/refresh", async (c) => {
+    const id = c.req.param("id");
+    const [post] = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(and(eq(posts.id, id), eq(posts.userId, c.var.user.id), isNull(posts.deletedAt)))
+      .catch(() => []);
+    if (!post) return c.json({ error: "not found" }, 404);
+    await refresh([post.id]);
+    return c.json({ status: "queued" }, 202);
+  });
+
   app.get("/preferences", async (c) => {
     const [row] = await db.select().from(prefs).where(eq(prefs.userId, c.var.user.id));
     return c.json(respond(row));

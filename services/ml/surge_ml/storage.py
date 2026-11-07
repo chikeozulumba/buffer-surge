@@ -61,21 +61,12 @@ UNUSED_SUFFIXES = (".onnx", ".onnx_data")
 
 
 def prune_hf_cache(hub: Path) -> int:
-    """Free space in the Hugging Face cache: revisions no ref points to any more
-    (an older model version), and ONNX weights this service never loads. Returns
-    bytes freed."""
+    """Free space in the Hugging Face cache: every revision but main (older versions,
+    refs/pr conversions), and ONNX weights this service never loads. Plain file
+    operations, so it works without huggingface_hub installed. Returns bytes freed."""
     if not hub.is_dir():
         return 0
-    from huggingface_hub import scan_cache_dir
-
-    info = scan_cache_dir(hub)
     freed = 0
-    detached = [r.commit_hash for repo in info.repos for r in repo.revisions if not r.refs]
-    if detached:
-        strategy = info.delete_revisions(*detached)
-        freed += strategy.expected_freed_size
-        strategy.execute()
-        info = scan_cache_dir(hub)
     # Other revisions (e.g. refs/pr/N, where transformers fetches a converted
     # model.safetensors): the model loads from the main snapshot, so drop the rest
     # and any blob only they use, wherever blobs are kept.

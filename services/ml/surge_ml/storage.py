@@ -76,6 +76,32 @@ def prune_hf_cache(hub: Path) -> int:
         freed += strategy.expected_freed_size
         strategy.execute()
         info = scan_cache_dir(hub)
+    # Other revisions (e.g. refs/pr/N, where transformers fetches a converted
+    # model.safetensors): the model loads from the main snapshot, so drop the rest
+    # and any blob only they use, wherever blobs are kept.
+    for repo_dir in hub.glob("models--*"):
+        main = repo_dir / "refs" / "main"
+        snapshots = repo_dir / "snapshots"
+        if not main.is_file() or not snapshots.is_dir():
+            continue
+        keep = main.read_text().strip()
+        kept_blobs = {p.resolve() for p in (snapshots / keep).rglob("*") if p.is_symlink()}
+        for snap in snapshots.iterdir():
+            if snap.name == keep or not snap.is_dir():
+                continue
+            for link in snap.rglob("*"):
+                try:
+                    blob = link.resolve()
+                    if link.is_symlink() and blob.is_file() and blob not in kept_blobs:
+                        freed += blob.stat().st_size
+                        blob.unlink()
+                except OSError:
+                    continue
+            shutil.rmtree(snap, ignore_errors=True)
+        for ref in (repo_dir / "refs").rglob("*"):
+            if ref.is_file() and ref != main and ref.read_text().strip() != keep:
+                ref.unlink(missing_ok=True)
+
     # ONNX weights: follow each snapshot link to its blob, wherever the cache keeps
     # blobs (per repo, or shared under hub/blobs), and remove both.
     for link in hub.glob("models--*/snapshots/*/**/*"):

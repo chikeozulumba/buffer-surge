@@ -88,3 +88,29 @@ def test_onnx_blobs_in_a_shared_blob_store_are_removed(tmp_path: Path):
     assert prune_hf_cache(hub) == 200
     assert (shared / "w").exists() and not (shared / "o").exists()
     assert (snap / "pytorch_model.bin").exists()
+
+
+def test_other_revisions_and_their_blobs_are_removed(tmp_path: Path):
+    hub = tmp_path / "hub"
+    repo = hub / "models--BAAI--bge-m3"
+    main, pr = "d" * 40, "e" * 40
+    (repo / "refs" / "pr").mkdir(parents=True)
+    (repo / "refs" / "main").write_text(main)
+    (repo / "refs" / "pr" / "102").write_text(pr)  # where transformers found safetensors
+    shared = hub / "blobs"
+    shared.mkdir()
+    for name, size in (("bin", 300), ("st", 300), ("cfg", 5)):
+        (shared / name).write_bytes(b"x" * size)
+    for rev, files in (
+        (main, {"pytorch_model.bin": "bin", "config.json": "cfg"}),
+        (pr, {"model.safetensors": "st", "config.json": "cfg"}),
+    ):
+        snap = repo / "snapshots" / rev
+        snap.mkdir(parents=True)
+        for fname, blob in files.items():
+            (snap / fname).symlink_to(os.path.relpath(shared / blob, snap))
+
+    assert prune_hf_cache(hub) == 300
+    assert not (shared / "st").exists()
+    assert (shared / "bin").exists() and (shared / "cfg").exists()  # shared with main: kept
+    assert not (repo / "snapshots" / pr).exists() and not (repo / "refs" / "pr" / "102").exists()

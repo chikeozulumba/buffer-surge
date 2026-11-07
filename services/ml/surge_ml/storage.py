@@ -57,6 +57,42 @@ def remove_incomplete_downloads(hf_home: Path) -> int:
     return freed
 
 
+UNUSED_SUFFIXES = (".onnx", ".onnx_data")
+
+
+def prune_hf_cache(hub: Path) -> int:
+    """Free space in the Hugging Face cache: revisions no ref points to any more
+    (an older model version), and ONNX weights this service never loads. Returns
+    bytes freed."""
+    if not hub.is_dir():
+        return 0
+    from huggingface_hub import scan_cache_dir
+
+    info = scan_cache_dir(hub)
+    freed = 0
+    detached = [r.commit_hash for repo in info.repos for r in repo.revisions if not r.refs]
+    if detached:
+        strategy = info.delete_revisions(*detached)
+        freed += strategy.expected_freed_size
+        strategy.execute()
+        info = scan_cache_dir(hub)
+    for repo in info.repos:
+        for rev in repo.revisions:
+            for f in rev.files:
+                if not f.file_name.endswith(UNUSED_SUFFIXES):
+                    continue
+                for p in (f.file_path, f.blob_path):
+                    try:
+                        if p.is_file() and not p.is_symlink():
+                            freed += p.stat().st_size
+                        p.unlink(missing_ok=True)
+                    except OSError:
+                        continue
+    if freed:
+        log.info("freed %.0f MB from the model cache", freed / 1e6)
+    return freed
+
+
 def size_of(path: Path) -> int:
     if path.is_file():
         return path.stat().st_size
@@ -91,6 +127,7 @@ def housekeeping(root: Path, hf_home: Path | None) -> None:
     try:
         if hf_home:
             remove_incomplete_downloads(hf_home)
+            prune_hf_cache(hf_home / "hub")
         prune_models(root)
         log.info("storage: %s", report(root))
     except OSError as err:

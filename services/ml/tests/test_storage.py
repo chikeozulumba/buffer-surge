@@ -3,7 +3,7 @@ import os
 import time
 from pathlib import Path
 
-from surge_ml.storage import prune_models, remove_incomplete_downloads, report
+from surge_ml.storage import prune_hf_cache, prune_models, remove_incomplete_downloads, report
 
 
 def version(root: Path, name: str, age: int) -> None:
@@ -39,3 +39,31 @@ def test_report_names_the_biggest_entries(tmp_path: Path):
     (tmp_path / "v1" / "day7_q1.txt").write_bytes(b"z" * 2_000_000)
     line = report(tmp_path)
     assert "GB free" in line and "v1 2 MB" in line
+
+
+def cached_file(repo: Path, rev: str, name: str, data: bytes) -> Path:
+    """A file in the standard Hugging Face cache layout: a blob and a snapshot symlink."""
+    blob = repo / "blobs" / f"{name.replace('/', '_')}-{rev}"
+    blob.parent.mkdir(parents=True, exist_ok=True)
+    blob.write_bytes(data)
+    link = repo / "snapshots" / rev / name
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(os.path.relpath(blob, link.parent))
+    return blob
+
+
+def test_hf_cache_drops_onnx_weights_and_old_revisions(tmp_path: Path):
+    hub = tmp_path / "hub"
+    repo = hub / "models--BAAI--bge-m3"
+    current, old = "a" * 40, "b" * 40
+    (repo / "refs").mkdir(parents=True)
+    (repo / "refs" / "main").write_text(current)
+    keep = cached_file(repo, current, "pytorch_model.bin", b"w" * 3000)
+    onnx = cached_file(repo, current, "onnx/model.onnx_data", b"o" * 2000)
+    stale = cached_file(repo, old, "pytorch_model.bin", b"v" * 1000)
+
+    assert prune_hf_cache(hub) == 3000
+    assert keep.exists()
+    assert not onnx.exists() and not stale.exists()
+    assert not (repo / "snapshots" / current / "onnx" / "model.onnx_data").exists()
+    assert (repo / "snapshots" / current / "pytorch_model.bin").exists()

@@ -44,15 +44,25 @@ class HashEmbedder:
         return v / n if n else v
 
 
+MODEL_ID = "BAAI/bge-m3"
+# Files in the model repo this service never loads (ONNX weights; the ColBERT and
+# sparse heads: only dense embeddings are used).
+UNUSED_FILES = ["onnx/*", "*.onnx", "*.onnx_data", "colbert_linear.pt", "sparse_linear.pt"]
+
+
 class BgeM3Embedder:
     """BAAI/bge-m3 dense embeddings via sentence-transformers (the `embeddings` extra)."""
 
     name = "bge-m3"
 
     def __init__(self) -> None:
+        from huggingface_hub import snapshot_download
         from sentence_transformers import SentenceTransformer  # optional dependency
 
-        self._model = SentenceTransformer("BAAI/bge-m3")
+        # Only what the PyTorch model needs: the repo also ships a 2.3 GB ONNX copy
+        # of the weights, which would double the download on a 5 GB volume.
+        path = snapshot_download(MODEL_ID, ignore_patterns=UNUSED_FILES)
+        self._model = SentenceTransformer(path)
 
     def embed(self, texts: list[str]) -> list[Vector]:
         out = self._model.encode(

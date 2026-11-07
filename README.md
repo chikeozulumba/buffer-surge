@@ -203,7 +203,7 @@ pg_restore --no-owner --dbname "$DATABASE_URL" forecast-YYYY-MM-DD.dump
 psql "$DATABASE_URL" -c "SELECT timescaledb_post_restore();"
 ```
 
-**ML volume:** BGE-M3 takes about 2.3 GB of the 5 GB volume (the Hobby plan's maximum). On start the `ml` service removes half-finished downloads, keeps only the current model and the two newest others, and logs a `storage:` line with free space and the biggest entries (`surge_ml/storage.py`); training prunes again after each promotion.
+**ML volume:** BGE-M3 takes about 2.3 GB of the 5 GB volume (the Hobby plan's maximum). The model is downloaded without the repo's 2.3 GB ONNX copy of the weights, which this service never loads. On start the `ml` service removes half-finished downloads, cached ONNX files and model revisions no longer in use, keeps only the current model and the two newest others, and logs a `storage:` line with free space and the biggest entries (`surge_ml/storage.py`); training prunes again after each promotion.
 
 **Error tracking:** set `SENTRY_DSN` on `api`, `worker` and `ml` to report errors to Sentry (off when unset). The API reports unexpected 5xx errors; the workers report jobs only once their retries are used up (a revoked Buffer grant is the user's to fix, so it isn't reported). Cookies, headers, query strings, request bodies and (in Python) local variables are never sent, so post text and tokens stay out.
 

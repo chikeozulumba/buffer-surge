@@ -67,3 +67,24 @@ def test_hf_cache_drops_onnx_weights_and_old_revisions(tmp_path: Path):
     assert not onnx.exists() and not stale.exists()
     assert not (repo / "snapshots" / current / "onnx" / "model.onnx_data").exists()
     assert (repo / "snapshots" / current / "pytorch_model.bin").exists()
+
+
+def test_onnx_blobs_in_a_shared_blob_store_are_removed(tmp_path: Path):
+    # Production's cache keeps blobs under hub/blobs, outside the repo folder.
+    hub = tmp_path / "hub"
+    repo = hub / "models--BAAI--bge-m3"
+    rev = "c" * 40
+    (repo / "refs").mkdir(parents=True)
+    (repo / "refs" / "main").write_text(rev)
+    shared = hub / "blobs"
+    shared.mkdir()
+    (shared / "w").write_bytes(b"w" * 300)
+    (shared / "o").write_bytes(b"o" * 200)
+    snap = repo / "snapshots" / rev
+    (snap / "onnx").mkdir(parents=True)
+    (snap / "pytorch_model.bin").symlink_to(os.path.relpath(shared / "w", snap))
+    (snap / "onnx" / "model.onnx_data").symlink_to(os.path.relpath(shared / "o", snap / "onnx"))
+
+    assert prune_hf_cache(hub) == 200
+    assert (shared / "w").exists() and not (shared / "o").exists()
+    assert (snap / "pytorch_model.bin").exists()

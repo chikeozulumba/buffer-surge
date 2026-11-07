@@ -76,18 +76,21 @@ def prune_hf_cache(hub: Path) -> int:
         freed += strategy.expected_freed_size
         strategy.execute()
         info = scan_cache_dir(hub)
-    for repo in info.repos:
-        for rev in repo.revisions:
-            for f in rev.files:
-                if not f.file_name.endswith(UNUSED_SUFFIXES):
-                    continue
-                for p in (f.file_path, f.blob_path):
-                    try:
-                        if p.is_file() and not p.is_symlink():
-                            freed += p.stat().st_size
-                        p.unlink(missing_ok=True)
-                    except OSError:
-                        continue
+    # ONNX weights: follow each snapshot link to its blob, wherever the cache keeps
+    # blobs (per repo, or shared under hub/blobs), and remove both.
+    for link in hub.glob("models--*/snapshots/*/**/*"):
+        if not link.name.endswith(UNUSED_SUFFIXES):
+            continue
+        try:
+            blob = link.resolve()
+            if blob.is_file() and blob != link:
+                freed += blob.stat().st_size
+                blob.unlink()
+            elif link.is_file() and not link.is_symlink():
+                freed += link.stat().st_size
+            link.unlink(missing_ok=True)
+        except OSError:
+            continue
     if freed:
         log.info("freed %.0f MB from the model cache", freed / 1e6)
     return freed
@@ -116,6 +119,20 @@ def report(root: Path) -> str:
     if hub.is_dir():
         entries += sorted(((size_of(p), p) for p in hub.iterdir()), reverse=True)
     top = ", ".join(f"{p.relative_to(root)} {s / 1e6:.0f} MB" for s, p in entries[:8])
+    hf = root / "hf"
+    if hf.is_dir():
+        files = sorted(
+            ((f.stat().st_size, f) for f in hf.rglob("*") if f.is_file() and not f.is_symlink()),
+            reverse=True,
+        )[:4]
+        links = {
+            link.resolve(): link.name
+            for link in hf.glob("hub/models--*/snapshots/*/**/*")
+            if link.is_symlink()
+        }
+        top += "; largest: " + ", ".join(
+            f"{links.get(f.resolve(), f.name)} {size / 1e6:.0f} MB" for size, f in files
+        )
     return (
         f"{root}: {usage.used / 1e9:.2f} of {usage.total / 1e9:.2f} GB used, "
         f"{usage.free / 1e9:.2f} GB free; {top}"

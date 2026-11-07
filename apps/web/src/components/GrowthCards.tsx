@@ -269,6 +269,7 @@ export function GrowthCards({ data }: { data: PostForecastResponse }) {
   return (
     <section
       aria-label="Post summary"
+      data-tour="growth"
       className="grid auto-rows-fr grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4"
     >
       {cards.map((g) => (

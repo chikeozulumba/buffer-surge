@@ -9,6 +9,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@sentry/node": "11.9.0",
     "@surge/buffer-client": "workspace:*",
     "@surge/db": "workspace:*",
     "@surge/shared": "workspace:*",

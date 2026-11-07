@@ -14,6 +14,7 @@ import { PostSummaryPanel } from "@/components/PostSummary";
 import { groupForecast, groupPosts, PostRow, rangeScale } from "@/components/posts";
 import { StateView } from "@/components/StateView";
 import { SyncButton } from "@/components/SyncButton";
+import { useTour } from "@/components/Tour";
 import { PageHeader, Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
@@ -121,6 +122,8 @@ export function PostsPage({
   const selected = selectedGroup.find((p) => p.id === search.post) ?? selectedGroup[0];
   // One scale for every range bar in the list.
   const scale = rangeScale(groups.map((g) => ({ forecast: groupForecast(g) })));
+  // The tour points at real rows, so it waits until there are some.
+  useTour("posts", posts.length > 0);
   const firstSync = sync.status === "pending" && !sync.lastSucceededAt;
 
   return (
@@ -145,7 +148,7 @@ export function PostsPage({
         <div className={cn(alert("neutral", { compact: true }), "mb-5")}>{sync.lastError}</div>
       )}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2" data-tour="filters">
         <label className="flex items-center gap-2 text-ink-2 text-sm">
           <span className="sr-only">Status</span>
           <select
@@ -202,7 +205,7 @@ export function PostsPage({
         <div className="min-w-0">
           <div className={card({ flush: true })}>
             {posts.length ? (
-              <ul aria-label="Posts" className="flex flex-col gap-0.5 p-2">
+              <ul aria-label="Posts" className="flex flex-col gap-0.5 p-2" data-tour="post-list">
                 {groups.map((g) => (
                   <PostRow
                     group={g}
@@ -265,7 +268,7 @@ export function PostsPage({
           )}
         </div>
         {selected && (
-          <div className="sticky top-6 max-[1023px]:hidden">
+          <div className="sticky top-6 max-[1023px]:hidden" data-tour="summary">
             <PostSummaryPanel
               channels={selectedGroup}
               post={selected}

@@ -11,6 +11,7 @@ import { preferencesRoutes, type RefreshForecasts } from "./routes/preferences.t
 import { type ForecastJobState, type RequestForecast, requestRoutes } from "./routes/requests.ts";
 import { type RequestSync, syncRoutes } from "./routes/sync.ts";
 import { type TrendsDeps, trendsRoutes } from "./routes/trends.ts";
+import { captureError } from "./sentry.ts";
 
 type Session = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
 
@@ -43,6 +44,16 @@ export function createApp({
   const app = new Hono<AppEnv>().basePath("/api");
   // Paths only: query strings can carry OAuth codes and state (the Buffer callback).
   if (log) app.use(logger((line, ...rest) => console.log(line.replace(/\?\S*/, ""), ...rest)));
+
+  // Unexpected errors: reported (no-op without SENTRY_DSN), and a plain 500 for the client.
+  app.onError((err, c) => {
+    if ("getResponse" in err && typeof err.getResponse === "function") {
+      return err.getResponse() as Response; // HTTPException: an intended status
+    }
+    console.error(`${c.req.method} ${c.req.path} failed`, err);
+    captureError(err, { method: c.req.method, path: c.req.path });
+    return c.json({ error: "internal error" }, 500);
+  });
 
   app.get("/health", (c) => c.json({ ok: true }));
 

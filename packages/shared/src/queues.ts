@@ -9,6 +9,7 @@ export const QUEUES = {
   xTrends: "x-trends",
   forecast: "forecast",
   train: "train",
+  dbBackup: "db-backup",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

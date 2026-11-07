@@ -24,3 +24,9 @@ def test_recheck_payload_carries_the_due_time():
     )
     assert p.due_at is not None and p.due_at.isoformat() == "2026-11-05T09:00:00+00:00"
     assert ForecastPayload.model_validate({"postId": "p1", "reason": "new"}).due_at is None
+
+
+def test_sentry_is_off_without_a_dsn():
+    from surge_ml.worker import init_sentry
+
+    assert init_sentry({}) is False

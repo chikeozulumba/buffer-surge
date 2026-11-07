@@ -9,6 +9,7 @@ import { ForecastsSection, PrePublishStrip } from "@/components/ForecastTools";
 import { BestSlots, CountryMap, Drivers, SensitiveFlag } from "@/components/forecast";
 import { GrowthCards } from "@/components/GrowthCards";
 import { ChannelAvatar, StatusPill } from "@/components/posts";
+import { useTour } from "@/components/Tour";
 import { fullTime, postTime, relativeTime, serviceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -175,6 +176,7 @@ export function PostPage({
   recheck: RecheckSettings;
 }) {
   useRefreshWhile(forecast.pending);
+  useTour("post", true);
   const channel = post.channel.displayName || post.channel.name;
   const f = forecast.forecast;
   const unsent = post.statusGroup === "draft" || post.statusGroup === "scheduled";

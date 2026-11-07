@@ -21,7 +21,8 @@ export default defineConfig({
     {
       command: "pnpm --filter @surge/api e2e:server",
       url: `http://localhost:${API_PORT}/api/health`,
-      env: { PORT: String(API_PORT), BETTER_AUTH_URL: WEB, NODE_ENV: "test" },
+      // Own BullMQ prefix: jobs it queues (e.g. the sync after sign-in) never reach a dev worker.
+      env: { PORT: String(API_PORT), BETTER_AUTH_URL: WEB, NODE_ENV: "test", BULLMQ_PREFIX: "e2e" },
       reuseExistingServer: false,
       timeout: 60_000,
     },

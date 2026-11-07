@@ -5,8 +5,9 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SessionData } from "@/lib/auth-client";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
-import { IconExports, IconPosts, IconSettings, IconSignOut, IconTrends } from "./icons";
+import { IconExports, IconPosts, IconSettings, IconSignOut, IconTour, IconTrends } from "./icons";
 import { ThemePicker } from "./ThemePicker";
+import { replayTours } from "./Tour";
 import { Wordmark } from "./ui";
 
 type NavItem = { to: LinkProps["to"]; label: string; icon: ReactNode };
@@ -97,6 +98,17 @@ function AccountMenu({
       <Link className={MENU_ITEM} onClick={onNavigate} role="menuitem" to="/settings">
         <IconSettings /> Settings
       </Link>
+      <button
+        className={MENU_ITEM}
+        onClick={() => {
+          onNavigate();
+          void replayTours();
+        }}
+        role="menuitem"
+        type="button"
+      >
+        <IconTour /> Take the tour
+      </button>
       <button className={MENU_ITEM} onClick={onSignOut} role="menuitem" type="button">
         <IconSignOut /> Sign out
       </button>
@@ -136,6 +148,7 @@ export function AppShell({
           <nav
             aria-label="Main"
             className="flex min-w-0 items-center gap-1 overflow-x-auto max-[860px]:hidden"
+            data-tour="nav"
           >
             {NAV.map((item) => (
               <Link className={NAV_LINK} key={String(item.to)} to={item.to}>
@@ -143,7 +156,7 @@ export function AppShell({
               </Link>
             ))}
           </nav>
-          <div className="relative ml-auto flex-none" ref={menuRef}>
+          <div className="relative ml-auto flex-none" data-tour="account" ref={menuRef}>
             <button
               aria-expanded={menuOpen}
               aria-haspopup="menu"

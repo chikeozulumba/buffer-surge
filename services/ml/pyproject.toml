@@ -14,6 +14,7 @@ dependencies = [
   "numpy>=2.5.4",
   "anthropic>=2.4.0",
   "httpx>=0.28.1",
+  "sentry-sdk==2.73.0",
 ]
 
 [project.optional-dependencies]

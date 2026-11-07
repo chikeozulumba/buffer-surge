@@ -91,6 +91,7 @@ describe("/api/preferences", () => {
     expect(preferencesResponse.parse(await res.json())).toEqual({
       targetCountries: null,
       recheck: { enabled: true, leadMinutes: 30, dropAlertPct: 20 },
+      toursSeen: [],
     });
   });
 
@@ -160,6 +161,22 @@ describe("/api/preferences", () => {
       headers: { cookie },
     });
     expect(bad.status).toBe(404);
+  });
+
+  it("remembers finished tours, once each, and forgets them for a replay", async () => {
+    const tour = (body: unknown, method = "PUT") =>
+      app.request("/api/preferences/tours", {
+        method,
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await tour({ tour: "nope" })).status).toBe(400);
+    await tour({ tour: "posts" });
+    const res = await tour({ tour: "posts" });
+    expect(preferencesResponse.parse(await res.json()).toursSeen).toEqual(["posts"]);
+    await tour({ tour: "post" });
+    const replay = await tour(undefined, "DELETE");
+    expect(preferencesResponse.parse(await replay.json()).toursSeen).toEqual([]);
   });
 
   it("needs a session", async () => {

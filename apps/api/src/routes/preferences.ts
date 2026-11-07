@@ -6,8 +6,11 @@ import {
   preferencesUpdate,
   type RecheckSettings,
   recheckSettings,
+  TOURS,
+  type TourId,
+  tourSeenUpdate,
 } from "@surge/shared";
-import { and, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
 
@@ -43,6 +46,9 @@ export function preferencesRoutes(
   const respond = (row: PrefsRow | undefined): PreferencesResponse => ({
     targetCountries: (row?.targetCountries as PreferencesResponse["targetCountries"]) ?? null,
     recheck: recheckOf(row),
+    toursSeen: (row?.toursSeen ?? []).filter((t): t is TourId =>
+      (TOURS as readonly string[]).includes(t),
+    ),
   });
 
   // Re-make a post's default forecast (e.g. one made before trend fit existed).
@@ -60,6 +66,34 @@ export function preferencesRoutes(
 
   app.get("/preferences", async (c) => {
     const [row] = await db.select().from(prefs).where(eq(prefs.userId, c.var.user.id));
+    return c.json(respond(row));
+  });
+
+  // A tour finished or dismissed (idempotent). Before countries are picked there's no row: 409.
+  app.put("/preferences/tours", async (c) => {
+    const parsed = tourSeenUpdate.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "unknown tour" }, 400);
+    const { tour } = parsed.data;
+    const [row] = await db
+      .update(prefs)
+      .set({
+        toursSeen: sql`case when ${tour} = any(${prefs.toursSeen}) then ${prefs.toursSeen}
+          else array_append(${prefs.toursSeen}, ${tour}) end`,
+        updatedAt: now(),
+      })
+      .where(eq(prefs.userId, c.var.user.id))
+      .returning();
+    if (!row) return c.json({ error: "pick target countries first" }, 409);
+    return c.json(respond(row));
+  });
+
+  // Replay: forget every tour, so each starts again on its page.
+  app.delete("/preferences/tours", async (c) => {
+    const [row] = await db
+      .update(prefs)
+      .set({ toursSeen: [], updatedAt: now() })
+      .where(eq(prefs.userId, c.var.user.id))
+      .returning();
     return c.json(respond(row));
   });
 

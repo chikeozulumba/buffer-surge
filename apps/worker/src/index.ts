@@ -1,3 +1,8 @@
+import { captureError, initSentry } from "./sentry.ts";
+
+initSentry("worker");
+
+import { readdir } from "node:fs/promises";
 import { BufferApiError, BufferReauthRequiredError } from "@surge/buffer-client";
 import { createDb } from "@surge/db";
 import {
@@ -17,6 +22,7 @@ import { createTrendVendor } from "@surge/sources";
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
+import { backupDatabase, backupName } from "./db-backup.ts";
 import { loadEnv } from "./env.ts";
 import { takeMetricSnapshot } from "./metric-snapshot.ts";
 import { createRedis } from "./redis.ts";
@@ -24,6 +30,7 @@ import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
   recheckEnqueuer,
+  reconcileBackups,
   reconcileBufferSync,
   reconcileTraining,
   reconcileTrends,
@@ -32,6 +39,13 @@ import { syncDecision } from "./sync-cadence.ts";
 import { keywordInterestJob, pollTrendingNow } from "./trends.ts";
 
 const env = loadEnv();
+
+/** Report a job's failure to Sentry once its retries are used up (not every attempt). */
+function reportFinal(queue: string, job: Job | undefined, err: Error) {
+  if (err instanceof DelayedError) return;
+  if (job && job.attemptsMade < (job.opts.attempts ?? 1)) return;
+  captureError(err, { queue, jobId: job?.id, attempts: job?.attemptsMade });
+}
 const connection = createRedis(env.REDIS_URL);
 const { db, sql } = createDb(env.DATABASE_URL);
 
@@ -81,9 +95,11 @@ const bufferSync = new Worker<BufferSyncPayload>(
 bufferSync.on("completed", (job, result) =>
   console.log(`buffer-sync ${job.data.connectionId}: ${JSON.stringify(result)}`),
 );
-bufferSync.on("failed", (job, err) =>
-  console.error(`buffer-sync ${job?.data.connectionId ?? "?"} failed: ${err.message}`),
-);
+bufferSync.on("failed", (job, err) => {
+  console.error(`buffer-sync ${job?.data.connectionId ?? "?"} failed: ${err.message}`);
+  // A revoked grant is the user's to fix (they're asked to reconnect), not a bug.
+  if (!(err instanceof UnrecoverableError)) reportFinal(QUEUES.bufferSync, job, err);
+});
 
 // ── Metric snapshots (M4) ────────────────────────────────────────────
 const metricSnapshot = new Worker<MetricSnapshotPayload>(
@@ -91,11 +107,12 @@ const metricSnapshot = new Worker<MetricSnapshotPayload>(
   async (job) => takeMetricSnapshot({ db }, metricSnapshotPayload.parse(job.data)),
   { connection, concurrency: 8 },
 );
-metricSnapshot.on("failed", (job, err) =>
+metricSnapshot.on("failed", (job, err) => {
   console.error(
     `metric-snapshot ${job?.data.postId ?? "?"} d${job?.data.day ?? "?"} failed: ${err.message}`,
-  ),
-);
+  );
+  reportFinal(QUEUES.metricSnapshot, job, err);
+});
 
 // ── Trends (M3) ──────────────────────────────────────────────────────
 const vendor = createTrendVendor({ apiKey: env.TRENDS_VENDOR_API_KEY });
@@ -109,9 +126,10 @@ const trendsRss = new Worker<TrendsRssPayload>(
   { connection, concurrency: 1 },
 );
 trendsRss.on("completed", (job) => console.log(`trends-rss ${job.data.country}: ok`));
-trendsRss.on("failed", (job, err) =>
-  console.error(`trends-rss ${job?.data.country ?? "?"} failed: ${err.message}`),
-);
+trendsRss.on("failed", (job, err) => {
+  console.error(`trends-rss ${job?.data.country ?? "?"} failed: ${err.message}`);
+  reportFinal(QUEUES.trendsRss, job, err);
+});
 
 const trendsKeyword = new Worker<TrendsKeywordPayload>(
   QUEUES.trendsKeyword,
@@ -122,9 +140,24 @@ const trendsKeyword = new Worker<TrendsKeywordPayload>(
   },
   { connection, concurrency: 4 },
 );
-trendsKeyword.on("failed", (job, err) =>
-  console.error(`trends-keyword ${job?.data.term ?? "?"} failed: ${err.message}`),
+trendsKeyword.on("failed", (job, err) => {
+  console.error(`trends-keyword ${job?.data.term ?? "?"} failed: ${err.message}`);
+  reportFinal(QUEUES.trendsKeyword, job, err);
+});
+
+// ── Database backups ─────────────────────────────────────────────────
+// Nightly pg_dump to the backup volume (BACKUP_DIR); off when it isn't set.
+const backupQueue = new Queue<Record<string, never>>(QUEUES.dbBackup, { connection });
+const dbBackup = new Worker(
+  QUEUES.dbBackup,
+  async () => backupDatabase({ databaseUrl: env.DATABASE_URL, dir: env.BACKUP_DIR }),
+  { connection, concurrency: 1 },
 );
+dbBackup.on("completed", (_job, result) => console.log(`db-backup: ${JSON.stringify(result)}`));
+dbBackup.on("failed", (job, err) => {
+  console.error(`db-backup failed: ${err.message}`);
+  reportFinal(QUEUES.dbBackup, job, err);
+});
 
 async function reconcile() {
   try {
@@ -142,6 +175,13 @@ async function reconcile() {
   } catch (err) {
     console.error("training schedule failed", err);
   }
+  if (env.BACKUP_DIR) {
+    try {
+      await reconcileBackups(backupQueue);
+    } catch (err) {
+      console.error("backup schedule failed", err);
+    }
+  }
   await logQueueCounts();
 }
 
@@ -149,7 +189,7 @@ async function reconcile() {
 let lastCounts = "";
 async function logQueueCounts() {
   try {
-    const queues = [syncQueue, forecastQueue, metricQueue, trendsRssQueue, trainQueue];
+    const queues = [syncQueue, forecastQueue, metricQueue, trendsRssQueue, trainQueue, backupQueue];
     const parts = await Promise.all(
       queues.map(async (q) => {
         const c = await q.getJobCounts("wait", "active", "delayed", "completed", "failed");
@@ -164,6 +204,14 @@ async function logQueueCounts() {
   }
 }
 await reconcile();
+// No backup yet today (first deploy, or the worker was down at 03:00): take one now.
+if (env.BACKUP_DIR) {
+  const today = backupName(new Date());
+  const have = await readdir(env.BACKUP_DIR).catch(() => [] as string[]);
+  if (!have.includes(today)) {
+    await backupQueue.add("backup", {}, { jobId: `startup-${today}`, removeOnComplete: true });
+  }
+}
 // Picks up new sign-ins within a minute.
 const reconcileTimer = setInterval(reconcile, 60_000);
 
@@ -174,6 +222,8 @@ const closables: { close: () => Promise<void> }[] = [
   metricSnapshot,
   trendsRss,
   trendsKeyword,
+  dbBackup,
+  backupQueue,
   syncQueue,
   forecastQueue,
   metricQueue,

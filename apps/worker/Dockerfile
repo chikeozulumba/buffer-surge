@@ -2,6 +2,12 @@
 FROM node:24-slim
 ENV NODE_ENV=production PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN npm install -g pnpm@12.14.0 && rm -rf /root/.npm
+# pg_dump for the nightly backup, matching the server's major version (PostgreSQL 18).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+  && apt-get install -y --no-install-recommends postgresql-client-18 \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # Manifests first, so dependency installs cache across code changes.

@@ -182,10 +182,10 @@ Exports stop at 5,000 posts (`x-surge-truncated: true`, and a note in the PDF).
 
 ## Deployment
 
-**Railway** (project `forecast`, private networking): `api` (public domain `api-production-dd4f.up.railway.app`), `worker`, `ml` (volume at `/models`, which also caches the BGE-M3 weights), `postgres` and `Redis`. Services are deployed with `railway up --service <name>` from the repository root, since the repo has no Git remote yet.
+**Railway** (project `forecast`, private networking): `api` (public domain `api-production-dd4f.up.railway.app`), `worker`, `ml` (volume at `/models`, which also caches the BGE-M3 weights), `postgres` and `Redis`. Services are deployed with `railway up --service <name>` from the repository root. The code lives in the private GitHub repo `chikeozulumba/buffer-surge`, where CI runs on every push.
 
 - **postgres:** the same `timescale/timescaledb-ha:pg18` image as local Docker (TimescaleDB and pgvector; Railway's TimescaleDB templates are Postgres 16/17). A volume is mounted at `/var/lib/postgresql/data` with `PGDATA` in a subfolder, and `RAILWAY_RUN_UID=0`, because Railway volumes are root-owned; the image's entrypoint drops to `postgres` itself. Its `DATABASE_URL` variable points at the private domain, and the other services reference it.
-- **App services:** each builds from the repository root with its Dockerfile. The `railway.json` next to each Dockerfile records the settings, but Railway has deprecated config-as-code (in favour of `.railway/railway.ts`), so the same settings are applied to the services through Railway's API:
+- **App services:** each builds from the repository root with its Dockerfile. Their settings (and the volumes, Redis and Postgres) live in `.railway/railway.ts`, Railway's infrastructure-as-code file (it replaced the deprecated per-service `railway.json`). Secrets stay in Railway as `preserve()`d variables, never in the file. `railway config plan` shows drift from production; `railway config apply` applies changes:
 
 | Service  | Dockerfile               | Notes                                                                                                                                 |
 | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -194,6 +194,18 @@ Exports stop at 5,000 posts (`x-surge-truncated: true`, and a note in the PDF).
 | `ml`     | `services/ml/Dockerfile` | CPU-only torch (PyTorch's CPU index on Linux), `SURGE_EMBEDDER=bge-m3`; first start downloads about 2.3 GB of weights to `/models/hf` |
 
 Variables: `DATABASE_URL` and `REDIS_URL` reference the `postgres` and `redis` services' private URLs. `BETTER_AUTH_SECRET` is the same on `api` and `worker`, since the worker decrypts the Buffer tokens. `BETTER_AUTH_URL` is the web origin. `ml` runs with `SURGE_LLM_MODE=live`, which makes paid Haiku 5.5 and Jev calls on every forecast and needs `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. The Node clients connect to Redis over IPv4 or IPv6 (`family: 0`), since Railway's private network can be IPv6-only.
+
+**Backups:** Railway's volume backups need a Pro workspace, so the worker takes its own. A `db-backup` job runs `pg_dump --format=custom` at 03:00 UTC (and on start if today's is missing) over the private network into the `backup-volume` mounted at `/backups` (`BACKUP_DIR`), keeping 7 days (`apps/worker/src/db-backup.ts`). The worker image includes `postgresql-client-18` to match the server. They protect against bad migrations, deletes and a lost Postgres volume, not against losing the Railway project. To restore one into an empty TimescaleDB database:
+
+```bash
+psql "$DATABASE_URL" -c "SELECT timescaledb_pre_restore();"
+pg_restore --no-owner --dbname "$DATABASE_URL" forecast-YYYY-MM-DD.dump
+psql "$DATABASE_URL" -c "SELECT timescaledb_post_restore();"
+```
+
+**ML volume:** BGE-M3 takes about 2.3 GB of the 5 GB volume (the Hobby plan's maximum). On start the `ml` service removes half-finished downloads, keeps only the current model and the two newest others, and logs a `storage:` line with free space and the biggest entries (`surge_ml/storage.py`); training prunes again after each promotion.
+
+**Error tracking:** set `SENTRY_DSN` on `api`, `worker` and `ml` to report errors to Sentry (off when unset). The API reports unexpected 5xx errors; the workers report jobs only once their retries are used up (a revoked Buffer grant is the user's to fix, so it isn't reported). Cookies, headers, query strings, request bodies and (in Python) local variables are never sent, so post text and tokens stay out.
 
 **Cloudflare** (`surge-web` Worker on workers.dev):
 
@@ -213,6 +225,10 @@ pnpm --filter @surge/web e2e                 # Playwright: sign in (Buffer mocke
 ```
 
 The production smoke test doesn't sign in, because that needs a real Buffer account. After a deploy, sign in once by hand and open a post. The Playwright test runs the production web bundle in `wrangler dev` (https on :5180) in front of the API (:3100, `apps/api/e2e/server.ts`), with Buffer's token and `account` calls answered by the API test fixtures and its authorize page intercepted in the browser.
+
+## Onboarding tour
+
+A first-time guided tour built on [driver.js](https://driverjs.com) (`apps/web/src/components/Tour.tsx`), styled with the theme tokens in `Tour.css`: six steps on `/posts` (once there are posts) and six on a post's page. Steps point at `data-tour` attributes or ARIA landmarks, and any whose element isn't laid out (a phone layout, a sent post, no caption ideas) are left out. Starting a tour records it in `user_preferences.tours_seen` (so it shows once, however it ends) (`PUT /api/preferences/tours`), so it doesn't come back on another device; **Take the tour** in the account menu clears that (`DELETE /api/preferences/tours`) and replays the tour for the current page.
 
 ## Checks
 

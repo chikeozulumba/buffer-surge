@@ -1,3 +1,7 @@
+import { initSentry } from "./sentry.ts";
+
+initSentry("api");
+
 import { serve } from "@hono/node-server";
 import { createDb } from "@surge/db";
 import { createApp } from "./app.ts";
@@ -8,7 +12,10 @@ import { createTrendsDeps } from "./trends-deps.ts";
 
 const env = loadEnv();
 const { db, sql } = createDb(env.DATABASE_URL);
-const trends = createTrendsDeps(env.REDIS_URL);
+const trends = createTrendsDeps(
+  env.REDIS_URL,
+  env.BULLMQ_PREFIX ? { prefix: env.BULLMQ_PREFIX } : {},
+);
 const app = createApp({
   auth: createAuth(db, env, { onBufferConnected: onBufferConnected(db, trends.requestSync) }),
   db,

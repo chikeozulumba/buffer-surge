@@ -34,10 +34,18 @@ export const DEFAULT_RECHECK: RecheckSettings = {
   dropAlertPct: 20,
 };
 
+/** Onboarding tours: one for the posts list, one for a post's page. */
+export const TOURS = ["posts", "post"] as const;
+export const tourId = z.enum(TOURS);
+export type TourId = z.infer<typeof tourId>;
+export const tourSeenUpdate = z.object({ tour: tourId });
+
 export const preferencesResponse = z.object({
   /** Null until the user has picked them (the welcome step). */
   targetCountries: targetCountries.nullable(),
   recheck: recheckSettings,
+  /** Tours finished or dismissed; the rest start on their page. */
+  toursSeen: z.array(tourId),
 });
 export type PreferencesResponse = z.infer<typeof preferencesResponse>;
 

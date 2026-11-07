@@ -78,6 +78,13 @@
       "when": 1793872689897,
       "tag": "0010_caption_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794022013504,
+      "tag": "0011_tours_seen",
+      "breakpoints": true
     }
   ]
 }

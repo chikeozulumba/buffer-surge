@@ -200,3 +200,21 @@ export async function reconcileTraining(queue: Queue<TrainPayload>) {
     },
   );
 }
+
+/** Nightly database backup at 03:00 UTC (after Sunday's 02:00 training). */
+export async function reconcileBackups(queue: Queue<Record<string, never>>) {
+  await queue.upsertJobScheduler(
+    "db-backup-daily",
+    { pattern: "0 3 * * *", tz: "UTC" },
+    {
+      name: "backup",
+      data: {},
+      opts: {
+        attempts: 3,
+        backoff: { type: "fixed", delay: 10 * 60_000 },
+        removeOnComplete: { count: 30 },
+        removeOnFail: { count: 30 },
+      },
+    },
+  );
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "user_preferences" ADD COLUMN "tours_seen" text[] DEFAULT '{}' NOT NULL;

@@ -13,5 +13,7 @@ export const userPreferences = pgTable("user_preferences", {
   recheckEnabled: boolean("recheck_enabled").default(true).notNull(),
   recheckLeadMinutes: integer("recheck_lead_minutes").default(30).notNull(),
   recheckDropAlertPct: integer("recheck_drop_alert_pct").default(20).notNull(),
+  /** Onboarding tours the user has finished or dismissed ("posts", "post"). */
+  toursSeen: text("tours_seen").array().default([]).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

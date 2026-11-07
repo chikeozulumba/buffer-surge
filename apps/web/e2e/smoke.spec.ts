@@ -310,6 +310,32 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
 
   // Posts: the list on the left, the selected post's summary on the right.
   await page.reload();
+  // First visit with posts: the onboarding tour starts on its own.
+  const popover = page.locator(".driver-popover.forecast-tour");
+  await expect(popover.getByText("Your Buffer posts")).toBeVisible();
+  // Steps whose element isn't on the page are left out, so the total varies.
+  await expect(popover.getByText(/^1 of \d$/)).toBeVisible();
+  await shot(page, "tour-posts");
+  await popover.getByRole("button", { name: "Next" }).click();
+  await expect(popover.getByText("The forecast range")).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await shot(page, "tour-posts-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  await expect
+    .poll(async () => {
+      const [p] = await db
+        .select({ toursSeen: schema.userPreferences.toursSeen })
+        .from(schema.userPreferences)
+        .where(eq(schema.userPreferences.userId, user?.id ?? ""));
+      return p?.toursSeen;
+    })
+    .toEqual(["posts"]);
   const summary = page.getByRole("complementary", { name: "Post summary" });
   await expect(summary.getByText("3.2k")).toBeVisible();
   await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
@@ -342,6 +368,11 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
 
   await page.goto(`/posts/${postId}`);
   await expect(page.getByRole("heading", { name: "7-day forecast" }).first()).toBeVisible();
+  // The post page has its own short tour, once.
+  await expect(popover.getByText("At a glance")).toBeVisible();
+  await shot(page, "tour-post");
+  await popover.getByRole("button", { name: "Close" }).click();
+  await expect(popover).toBeHidden();
   const strip = page.getByRole("region", { name: "Post summary" });
   await expect(strip.getByRole("heading", { name: "Forecast changes" })).toBeVisible();
   await expect(strip.getByText("+33%")).toBeVisible(); // 3.2k vs the first 2.4k

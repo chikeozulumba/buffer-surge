@@ -14,6 +14,7 @@ class Queues:
     X_TRENDS = "x-trends"
     FORECAST = "forecast"
     TRAIN = "train"
+    DB_BACKUP = "db-backup"
 
 
 Source = Literal["google_trends", "channel_history", "x"]

@@ -197,6 +197,7 @@ export function PrePublishStrip({
 
   return (
     <section
+      data-tour="prepublish"
       aria-label="Pre-publish check"
       className={cn(
         card(),

@@ -16,6 +16,7 @@ import psycopg
 from surge_ml.data import load_training_posts
 from surge_ml.dataset import RawPost, build_examples
 from surge_ml.models import backtest, promote, train
+from surge_ml.storage import prune_models
 
 log = logging.getLogger("surge_ml.train")
 
@@ -39,6 +40,7 @@ def train_and_maybe_promote(raw: list[RawPost], model_dir: Path) -> dict[str, An
     bundle.metrics = {k: float(v) for k, v in asdict(report).items()}
     bundle.save(model_dir)
     promote(model_dir, version)
+    prune_models(model_dir)
     log.info("promoted %s:\n%s", version, report.table())
     return {**result, "status": "promoted"}
 

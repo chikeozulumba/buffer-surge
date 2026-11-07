@@ -21,6 +21,7 @@ import {
   type PreferencesUpdate,
   preferencesResponse,
   type RecheckSettings,
+  type TourId,
 } from "@surge/shared/preferences";
 import { trendsResponse } from "@surge/shared/trends";
 import type { z } from "zod";
@@ -117,6 +118,18 @@ export const api = {
   saveRecheck: (body: RecheckSettings) =>
     putJson("/api/preferences/recheck", body, preferencesResponse),
   preferences: () => getJson("/api/preferences", preferencesResponse),
+  /** A tour finished or dismissed: don't start it again. */
+  markTourSeen: (tour: TourId) => putJson("/api/preferences/tours", { tour }, preferencesResponse),
+  /** "Take the tour": forget finished tours. */
+  async resetTours() {
+    const res = await fetch("/api/preferences/tours", {
+      method: "DELETE",
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) throw new ApiError(res.status, `DELETE /api/preferences/tours → ${res.status}`);
+    return preferencesResponse.parse(await res.json());
+  },
   savePreferences: (body: PreferencesUpdate) =>
     putJson("/api/preferences", body, preferencesResponse),
   posts(query: PostsQuery = {}) {

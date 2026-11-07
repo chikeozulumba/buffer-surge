@@ -13,6 +13,10 @@ export const envSchema = z.object({
     .string()
     .min(1, "Register an app client in Buffer: Settings → API → App Clients"),
   BUFFER_CLIENT_SECRET: z.string().min(1),
+  // A separate BullMQ key prefix (the Playwright API server), so test jobs never
+  // reach a worker running against the same Redis.
+  BULLMQ_PREFIX: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

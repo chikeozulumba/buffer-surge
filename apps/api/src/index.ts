@@ -3,13 +3,14 @@ import { createDb } from "@surge/db";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth.ts";
 import { loadEnv } from "./env.ts";
+import { onBufferConnected } from "./reconnect.ts";
 import { createTrendsDeps } from "./trends-deps.ts";
 
 const env = loadEnv();
 const { db, sql } = createDb(env.DATABASE_URL);
 const trends = createTrendsDeps(env.REDIS_URL);
 const app = createApp({
-  auth: createAuth(db, env),
+  auth: createAuth(db, env, { onBufferConnected: onBufferConnected(db, trends.requestSync) }),
   db,
   trends: trends.deps,
   refreshForecasts: trends.refreshForecasts,

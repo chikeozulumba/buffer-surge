@@ -26,6 +26,7 @@ beforeAll(async () => {
   await db.delete(schema.user).where(inArray(schema.user.email, [OWNER.email]));
   server.resetHandlers(...bufferHandlers({ tokenRequests: [], graphql: [] }, OWNER));
   cookie = (await signIn(app)).header();
+  synced = 0; // the sign-in queued its own sync; count only the ones settings changes queue
   const [owner] = await db.select().from(schema.user).where(eq(schema.user.email, OWNER.email));
   if (!owner) throw new Error("owner");
   const [channel] = await db

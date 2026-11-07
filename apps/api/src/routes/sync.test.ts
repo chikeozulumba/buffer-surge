@@ -20,6 +20,9 @@ beforeAll(async () => {
   await db.delete(schema.user).where(inArray(schema.user.email, [OWNER.email]));
   server.resetHandlers(...bufferHandlers({ tokenRequests: [], graphql: [] }, OWNER));
   cookie = (await signIn(app)).header();
+  // The first sign-in queues a sync (see the reconnect test); start the manual tests clean.
+  expect(requested.map(([, jobId]) => jobId.split("-")[0])).toEqual(["signin"]);
+  requested.length = 0;
 });
 afterAll(async () => {
   server.close();
@@ -59,6 +62,28 @@ describe("POST /api/sync", () => {
         set: { status: "reauth_required" },
       });
     expect((await sync()).status).toBe(409);
+  });
+
+  it("signing in again clears the reconnect state and syncs straight away", async () => {
+    requested.length = 0;
+    const [user] = await db.select().from(schema.user).where(eq(schema.user.email, OWNER.email));
+    const [account] = await db
+      .select()
+      .from(schema.account)
+      .where(eq(schema.account.userId, user?.id ?? ""));
+    const status = async () =>
+      (await (await app.request("/api/sync-status", { headers: { cookie } })).json()) as {
+        status: string;
+      };
+    expect((await status()).status).toBe("reauth_required");
+
+    cookie = (await signIn(app)).header();
+
+    expect((await status()).status).toBe("pending");
+    expect(requested).toEqual([
+      [account?.id, expect.stringMatching(new RegExp(`^signin-${account?.id}-m\\d+$`))],
+    ]);
+    expect((await sync()).status).toBe(202); // Sync now works again too
   });
 
   it("needs a session", async () => {

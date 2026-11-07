@@ -11,7 +11,18 @@ type AuthEnv = Pick<
   "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "BUFFER_CLIENT_ID" | "BUFFER_CLIENT_SECRET"
 >;
 
-export function createAuth(db: Db, env: AuthEnv, opts: { fetch?: typeof fetch } = {}) {
+export function createAuth(
+  db: Db,
+  env: AuthEnv,
+  opts: {
+    fetch?: typeof fetch;
+    /** Called when a Buffer sign-in creates or rewrites the account row (see reconnect.ts). */
+    onBufferConnected?: (accountId: string) => Promise<void>;
+  } = {},
+) {
+  const connected = async (account: { id: string; providerId?: string }) => {
+    if (account.providerId === "buffer") await opts.onBufferConnected?.(account.id);
+  };
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     basePath: "/api/auth",
@@ -24,6 +35,14 @@ export function createAuth(db: Db, env: AuthEnv, opts: { fetch?: typeof fetch } 
       // Buffer access and refresh tokens are encrypted at rest.
       encryptOAuthTokens: true,
       accountLinking: { enabled: false },
+    },
+    // Sign-in writes the account row through Better Auth; the worker's own token
+    // refreshes write it directly, so these fire only when the user signs in.
+    databaseHooks: {
+      account: {
+        create: { after: connected },
+        update: { after: connected },
+      },
     },
     plugins: [
       genericOAuth({

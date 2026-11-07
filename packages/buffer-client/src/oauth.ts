@@ -79,7 +79,13 @@ export async function refreshBufferToken({
   if (!res.ok) {
     const error = z.object({ error: z.string() }).safeParse(body);
     const code = error.success ? error.data.error : `HTTP ${res.status}`;
-    if (code === "invalid_grant" || res.status === 401) throw new BufferReauthRequiredError();
+    if (code === "invalid_grant" || res.status === 401) {
+      // Keep Buffer's own words (stored as the sync's last error) for diagnosing revoked grants.
+      const detail = z.object({ error_description: z.string() }).safeParse(body);
+      throw new BufferReauthRequiredError(
+        `Buffer rejected the refresh token (${code}${detail.success ? `: ${detail.data.error_description.slice(0, 200)}` : ""}); sign in with Buffer again`,
+      );
+    }
     throw new BufferTokenError(`Buffer token refresh failed: ${code}`, res.status);
   }
   const t = tokenResponse.parse(body);

@@ -13,6 +13,7 @@ export const QUEUES = {
   dbBackup: "db-backup",
   countryContext: "country-context",
   audienceSync: "audience-sync",
+  benchmarks: "benchmarks",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

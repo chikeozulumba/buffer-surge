@@ -5,6 +5,7 @@ describe("queues", () => {
   it("uses the spec's queue names", () => {
     expect(Object.values(QUEUES).sort()).toEqual([
       "audience-sync",
+      "benchmarks",
       "buffer-sync",
       "country-context",
       "db-backup",

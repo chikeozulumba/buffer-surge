@@ -25,6 +25,7 @@ import {
 import { createTrendVendor } from "@surge/sources";
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import { syncAudience } from "./audience-sync.ts";
+import { rebuildBenchmarks } from "./benchmarks.ts";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { refreshHolidays, refreshNews } from "./country-context.ts";
@@ -38,6 +39,7 @@ import {
   recheckEnqueuer,
   reconcileAudience,
   reconcileBackups,
+  reconcileBenchmarks,
   reconcileBufferSync,
   reconcileCountryContext,
   reconcileTraining,
@@ -226,6 +228,18 @@ audienceSync.on("failed", (job, err) => {
   reportFinal(QUEUES.audienceSync, job, err);
 });
 
+// Anonymised benchmarks: rebuilt nightly from opted-in users' sent posts.
+const benchmarksQueue = new Queue<Record<string, never>>(QUEUES.benchmarks, { connection });
+const benchmarksWorker = new Worker(QUEUES.benchmarks, async () => rebuildBenchmarks({ db }), {
+  connection,
+  concurrency: 1,
+});
+benchmarksWorker.on("completed", (_job, r) => console.log(`benchmarks: ${JSON.stringify(r)}`));
+benchmarksWorker.on("failed", (job, err) => {
+  console.error(`benchmarks failed: ${err.message}`);
+  reportFinal(QUEUES.benchmarks, job, err);
+});
+
 // ── Database backups ─────────────────────────────────────────────────
 // Nightly pg_dump to the backup volume (BACKUP_DIR); off when it isn't set.
 const backupQueue = new Queue<Record<string, never>>(QUEUES.dbBackup, { connection });
@@ -261,6 +275,11 @@ async function reconcile() {
     }
   } catch (err) {
     console.error("x-trends reconcile failed", err);
+  }
+  try {
+    await reconcileBenchmarks(benchmarksQueue);
+  } catch (err) {
+    console.error("benchmarks schedule failed", err);
   }
   try {
     await reconcileAudience(db, audienceQueue);
@@ -299,6 +318,7 @@ async function logQueueCounts() {
       xTrendsQueue,
       contextQueue,
       audienceQueue,
+      benchmarksQueue,
       trainQueue,
       backupQueue,
     ];
@@ -345,6 +365,8 @@ const closables: { close: () => Promise<void> }[] = [
   countryContext,
   audienceQueue,
   audienceSync,
+  benchmarksQueue,
+  benchmarksWorker,
   ...(xTrends ? [xTrends] : []),
   trainQueue,
 ];

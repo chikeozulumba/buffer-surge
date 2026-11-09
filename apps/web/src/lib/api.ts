@@ -1,4 +1,5 @@
 import { type AudiencePlatform, integrationsResponse } from "@surge/shared/audience";
+import { benchmarkResponse } from "@surge/shared/benchmarks";
 import {
   captionsRequestStatus,
   captionsResponse,
@@ -167,6 +168,11 @@ export const api = {
     if (!res.ok)
       throw new ApiError(res.status, `DELETE /api/integrations/${platform} → ${res.status}`);
   },
+  /** How similar posts did (anonymised), and whether this user shares their results. */
+  benchmark: (postId: string) =>
+    getJson(`/api/posts/${encodeURIComponent(postId)}/benchmark`, benchmarkResponse),
+  saveBenchmarks: (share: boolean) =>
+    putJson("/api/preferences/benchmarks", { share }, preferencesResponse),
   savePreferences: (body: PreferencesUpdate) =>
     putJson("/api/preferences", body, preferencesResponse),
   posts(query: PostsQuery = {}) {

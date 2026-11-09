@@ -25,7 +25,7 @@ import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
 import { PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
-import { AudienceCard, TargetCountriesCard } from "./routes/settings";
+import { AudienceCard, BenchmarksCard, TargetCountriesCard } from "./routes/settings";
 import { TrendsPage } from "./routes/trends";
 import { WelcomePage } from "./routes/welcome";
 
@@ -318,6 +318,7 @@ const settingsRoute = createRoute({
       <SettingsPage description="Your name and email come from your Buffer account.">
         <TargetCountriesCard initial={targetCountries} />
         <AudienceCard />
+        <BenchmarksCard />
       </SettingsPage>
     );
   },

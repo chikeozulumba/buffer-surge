@@ -173,6 +173,15 @@ Settings → **Your audience** lets a user connect their own Instagram professio
 - **Setting up YouTube:** in [Google Cloud Console](https://console.cloud.google.com), enable the YouTube Analytics API and YouTube Data API v3, configure the OAuth consent screen with the scopes `yt-analytics.readonly` and `youtube.readonly`, and create an OAuth client (Web application) with the redirect URI `https://<your web origin>/api/integrations/youtube/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the api and worker. While the consent screen is in testing, only listed test users (up to 100) can connect; publishing needs Google's verification.
 - **Tests:** the Instagram and YouTube fixtures are shaped from Meta's and Google's API references; there were no live grants to record from.
 
+## Anonymised benchmarks (release 2)
+
+Each post's summary compares its 7-day forecast with how similar sent posts usually did: "Instagram image posts in the evening usually get 1.8K–4.6K impressions in 7 days. Yours is forecast within it."
+
+- **Opt-in:** Settings → **Benchmarks** (`user_preferences.share_benchmarks`, off by default; `PUT /api/preferences/benchmarks`). Everyone sees benchmarks; only opted-in users' results feed them. Before inviting other users, say this in the privacy policy.
+- **Rebuild:** nightly at 04:00 UTC the worker's `benchmarks` job pools opted-in users' posts sent in the last 180 days, using each post's day-7 total of its metric. Groups are platform × metric × content type (video, image, link, text) × posting time in the channel's time zone (morning, afternoon, evening, night), plus coarser groups ("any"). Grouping lives in `packages/shared/src/benchmarks.ts`, shared by the worker and the API.
+- **Privacy:** each account adds at most its 50 latest posts per platform and metric, and a group is stored only with at least 20 distinct accounts (`BENCHMARK_MIN_ACCOUNTS`): the table never holds a figure one account could be read from. The table keeps counts and the 25th, 50th and 75th percentiles only, never posts or accounts.
+- **Lookup:** `GET /api/posts/:id/benchmark` returns the most specific group there is and where the forecast sits (below, within or above the middle half).
+
 ### Release 1 acceptance criteria
 
 The product spec isn't in the repo, so M6 is accepted against these (each has a test):

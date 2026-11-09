@@ -14,7 +14,8 @@
     "./country-analysis": "./src/country-analysis.ts",
     "./country-facts": "./src/country-facts.ts",
     "./country-languages": "./src/country-languages.ts",
-    "./audience": "./src/audience.ts"
+    "./audience": "./src/audience.ts",
+    "./benchmarks": "./src/benchmarks.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

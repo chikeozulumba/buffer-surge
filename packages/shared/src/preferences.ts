@@ -46,6 +46,8 @@ export const preferencesResponse = z.object({
   recheck: recheckSettings,
   /** Tours finished or dismissed; the rest start on their page. */
   toursSeen: z.array(tourId),
+  /** Opted in to anonymised benchmarks (off by default). */
+  shareBenchmarks: z.boolean(),
 });
 export type PreferencesResponse = z.infer<typeof preferencesResponse>;
 

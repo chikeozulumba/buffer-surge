@@ -4,6 +4,7 @@ import {
   audiencePlatform,
   type IntegrationStatus,
 } from "@surge/shared/audience";
+import { BENCHMARK_MAX_POSTS, BENCHMARK_MIN_ACCOUNTS } from "@surge/shared/benchmarks";
 import type { CountryCode } from "@surge/shared/countries";
 import { button, card, cardTitle } from "@surge/ui";
 import { useEffect, useState } from "react";
@@ -12,7 +13,7 @@ import { Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
-import { setCachedPreferences } from "@/lib/preferences";
+import { getPreferences, setCachedPreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 
 /** Settings → target countries. Saving re-forecasts live posts against the new countries. */
@@ -178,6 +179,71 @@ export function AudienceCard() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * Settings → benchmarks: opt in to pooling your results, anonymised, with
+ * other users' so everyone sees how similar posts usually do. Off by default.
+ */
+export function BenchmarksCard() {
+  const [share, setShare] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    void getPreferences()
+      .then((p) => setShare(p.shareBenchmarks))
+      .catch(() => setShare(false));
+  }, []);
+
+  async function change(next: boolean) {
+    setSaving(true);
+    try {
+      const res = await api.saveBenchmarks(next);
+      setCachedPreferences(res);
+      setShare(res.shareBenchmarks);
+      toast.success(next ? "You're sharing anonymised results" : "You've stopped sharing", {
+        description: next
+          ? "From tonight's update, your sent posts' results join the benchmarks."
+          : "Your results leave the benchmarks at tonight's update.",
+      });
+    } catch {
+      toast.error("Couldn't save that", { description: "Try again in a moment." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-label="Benchmarks" className={cn(card(), "mt-5")}>
+      <h2 className={cn(cardTitle, "mb-1")}>Benchmarks</h2>
+      <p className="mb-4 max-w-[62ch] text-ink-2 text-sm">
+        Each post's summary compares its forecast with how similar posts usually do: the same
+        platform, type of post and time of day. The figures pool the results of people who share
+        theirs, and appear only once at least {BENCHMARK_MIN_ACCOUNTS} accounts are in a group.
+        Nobody sees your posts, captions, account or individual results.
+      </p>
+      <label className="flex max-w-[560px] items-center justify-between gap-4 rounded-tile bg-fill px-4 py-3">
+        <span>
+          <span className="block font-semibold text-sm">
+            Include my results in anonymised benchmarks
+          </span>
+          <span className="block text-ink-3 text-xs">
+            Sent posts from the last 6 months, up to {BENCHMARK_MAX_POSTS} per platform. You can
+            stop any time.
+          </span>
+        </span>
+        <span className="flex items-center gap-2">
+          {saving && <Spinner />}
+          <input
+            checked={share ?? false}
+            className="size-5 accent-primary"
+            disabled={saving || share === null}
+            onChange={(e) => void change(e.target.checked)}
+            type="checkbox"
+          />
+        </span>
+      </label>
     </section>
   );
 }

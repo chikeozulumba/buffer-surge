@@ -1,5 +1,6 @@
 import { type Db, schema } from "@surge/db";
 import {
+  benchmarkSettings,
   DEFAULT_RECHECK,
   POST_STATUS_GROUPS,
   type PreferencesResponse,
@@ -49,6 +50,7 @@ export function preferencesRoutes(
     toursSeen: (row?.toursSeen ?? []).filter((t): t is TourId =>
       (TOURS as readonly string[]).includes(t),
     ),
+    shareBenchmarks: row?.shareBenchmarks ?? false,
   });
 
   // Re-make a post's default forecast (e.g. one made before trend fit existed).
@@ -94,6 +96,19 @@ export function preferencesRoutes(
       .set({ toursSeen: [], updatedAt: now() })
       .where(eq(prefs.userId, c.var.user.id))
       .returning();
+    return c.json(respond(row));
+  });
+
+  // Anonymised benchmarks: opt in or out of the pool (off by default).
+  app.put("/preferences/benchmarks", async (c) => {
+    const parsed = benchmarkSettings.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const [row] = await db
+      .update(prefs)
+      .set({ shareBenchmarks: parsed.data.share, updatedAt: now() })
+      .where(eq(prefs.userId, c.var.user.id))
+      .returning();
+    if (!row) return c.json({ error: "pick target countries first" }, 409);
     return c.json(respond(row));
   });
 

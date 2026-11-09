@@ -204,3 +204,28 @@ export const countryAnalyses = pgTable(
   ],
 );
 export type CountryAnalysisRow = typeof countryAnalyses.$inferSelect;
+
+/**
+ * Anonymised benchmarks: typical day-7 results of similar sent posts, pooled
+ * from users who opted in. Rebuilt nightly; only groups with enough distinct
+ * accounts are stored, so no one account's results can be read from them.
+ * "any" in content_type or daypart is a coarser group.
+ */
+export const benchmarks = pgTable(
+  "benchmarks",
+  {
+    service: text("service").notNull(),
+    metric: text("metric").notNull(),
+    /** "video", "image", "link", "text" or "any". */
+    contentType: text("content_type").notNull(),
+    /** "morning", "afternoon", "evening", "night" (the channel's local time) or "any". */
+    daypart: text("daypart").notNull(),
+    accounts: integer("accounts").notNull(),
+    posts: integer("posts").notNull(),
+    p25: doublePrecision("p25").notNull(),
+    p50: doublePrecision("p50").notNull(),
+    p75: doublePrecision("p75").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.service, t.metric, t.contentType, t.daypart] })],
+);

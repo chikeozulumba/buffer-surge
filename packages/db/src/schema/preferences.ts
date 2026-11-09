@@ -15,5 +15,7 @@ export const userPreferences = pgTable("user_preferences", {
   recheckDropAlertPct: integer("recheck_drop_alert_pct").default(20).notNull(),
   /** Onboarding tours the user has finished or dismissed ("posts", "post"). */
   toursSeen: text("tours_seen").array().default([]).notNull(),
+  /** Opted in to anonymised benchmarks: this user's results join the pooled figures. Off by default. */
+  shareBenchmarks: boolean("share_benchmarks").default(false).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

@@ -2,6 +2,7 @@ import { type Db, schema } from "@surge/db";
 import {
   AUDIENCE_SYNC_EVERY_MS,
   type AudienceSyncPayload,
+  BENCHMARKS_CRON,
   type BufferSyncPayload,
   type CountryContextPayload,
   type ForecastPayload,
@@ -364,6 +365,24 @@ export async function reconcileBackups(queue: Queue<Record<string, never>>) {
       data: {},
       opts: {
         attempts: 3,
+        backoff: { type: "fixed", delay: 10 * 60_000 },
+        removeOnComplete: { count: 30 },
+        removeOnFail: { count: 30 },
+      },
+    },
+  );
+}
+
+/** The nightly benchmark rebuild (04:00 UTC). */
+export async function reconcileBenchmarks(queue: Queue<Record<string, never>>) {
+  await queue.upsertJobScheduler(
+    "benchmarks-daily",
+    { pattern: BENCHMARKS_CRON, tz: "UTC" },
+    {
+      name: "rebuild",
+      data: {},
+      opts: {
+        attempts: 2,
         backoff: { type: "fixed", delay: 10 * 60_000 },
         removeOnComplete: { count: 30 },
         removeOnFail: { count: 30 },

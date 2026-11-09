@@ -17,6 +17,7 @@ class Queues:
     DB_BACKUP = "db-backup"
     COUNTRY_CONTEXT = "country-context"
     AUDIENCE_SYNC = "audience-sync"
+    BENCHMARKS = "benchmarks"
 
 
 Source = Literal["google_trends", "channel_history", "x"]

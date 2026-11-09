@@ -1,3 +1,4 @@
+import type { BenchmarkResponse } from "@surge/shared/benchmarks";
 import { type CountryCode, countryName } from "@surge/shared/countries";
 import type { PostForecastResponse } from "@surge/shared/forecasts";
 import type { PostSummary } from "@surge/shared/posts";
@@ -5,7 +6,7 @@ import { button, cardTitle } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { postTime, postWhen } from "@/lib/format";
+import { compact, metricName, postTime, postWhen, serviceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CountryAnalysis } from "./CountryAnalysis";
 import { Dialog } from "./Dialog";
@@ -201,10 +202,18 @@ export function PostSummaryDialog({
             ) : !data ? (
               <Spinner />
             ) : forecast && d7 ? (
-              <ForecastFigure
-                forecast={{ p10: d7.p10, p50: d7.p50, p90: d7.p90, metric: forecast.targetMetric }}
-                scale={null}
-              />
+              <>
+                <ForecastFigure
+                  forecast={{
+                    p10: d7.p10,
+                    p50: d7.p50,
+                    p90: d7.p90,
+                    metric: forecast.targetMetric,
+                  }}
+                  scale={null}
+                />
+                <BenchmarkLine postId={post.id} />
+              </>
             ) : (
               <p className="text-ink-3 text-sm">
                 {data.pending ? "Forecast on its way." : "No forecast for this post."}
@@ -257,5 +266,69 @@ export function PostSummaryDialog({
         </section>
       )}
     </Dialog>
+  );
+}
+
+const TYPE_NAMES: Record<string, string> = {
+  video: "video posts",
+  image: "image posts",
+  link: "link posts",
+  text: "text posts",
+  any: "posts",
+};
+const PART_NAMES: Record<string, string> = {
+  morning: " in the morning",
+  afternoon: " in the afternoon",
+  evening: " in the evening",
+  night: " at night",
+  any: "",
+};
+const POSITION: Record<string, string> = {
+  below: "Yours is forecast below that range.",
+  typical: "Yours is forecast within it.",
+  above: "Yours is forecast above it.",
+};
+
+/** How similar posts usually do (anonymised benchmarks), under the forecast. */
+function BenchmarkLine({ postId }: { postId: string }) {
+  const [data, setData] = useState<BenchmarkResponse | null>(null);
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    api
+      .benchmark(postId)
+      .then((d) => live && setData(d))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [postId]);
+  if (!data) return null;
+  const b = data.benchmark;
+  if (!b) {
+    return (
+      <p className="mt-3 text-ink-3 text-xs">
+        Benchmarks from similar posts appear once enough accounts share their results.{" "}
+        {!data.sharing && (
+          <Link className="font-semibold" to="/settings">
+            Share yours
+          </Link>
+        )}
+      </p>
+    );
+  }
+  const platform = serviceName(b.service);
+  return (
+    <p className="mt-3 text-ink-2 text-sm">
+      {platform} {TYPE_NAMES[b.contentType]}
+      {PART_NAMES[b.daypart]} usually get{" "}
+      <span className="font-semibold text-pitch tabular-nums">
+        {compact(b.p25)}–{compact(b.p75)}
+      </span>{" "}
+      {metricName(b.metric)} in 7 days{b.position ? `. ${POSITION[b.position]}` : "."}
+      <span className="block text-ink-3 text-xs">
+        Anonymised, from {b.accounts} accounts that share their results.
+      </span>
+    </p>
   );
 }

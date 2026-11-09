@@ -92,6 +92,7 @@ describe("/api/preferences", () => {
       targetCountries: null,
       recheck: { enabled: true, leadMinutes: 30, dropAlertPct: 20 },
       toursSeen: [],
+      shareBenchmarks: false,
     });
   });
 

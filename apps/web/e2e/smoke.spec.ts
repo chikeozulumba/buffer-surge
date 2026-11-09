@@ -307,6 +307,20 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
     .where(eq(schema.userPreferences.userId, user?.id ?? ""));
   expect(prefs?.targetCountries).toEqual(["GB", "NG"]);
   const postId = await seedForecast(user?.id ?? "");
+  // An anonymised benchmark group for Instagram (normally rebuilt nightly by the worker).
+  await db.delete(schema.benchmarks).where(eq(schema.benchmarks.service, "instagram"));
+  await db.insert(schema.benchmarks).values({
+    service: "instagram",
+    metric: "impressions",
+    contentType: "any",
+    daypart: "any",
+    accounts: 23,
+    posts: 410,
+    p25: 1800,
+    p50: 2900,
+    p75: 4600,
+    computedAt: new Date(),
+  });
 
   // Posts: a grid of cards; a card opens the post's summary in a modal.
   await page.reload();
@@ -345,6 +359,10 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(summary.getByText("3.2k")).toBeVisible();
   await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
   await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
+  await expect(summaryDialog.getByText(/^Instagram posts usually get/)).toContainText(
+    "1.8K–4.6K impressions in 7 days. Yours is forecast within it.",
+  );
+  await expect(summaryDialog.getByText("Anonymised, from 23 accounts")).toBeVisible();
   await shot(page, "post-summary");
   // Each country opens its own analysis. Nigeria's is already made (seeded here).
   await db.insert(schema.countryAnalyses).values({
@@ -576,7 +594,17 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await shot(page, "post-404");
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Target countries" })).toBeVisible();
+  // Benchmarks are opt-in: off until switched on.
+  const shareResults = page.getByRole("checkbox", {
+    name: /Include my results in anonymised benchmarks/,
+  });
+  await expect(shareResults).not.toBeChecked();
+  // Checked once the server confirms.
+  await shareResults.click();
+  await expect(page.getByText("You're sharing anonymised results")).toBeVisible();
+  await expect(shareResults).toBeChecked();
   await shot(page, "settings");
+  await db.delete(schema.benchmarks).where(eq(schema.benchmarks.service, "instagram"));
   await page.goto("/exports");
   await expect(page).toHaveTitle("Exports · forecast");
   // The date fields open a themed calendar; picking a day updates the download links.

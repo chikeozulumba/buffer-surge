@@ -10,5 +10,8 @@
   },
   // The app's own domain; the landing page is bufferforecast.live (apps/site).
   "routes": [{ "pattern": "app.bufferforecast.live", "custom_domain": true }],
+  // Keep the workers.dev address too, so sign-in keeps working while
+  // BETTER_AUTH_URL and the OAuth redirect URIs move to app.bufferforecast.live.
+  "workers_dev": true,
   "observability": { "enabled": true }
 }

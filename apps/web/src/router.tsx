@@ -23,7 +23,7 @@ import { clearPreferences, getPreferences } from "@/lib/preferences";
 import { ExportsPage } from "./routes/exports";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
-import { PostPage } from "./routes/post";
+import { POST_TABS, PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
 import {
   AudienceCard,
@@ -244,6 +244,9 @@ const postsRoute = createRoute({
 const postRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/posts/$id",
+  validateSearch: z.object({ tab: z.enum(POST_TABS).optional().catch(undefined) }),
+  // Switching tabs changes only the search: keep the loaded post and forecast.
+  loaderDeps: () => ({}),
   loader: ({ params, location }) =>
     authed(async () => {
       const [post, forecast, prefs] = await Promise.all([
@@ -284,7 +287,26 @@ const postRoute = createRoute({
     ),
   component: function Post() {
     const { post, forecast, recheck } = postRoute.useLoaderData();
-    return <PostPage forecast={forecast} post={post} recheck={recheck} />;
+    const { tab } = postRoute.useSearch();
+    const { targetCountries } = postRoute.useRouteContext();
+    const navigate = useNavigate();
+    return (
+      <PostPage
+        forecast={forecast}
+        onTabChange={(t) =>
+          void navigate({
+            to: ".",
+            search: (prev) => ({ ...prev, tab: t === "overview" ? undefined : t }),
+            replace: true,
+            resetScroll: false,
+          })
+        }
+        post={post}
+        recheck={recheck}
+        tab={tab ?? "overview"}
+        targetCountries={targetCountries}
+      />
+    );
   },
 });
 const trendsRoute = createRoute({

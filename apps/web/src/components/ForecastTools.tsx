@@ -353,7 +353,13 @@ function openInBuffer(post: PostDetail, what: string) {
  * The forecast's recommendation and the two actions it can lead to, with the
  * recommended one highlighted. Forecast can't change posts, so both open Buffer.
  */
-function RecommendationPanel({ post, forecast }: { post: PostDetail; forecast: ForecastView }) {
+export function RecommendationPanel({
+  post,
+  forecast,
+}: {
+  post: PostDetail;
+  forecast: ForecastView;
+}) {
   const rec = recommend(forecast, post);
   const [confirm, setConfirm] = useState(false);
   if (!rec) return null;
@@ -478,7 +484,16 @@ function forecastTitle(f: ForecastView) {
  * All of a post's forecasts: the default 7-day one (made for every post) and
  * the ones the user asked for. Pick one to see it in the chart.
  */
-export function ForecastsSection({ post, data }: { post: PostDetail; data: PostForecastResponse }) {
+export function ForecastsSection({
+  post,
+  data,
+  showRecommendation = true,
+}: {
+  post: PostDetail;
+  data: PostForecastResponse;
+  /** False where the recommendation is shown elsewhere (the post page's Recommendations tab). */
+  showRecommendation?: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -618,7 +633,7 @@ export function ForecastsSection({ post, data }: { post: PostDetail; data: PostF
 
       {selected ? (
         <div className="flex flex-col gap-3" role="tabpanel">
-          <RecommendationPanel forecast={selected} post={post} />
+          {showRecommendation && <RecommendationPanel forecast={selected} post={post} />}
           <p className="max-w-[72ch] text-ink-2">{selected.explanation}</p>
           <ForecastChart
             actual={selected.requestedBy === "system" ? data.actual : []}

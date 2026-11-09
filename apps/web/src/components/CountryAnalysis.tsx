@@ -10,8 +10,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { compact } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FitDoughnut } from "./CountryFit";
 import { IconBack } from "./icons";
-import { FitDoughnut } from "./PostSummary";
 import { Spinner } from "./ui";
 import { toast } from "./ui/sonner";
 

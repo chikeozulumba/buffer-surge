@@ -514,26 +514,13 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(
     strip.getByRole("heading", { name: "“autumn knitwear” in United Kingdom" }),
   ).toBeVisible();
-  // Overview: one sticky column with the smaller pieces.
-  const overview = page.getByRole("complementary", { name: "Overview" });
-  await expect(overview.getByRole("heading", { name: "Overview" })).toBeVisible();
-  expect(await overview.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
-  await expect(overview.getByText("+14% vs its time now")).toBeVisible();
-  // The forecast's recommendation: reschedule, with that action highlighted.
-  const rec = page.getByRole("region", { name: "Recommendation" });
-  await expect(rec.getByText("Recommended: reschedule")).toBeVisible();
-  const changeTime = rec.getByRole("button", { name: "Change scheduled time" });
-  await expect(changeTime).toHaveClass(/animate-cta-glow/);
-  await expect(rec.getByRole("button", { name: "Edit post content" })).not.toHaveClass(
-    /animate-cta-glow/,
+  // Below the cards, tabs: Overview (the default) has the forecast and the post.
+  const tabs = page.getByRole("tablist", { name: "Post details" });
+  await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    "aria-selected",
+    "true",
   );
-  // Buffer picked the time, so changing it asks first.
-  await changeTime.click();
-  const confirm = page.getByRole("dialog", { name: "Buffer picked this time" });
-  await expect(confirm).toBeVisible();
-  await shot(page, "confirm-time");
-  await confirm.getByRole("button", { name: "Keep Buffer's time" }).click();
-  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("region", { name: "This post" })).toContainText("Autumn knitwear");
   // Forecasts: the default listed, and a dialog to make another.
   const forecasts = page.getByRole("region", { name: "Forecasts" });
   await expect(forecasts.getByRole("tab", { name: /7-day forecast/ })).toHaveAttribute(
@@ -550,6 +537,43 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(xSource).toBeChecked();
   await shot(page, "new-forecast");
   await dialog.getByRole("button", { name: "Cancel" }).click(); // generating would queue a real job
+  await expect(page.getByText("Expect about 3.2k impressions")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Cumulative impressions forecast/ })).toBeVisible();
+  await expect(page.locator(".recharts-surface")).toBeVisible();
+  // The recommendation isn't repeated in the Overview's forecast.
+  await expect(page.getByRole("region", { name: "Recommendation" })).toHaveCount(0);
+
+  // Insights: drivers, where it's trending, and trend fit per country (arrow keys move tabs).
+  await tabs.getByRole("tab", { name: "Overview" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.getByRole("tab", { name: "Insights" })).toBeFocused();
+  await expect(page).toHaveURL(/tab=insights/);
+  await expect(page.getByRole("heading", { name: "What drives it" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Matching trends by country" })).toContainText(
+    "autumn knitwear",
+  );
+  await expect(page.getByRole("region", { name: "Trend fit by country" })).toBeVisible();
+  await shot(page, "post-insights");
+
+  // Recommendations: the change that helps most, better times and caption ideas.
+  await tabs.getByRole("tab", { name: "Recommendations" }).click();
+  await expect(page).toHaveURL(/tab=recommendations/);
+  // The forecast's recommendation: reschedule, with that action highlighted.
+  const rec = page.getByRole("region", { name: "Recommendation" });
+  await expect(rec.getByText("Recommended: reschedule")).toBeVisible();
+  const changeTime = rec.getByRole("button", { name: "Change scheduled time" });
+  await expect(changeTime).toHaveClass(/animate-cta-glow/);
+  await expect(rec.getByRole("button", { name: "Edit post content" })).not.toHaveClass(
+    /animate-cta-glow/,
+  );
+  // Buffer picked the time, so changing it asks first.
+  await changeTime.click();
+  const confirm = page.getByRole("dialog", { name: "Buffer picked this time" });
+  await expect(confirm).toBeVisible();
+  await shot(page, "confirm-time");
+  await confirm.getByRole("button", { name: "Keep Buffer's time" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText("+14% vs its time now")).toBeVisible();
   // Caption ideas: scored rewrites, copied for pasting into Buffer.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const ideas = page.getByRole("region", { name: "Caption ideas" });
@@ -575,15 +599,17 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
     .from(schema.userPreferences)
     .where(eq(schema.userPreferences.userId, user?.id ?? ""));
   expect(prefsNow?.recheckDropAlertPct).toBe(30);
+  await shot(page, "post-recommendations");
+
+  // History: the timeline. A reload keeps the tab from the URL.
+  await tabs.getByRole("tab", { name: "History" }).click();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Timeline" })).toContainText("Created in Buffer");
+  await tabs.getByRole("tab", { name: "Overview" }).click();
+  await expect(page).not.toHaveURL(/tab=/);
   await shot(page, "post");
   await expect(page).toHaveTitle("Autumn knitwear drops Friday #autumn · forecast");
-  await expect(page.getByText("Expect about 3.2k impressions")).toBeVisible();
-  await expect(page.getByRole("img", { name: /Cumulative impressions forecast/ })).toBeVisible();
-  await expect(page.locator(".recharts-surface")).toBeVisible();
-  await expect(page.getByText("+14% vs its time now")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Matching trends by country" })).toContainText(
-    "autumn knitwear",
-  );
   await expect(page.getByRole("heading", { name: "Pre-publish check" })).toBeVisible();
 
   // Not found: an unknown page, and a post that isn't this user's.

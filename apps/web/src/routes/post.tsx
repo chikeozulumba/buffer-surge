@@ -1,11 +1,14 @@
-import type { PostForecastResponse } from "@surge/shared/forecasts";
+import type { CountryCode } from "@surge/shared/countries";
+import { type ForecastView, type PostForecastResponse, recommend } from "@surge/shared/forecasts";
 import type { PostDetail } from "@surge/shared/posts";
 import type { RecheckSettings } from "@surge/shared/preferences";
-import { alert, badge, button, card, cardTitle } from "@surge/ui";
+import { alert, badge, button, card, cardTitle, tab, tabs } from "@surge/ui";
 import { Link, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { CaptionIdeas } from "@/components/CaptionIdeas";
-import { ForecastsSection, PrePublishStrip } from "@/components/ForecastTools";
+import { CountryAnalysis } from "@/components/CountryAnalysis";
+import { CountryFitGrid } from "@/components/CountryFit";
+import { ForecastsSection, PrePublishStrip, RecommendationPanel } from "@/components/ForecastTools";
 import { BestSlots, CountryMap, Drivers, SensitiveFlag } from "@/components/forecast";
 import { GrowthCards } from "@/components/GrowthCards";
 import { ChannelAvatar, StatusPill } from "@/components/posts";
@@ -166,17 +169,189 @@ function Timeline({ post }: { post: PostDetail }) {
   );
 }
 
+export const POST_TABS = ["overview", "insights", "recommendations", "history"] as const;
+export type PostTab = (typeof POST_TABS)[number];
+
+const TAB_NAMES: Record<PostTab, string> = {
+  overview: "Overview",
+  insights: "Insights",
+  recommendations: "Recommendations",
+  history: "History",
+};
+
+/**
+ * Tabs with the ARIA tabs pattern: arrow keys, Home and End move between
+ * them, and the selection follows focus.
+ */
+function TabList({
+  items,
+  selected,
+  onSelect,
+  idFor,
+}: {
+  items: readonly PostTab[];
+  selected: PostTab;
+  onSelect: (tab: PostTab) => void;
+  idFor: (tab: PostTab, part: "tab" | "panel") => string;
+}) {
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const i = items.indexOf(selected);
+    const next =
+      e.key === "ArrowRight"
+        ? items[(i + 1) % items.length]
+        : e.key === "ArrowLeft"
+          ? items[(i - 1 + items.length) % items.length]
+          : e.key === "Home"
+            ? items[0]
+            : e.key === "End"
+              ? items.at(-1)
+              : undefined;
+    if (!next) return;
+    e.preventDefault();
+    onSelect(next);
+    document.getElementById(idFor(next, "tab"))?.focus();
+  }
+  return (
+    <div className="-mx-1 overflow-x-auto px-1 py-1">
+      <div
+        aria-label="Post details"
+        className={cn(tabs, "flex-nowrap")}
+        data-tour="post-tabs"
+        onKeyDown={onKeyDown}
+        role="tablist"
+      >
+        {items.map((t) => (
+          <button
+            aria-controls={idFor(t, "panel")}
+            aria-selected={t === selected}
+            className={cn(tab, "whitespace-nowrap")}
+            id={idFor(t, "tab")}
+            key={t}
+            onClick={() => onSelect(t)}
+            role="tab"
+            tabIndex={t === selected ? 0 : -1}
+            type="button"
+          >
+            {TAB_NAMES[t]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Why the forecast is what it is: its drivers and topics, and how the post
+ * fits each target country (each opens its own analysis).
+ */
+function InsightsPanel({
+  post,
+  forecast: f,
+  targetCountries,
+}: {
+  post: PostDetail;
+  forecast: ForecastView | null;
+  targetCountries: readonly CountryCode[];
+}) {
+  const router = useRouter();
+  const [country, setCountry] = useState<CountryCode | null>(null);
+  const back = () => {
+    const code = country;
+    setCountry(null);
+    requestAnimationFrame(() => document.getElementById(`fit-${code}`)?.focus());
+  };
+  if (country) {
+    return (
+      <section aria-label="Country analysis" className={card()}>
+        <CountryAnalysis country={country} onBack={back} postId={post.id} />
+      </section>
+    );
+  }
+  return (
+    <div className="grid grid-cols-2 items-start gap-4 max-[960px]:grid-cols-1">
+      <div className="flex min-w-0 flex-col gap-4">
+        {f && (
+          <section aria-label="What drives it" className={card()}>
+            <h2 className={cn(cardTitle, "mb-3")}>What drives it</h2>
+            <Drivers forecast={f} />
+            {f.topics.length > 0 && (
+              <>
+                <h3 className="mt-5 mb-2 font-semibold text-sm">Topics</h3>
+                <ul className="flex flex-wrap gap-1.5">
+                  {f.topics.map((t) => (
+                    <li className={badge("brand", { dot: false })} key={t}>
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        )}
+        {f && (
+          <section className={card()}>
+            <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
+          </section>
+        )}
+      </div>
+      <section aria-label="Trend fit by country" className={cn(card(), "min-w-0")}>
+        <h2 className={cn(cardTitle, "mb-1")}>Trend fit by country</h2>
+        <CountryFitGrid
+          forecast={f}
+          onOpen={setCountry}
+          onUpdateRequested={() => void router.invalidate()}
+          postId={post.id}
+          targetCountries={targetCountries}
+        />
+      </section>
+    </div>
+  );
+}
+
+/** What to do before the post goes out: the recommended change, better times and captions. */
+function RecommendationsPanel({ post, forecast: f }: { post: PostDetail; forecast: ForecastView }) {
+  const rec = recommend(f, post);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-4 max-[960px]:grid-cols-1">
+        <section aria-label="What would help most" className={card()}>
+          <h2 className={cn(cardTitle, "mb-3")}>What would help most</h2>
+          {rec ? (
+            <RecommendationPanel forecast={f} post={post} />
+          ) : (
+            <p className="text-ink-2 text-sm">
+              Nothing to change: the forecast doesn't expect a different time or edit to do
+              noticeably better.
+            </p>
+          )}
+        </section>
+        <section className={card()}>
+          <BestSlots dueAt={post.dueAt} forecast={f} />
+        </section>
+      </div>
+      <CaptionIdeas post={post} />
+    </div>
+  );
+}
+
 export function PostPage({
   post,
   forecast,
   recheck,
+  targetCountries,
+  tab: requested,
+  onTabChange,
 }: {
   post: PostDetail;
   forecast: PostForecastResponse;
   recheck: RecheckSettings;
+  targetCountries: readonly CountryCode[];
+  tab: PostTab;
+  onTabChange: (tab: PostTab) => void;
 }) {
   useRefreshWhile(forecast.pending);
   useTour("post", true);
+  const baseId = useId();
   const channel = post.channel.displayName || post.channel.name;
   const f = forecast.forecast;
   const unsent = post.statusGroup === "draft" || post.statusGroup === "scheduled";
@@ -185,6 +360,12 @@ export function PostPage({
     : post.dueAt
       ? { label: "Due", at: post.dueAt }
       : null;
+  // Recommendations are for posts still to go out; a link to it otherwise shows the overview.
+  const available = POST_TABS.filter(
+    (t) => t !== "recommendations" || (f && unsent && !post.deletedAt),
+  );
+  const selected = available.includes(requested) ? requested : "overview";
+  const idFor = (t: PostTab, part: "tab" | "panel") => `${baseId}-${part}-${t}`;
   return (
     <>
       <Link className="mb-3 inline-flex text-ink-2 text-sm" to="/posts">
@@ -235,53 +416,31 @@ export function PostPage({
 
         <GrowthCards data={forecast} />
 
-        <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-4 max-[1023px]:grid-cols-1">
-          <div className="flex min-w-0 flex-col gap-4">
-            <ForecastsSection data={forecast} post={post} />
-            {f && unsent && !post.deletedAt && <CaptionIdeas post={post} />}
-          </div>
-          {/* Everything else about the post, in one column that stays in view. */}
-          <aside
-            aria-label="Overview"
-            className={cn(
-              card({ flush: true }),
-              "sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto max-[1023px]:static max-[1023px]:max-h-none",
-            )}
-          >
-            <h2 className={cn(cardTitle, "px-5 pt-4 pb-1")}>Overview</h2>
-            <div className="flex flex-col divide-y divide-line [&>*]:px-5 [&>*]:py-4">
-              <PostContent post={post} />
-              <Timeline post={post} />
-              {f && (
-                <section aria-label="What drives it">
-                  <h3 className="mb-2 font-semibold text-sm">What drives it</h3>
-                  <Drivers forecast={f} />
-                </section>
-              )}
-              {f && unsent && (
-                <div>
-                  <BestSlots dueAt={post.dueAt} forecast={f} />
-                </div>
-              )}
-              {f && !unsent && f.topics.length > 0 && (
-                <section>
-                  <h3 className="mb-2 font-semibold text-sm">Topics</h3>
-                  <ul className="flex flex-wrap gap-1.5">
-                    {f.topics.map((t) => (
-                      <li className={badge("brand", { dot: false })} key={t}>
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {f && (
-                <div>
-                  <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
-                </div>
-              )}
+        <TabList idFor={idFor} items={available} onSelect={onTabChange} selected={selected} />
+        <div
+          aria-labelledby={idFor(selected, "tab")}
+          className="min-w-0"
+          id={idFor(selected, "panel")}
+          role="tabpanel"
+        >
+          {selected === "overview" && (
+            <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-4 max-[1023px]:grid-cols-1">
+              <ForecastsSection data={forecast} post={post} showRecommendation={false} />
+              <section aria-label="This post" className={card()}>
+                <h2 className={cn(cardTitle, "mb-3")}>Post</h2>
+                <PostContent post={post} />
+              </section>
             </div>
-          </aside>
+          )}
+          {selected === "insights" && (
+            <InsightsPanel forecast={f} post={post} targetCountries={targetCountries} />
+          )}
+          {selected === "recommendations" && f && <RecommendationsPanel forecast={f} post={post} />}
+          {selected === "history" && (
+            <section className={cn(card(), "max-w-[720px]")}>
+              <Timeline post={post} />
+            </section>
+          )}
         </div>
       </div>
     </>

@@ -75,20 +75,6 @@ export const TOURS: Record<TourId, Step[]> = {
       side: "right",
     },
     {
-      element: '[aria-label="Recommendation"]',
-      title: "What would help most",
-      description:
-        "Moving the post to a better time, or changing its content: whichever the forecast says gains more. Both open Buffer, since Forecast can't edit posts.",
-      side: "bottom",
-    },
-    {
-      element: 'section[aria-label="Caption ideas"]',
-      title: "Caption ideas",
-      description:
-        "Rewrites of this caption, each forecast against the one you have. Copy the one you like into Buffer.",
-      side: "top",
-    },
-    {
       element: '[data-tour="prepublish"]',
       title: "Pre-publish check",
       description:
@@ -96,11 +82,11 @@ export const TOURS: Record<TourId, Step[]> = {
       side: "bottom",
     },
     {
-      element: 'aside[aria-label="Overview"]',
-      title: "Everything else",
+      element: '[data-tour="post-tabs"]',
+      title: "Everything about this post",
       description:
-        "The post itself, what drives its forecast, the best times to post and where it's trending.",
-      side: "left",
+        "Overview has the forecast and the post. Insights shows what drives it and how it fits each of your countries. Recommendations has the best change to make, better times and caption ideas. History shows its timeline.",
+      side: "bottom",
     },
   ],
 };

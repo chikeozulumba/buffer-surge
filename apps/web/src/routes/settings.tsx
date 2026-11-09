@@ -82,6 +82,8 @@ export function BufferConnectionCard() {
 const ERRORS: Record<string, string> = {
   denied: "You didn't give Forecast access, so nothing was connected.",
   state: "The connection link expired. Try connecting again.",
+  "no-account":
+    "Meta didn't share an Instagram account. When it asks, pick your business portfolio, then tick the Instagram business or creator account (it must be in that portfolio).",
   exchange:
     "The platform didn't let Forecast in. For Instagram, share a business or creator account when Meta asks, then try again.",
 };

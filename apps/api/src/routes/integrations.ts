@@ -12,6 +12,7 @@ import {
   instagramExchangeCode,
   instagramProfile,
   type MetaApp,
+  NO_INSTAGRAM_ACCOUNT,
   type OAuthApp,
   type Tokens,
   youtubeAuthorizeUrl,
@@ -191,7 +192,11 @@ export function integrationRoutes(
       return c.redirect(back(`connected=${platform}`), 302);
     } catch (err) {
       console.error(`${platform} connect failed: ${err instanceof Error ? err.message : err}`);
-      return c.redirect(back(`integration=${platform}&error=exchange`), 302);
+      const reason =
+        err instanceof AudienceError && err.message === NO_INSTAGRAM_ACCOUNT
+          ? "no-account"
+          : "exchange";
+      return c.redirect(back(`integration=${platform}&error=${reason}`), 302);
     }
   });
 

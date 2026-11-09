@@ -39,6 +39,9 @@ export type Breakdown = {
   genders: Share[];
 };
 
+/** Thrown when the user finished the Instagram login without sharing an account. */
+export const NO_INSTAGRAM_ACCOUNT = "No Instagram professional account was shared";
+
 export class AudienceError extends Error {
   readonly status: number | undefined;
   /** The grant is gone or lacks a permission: the user must connect again. */
@@ -206,7 +209,7 @@ export async function instagramProfile(
     ),
   ).data;
   const first = accounts[0];
-  if (!first) throw new AudienceError("No Instagram professional account was shared");
+  if (!first) throw new AudienceError(NO_INSTAGRAM_ACCOUNT);
   return {
     id: first.id,
     name: first.username ? `@${first.username}` : `Instagram ${first.id}`,

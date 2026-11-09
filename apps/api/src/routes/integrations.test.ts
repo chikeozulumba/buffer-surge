@@ -16,6 +16,8 @@ const OWNER = {
 const server = setupServer();
 const synced: string[] = [];
 const calls: { url: string; body: string }[] = [];
+// Set to finish the Instagram login without sharing an account.
+let shareNone = false;
 // The platforms, faked at the fetch the routes are given.
 const platformFetch: typeof fetch = async (input, init) => {
   const url = String(input);
@@ -28,6 +30,7 @@ const platformFetch: typeof fetch = async (input, init) => {
     if (path.endsWith("/me"))
       return Response.json({ id: "122-scoped", client_business_id: "9001" });
     if (path.endsWith("/assigned_instagram_accounts")) {
+      if (shareNone) return Response.json({ data: [] });
       return Response.json({ data: [{ id: "17841400000000000", username: "studio" }] });
     }
   }
@@ -133,6 +136,21 @@ describe("audience integrations", () => {
     );
     await app.request("/api/integrations/instagram", { method: "DELETE", headers: { cookie } });
     synced.length = 0;
+  });
+
+  it("says so when the Instagram login shared no account", async () => {
+    shareNone = true;
+    const start = await app.request("/api/integrations/instagram/connect", { headers: { cookie } });
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
+    const stateCookie = (start.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const done = await app.request(
+      `/api/integrations/instagram/callback?code=ig-code&state=${state}`,
+      { headers: { cookie: `${cookie}; ${stateCookie}` } },
+    );
+    shareNone = false;
+    expect(done.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/settings/integrations?integration=instagram&error=no-account`,
+    );
   });
 
   it("connects YouTube read-only, storing encrypted tokens and queueing a sync", async () => {

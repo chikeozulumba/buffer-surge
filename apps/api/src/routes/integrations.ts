@@ -158,7 +158,7 @@ export function integrationRoutes(
       let profile: { id: string; name: string; scopedUserId?: string };
       if (platform === "instagram" && apps.instagram) {
         tokens = await instagramExchangeCode(apps.instagram, redirect, code, { fetch: f, now });
-        profile = await instagramProfile(tokens.accessToken, { fetch: f });
+        profile = await instagramProfile(tokens.accessToken, { fetch: f, app: apps.instagram });
       } else {
         tokens = await youtubeExchangeCode(apps.youtube as OAuthApp, redirect, code, {
           fetch: f,
@@ -191,7 +191,10 @@ export function integrationRoutes(
       if (row) await requestAudienceSync(row.id);
       return c.redirect(back(`connected=${platform}`), 302);
     } catch (err) {
-      console.error(`${platform} connect failed: ${err instanceof Error ? err.message : err}`);
+      const detail = err instanceof AudienceError && err.detail ? ` (${err.detail})` : "";
+      console.error(
+        `${platform} connect failed: ${err instanceof Error ? err.message : err}${detail}`,
+      );
       const reason =
         err instanceof AudienceError && err.message === NO_INSTAGRAM_ACCOUNT
           ? "no-account"

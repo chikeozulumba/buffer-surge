@@ -46,14 +46,17 @@ export class AudienceError extends Error {
   readonly status: number | undefined;
   /** The grant is gone or lacks a permission: the user must connect again. */
   readonly reauth: boolean;
+  /** What Forecast saw, for the logs (no tokens or account ids). */
+  readonly detail: string | undefined;
   constructor(
     message: string,
-    { status, reauth = false }: { status?: number; reauth?: boolean } = {},
+    { status, reauth = false, detail }: { status?: number; reauth?: boolean; detail?: string } = {},
   ) {
     super(message);
     this.name = "AudienceError";
     this.status = status;
     this.reauth = reauth;
+    this.detail = detail;
   }
 }
 
@@ -177,13 +180,48 @@ const igAccounts = z.object({
   data: z.array(z.object({ id: z.string(), username: z.string().optional() })).default([]),
 });
 
+const tokenInfo = z.object({
+  data: z.object({
+    type: z.string().optional(),
+    scopes: z.array(z.string()).default([]),
+    granular_scopes: z
+      .array(z.object({ scope: z.string(), target_ids: z.array(z.string()).optional() }))
+      .default([]),
+  }),
+});
+const igAccount = z.object({ id: z.string(), username: z.string().optional() });
+const pagesWithInstagram = z.object({
+  data: z.array(z.object({ instagram_business_account: igAccount.optional() })).default([]),
+});
+
+/** A Graph read that may not apply to this token: null instead of throwing. */
+async function tryGraph<T extends z.ZodType>(
+  f: Fetch,
+  url: string,
+  schema: T,
+): Promise<z.infer<T> | null> {
+  try {
+    const res = await f(url);
+    if (!res.ok) return null;
+    const parsed = schema.safeParse(await res.json());
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The Instagram professional account the user shared (the first, if they
  * shared several), and the token's own app-scoped id (Meta's callbacks name it).
+ *
+ * Unified Login documents `me/assigned_instagram_accounts` (business
+ * integration system user tokens). When that's empty, two other places
+ * Meta lists them: the token's granular scopes (the account ids granted for
+ * instagram_basic), and the Pages a user token manages.
  */
 export async function instagramProfile(
   accessToken: string,
-  { fetch: f = fetch }: { fetch?: Fetch } = {},
+  { fetch: f = fetch, app }: { fetch?: Fetch; app?: OAuthApp } = {},
 ): Promise<{
   id: string;
   name: string;
@@ -197,26 +235,81 @@ export async function instagramProfile(
       "Meta profile",
     ),
   );
-  const accounts = igAccounts.parse(
-    await json(
-      await f(
-        graph("me/assigned_instagram_accounts", {
-          fields: "id,username",
-          access_token: accessToken,
-        }),
-      ),
-      "Instagram accounts",
-    ),
-  ).data;
-  const first = accounts[0];
-  if (!first) throw new AudienceError(NO_INSTAGRAM_ACCOUNT);
-  return {
-    id: first.id,
-    name: first.username ? `@${first.username}` : `Instagram ${first.id}`,
-    followers: null,
-    scopedUserId: me.id,
-    accountsShared: accounts.length,
+  const found = (accounts: z.infer<typeof igAccount>[]) => {
+    const first = accounts[0];
+    return first
+      ? {
+          id: first.id,
+          name: first.username ? `@${first.username}` : `Instagram ${first.id}`,
+          followers: null,
+          scopedUserId: me.id,
+          accountsShared: accounts.length,
+        }
+      : null;
   };
+
+  const assigned = await tryGraph(
+    f,
+    graph("me/assigned_instagram_accounts", { fields: "id,username", access_token: accessToken }),
+    igAccounts,
+  );
+  const viaAssigned = found(assigned?.data ?? []);
+  if (viaAssigned) return viaAssigned;
+
+  const info = app
+    ? await tryGraph(
+        f,
+        graph("debug_token", {
+          input_token: accessToken,
+          access_token: `${app.clientId}|${app.clientSecret}`,
+        }),
+        tokenInfo,
+      )
+    : null;
+  const granted = [
+    ...new Set(
+      (info?.data.granular_scopes ?? [])
+        .filter((g) => g.scope.startsWith("instagram_"))
+        .flatMap((g) => g.target_ids ?? []),
+    ),
+  ];
+  const viaScopes: z.infer<typeof igAccount>[] = [];
+  for (const id of granted) {
+    const account = await tryGraph(
+      f,
+      graph(encodeURIComponent(id), { fields: "id,username", access_token: accessToken }),
+      igAccount,
+    );
+    viaScopes.push(account ?? { id });
+  }
+  const viaGrant = found(viaScopes);
+  if (viaGrant) return viaGrant;
+
+  const pages = await tryGraph(
+    f,
+    graph("me/accounts", {
+      fields: "instagram_business_account{id,username}",
+      access_token: accessToken,
+    }),
+    pagesWithInstagram,
+  );
+  const viaPages = found(
+    (pages?.data ?? []).flatMap((p) =>
+      p.instagram_business_account ? [p.instagram_business_account] : [],
+    ),
+  );
+  if (viaPages) return viaPages;
+
+  throw new AudienceError(NO_INSTAGRAM_ACCOUNT, {
+    detail: [
+      `token type ${info?.data.type ?? "unknown"}`,
+      `scopes ${info?.data.scopes.join(" ") || "unknown"}`,
+      `granted instagram ids ${granted.length}`,
+      `assigned ${assigned ? assigned.data.length : "unreadable"}`,
+      `pages ${pages ? pages.data.length : "unreadable"}`,
+      `business ${me.client_business_id ? "yes" : "no"}`,
+    ].join(", "),
+  });
 }
 
 const igInsights = z.object({

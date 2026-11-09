@@ -388,6 +388,61 @@ describe("audience insights", () => {
     );
   });
 
+  it("falls back to the token's granted accounts, then Pages, and says what it saw", async () => {
+    const app = { clientId: "meta-app", clientSecret: "meta-secret" };
+    const graphFake =
+      (routes: Record<string, unknown>) =>
+      async (input: string | URL | Request): Promise<Response> => {
+        const path = new URL(String(input)).pathname.split("/").slice(2).join("/");
+        return path in routes ? Response.json(routes[path]) : new Response("{}", { status: 400 });
+      };
+    // A user token: nothing assigned, but the grant names the account.
+    const granted = graphFake({
+      me: { id: "122" },
+      "me/assigned_instagram_accounts": { data: [] },
+      debug_token: {
+        data: {
+          type: "USER",
+          scopes: ["instagram_basic", "instagram_manage_insights"],
+          granular_scopes: [
+            { scope: "instagram_basic", target_ids: ["17841400000000009"] },
+            { scope: "instagram_manage_insights", target_ids: ["17841400000000009"] },
+          ],
+        },
+      },
+      "17841400000000009": { id: "17841400000000009", username: "studio" },
+    });
+    expect(await instagramProfile("tok", { fetch: granted, app })).toMatchObject({
+      id: "17841400000000009",
+      name: "@studio",
+      accountsShared: 1,
+    });
+    // No grant targets: the Pages the user manages.
+    const pages = graphFake({
+      me: { id: "122" },
+      debug_token: { data: { type: "USER", scopes: ["instagram_basic"] } },
+      "me/accounts": {
+        data: [{}, { instagram_business_account: { id: "17841400000000007", username: "shop" } }],
+      },
+    });
+    expect(await instagramProfile("tok", { fetch: pages, app })).toMatchObject({
+      id: "17841400000000007",
+      name: "@shop",
+    });
+    // Nothing anywhere: the error says what Forecast saw, without ids.
+    const nothing = graphFake({
+      me: { id: "122", client_business_id: "9001" },
+      "me/assigned_instagram_accounts": { data: [] },
+      debug_token: { data: { type: "SYSTEM_USER", scopes: ["instagram_basic"] } },
+      "me/accounts": { data: [] },
+    });
+    const err = await instagramProfile("tok", { fetch: nothing, app }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AudienceError);
+    expect((err as AudienceError).detail).toBe(
+      "token type SYSTEM_USER, scopes instagram_basic, granted instagram ids 0, assigned 0, pages 0, business yes",
+    );
+  });
+
   it("reads YouTube views by country and viewers by age and gender", async () => {
     const fx = await load("youtube-analytics.json");
     const f = vi.fn<typeof fetch>(async (input) => {

@@ -41,6 +41,8 @@ Surge has no passwords. Users sign in with their Buffer account through OAuth 2.
 
 Tests never call Buffer: `apps/api/src/fixtures/buffer.ts` serves the token endpoint and the `account` query through MSW.
 
+**Deleting an account:** Settings → Delete account (the user types "delete my account"). `DELETE /api/account` revokes any Google grant, deletes the `user` row, and every table holding the user's data goes with it (`ON DELETE CASCADE`); then the session cookies are cleared. Worker schedules follow the database and drop the user's at their next reconcile; benchmarks lose the user's results at the nightly rebuild. Nothing is sent to Buffer. Any new table holding user data must reference `user.id` (directly or through a parent) with `onDelete: "cascade"`, or account deletion leaves it behind.
+
 `packages/buffer-client` is the only way to talk to Buffer's GraphQL API. It sends allow-listed read queries only, and any mutation throws.
 
 ## Buffer sync (`buffer-sync`)

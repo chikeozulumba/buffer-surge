@@ -168,6 +168,16 @@ export const api = {
     if (!res.ok)
       throw new ApiError(res.status, `DELETE /api/integrations/${platform} → ${res.status}`);
   },
+  /** Delete the signed-in user's account and everything Forecast holds for them. */
+  async deleteAccount(confirm: string) {
+    const res = await fetch("/api/account", {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm }),
+    });
+    if (!res.ok) throw new ApiError(res.status, `DELETE /api/account → ${res.status}`);
+  },
   /** How similar posts did (anonymised), and whether this user shares their results. */
   benchmark: (postId: string) =>
     getJson(`/api/posts/${encodeURIComponent(postId)}/benchmark`, benchmarkResponse),

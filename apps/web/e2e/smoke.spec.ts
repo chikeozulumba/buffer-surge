@@ -643,4 +643,20 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.getByRole("button", { name: "Account" }).click();
   await page.getByRole("menuitem", { name: /sign out/i }).click();
   await expect(page).toHaveURL(/\/login/);
+
+  // Deleting the account: confirm by typing the phrase, then everything's gone.
+  await page.getByRole("button", { name: "Sign in with Buffer" }).click();
+  await expect(page).toHaveURL(/\/posts/);
+  await page.goto("/settings");
+  const danger = page.getByRole("region", { name: "Delete account" });
+  await danger.getByRole("button", { name: "Delete account" }).click();
+  const deleteDialog = page.getByRole("dialog", { name: "Delete your Forecast account?" });
+  const submit = deleteDialog.getByRole("button", { name: "Delete account" });
+  await expect(submit).toBeDisabled();
+  await deleteDialog.getByLabel(/to confirm/).fill("delete my account");
+  await shot(page, "delete-account");
+  await submit.click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText("Your account was deleted")).toBeVisible();
+  expect(await db.select().from(schema.user).where(eq(schema.user.email, EMAIL))).toEqual([]);
 });

@@ -26,6 +26,24 @@ import type { AppEnv } from "../app.ts";
 
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 
+/**
+ * Revoke a connection's grant at the platform, best effort, before its row is
+ * deleted. Google: the refresh token is revoked. Instagram (Unified Login): the
+ * token belongs to the user's business portfolio; deleting it stops Forecast
+ * using it, and the user can remove the app in Business settings → Connected apps.
+ */
+export async function revokeAudience(
+  row: { platform: string; refreshToken: string | null },
+  secret: string,
+  f: typeof fetch = fetch,
+) {
+  if (row.platform !== "youtube" || !row.refreshToken) return;
+  try {
+    const token = await symmetricDecrypt({ key: secret, data: row.refreshToken });
+    await f(GOOGLE_REVOKE_URL, { method: "POST", body: new URLSearchParams({ token }) });
+  } catch {}
+}
+
 /** Instagram: a Meta app with a Unified Login configuration. YouTube: a Google OAuth client. */
 export type AudienceApps = { instagram?: MetaApp; youtube?: OAuthApp };
 export type RequestAudienceSync = (connectionId: string) => Promise<void>;
@@ -185,15 +203,7 @@ export function integrationRoutes(
       eq(schema.audienceConnections.platform, p.data),
     );
     const [row] = await db.select().from(schema.audienceConnections).where(mine);
-    // Google: revoke the grant too (best effort). Instagram (Unified Login): the token
-    // belongs to the user's business portfolio; deleting it here stops Forecast using it,
-    // and the user can remove the app in Business settings → Connected apps.
-    if (row?.platform === "youtube" && row.refreshToken) {
-      try {
-        const token = await symmetricDecrypt({ key: secret, data: row.refreshToken });
-        await f(GOOGLE_REVOKE_URL, { method: "POST", body: new URLSearchParams({ token }) });
-      } catch {}
-    }
+    if (row) await revokeAudience(row, secret, f);
     await db.delete(schema.audienceConnections).where(mine);
     return c.body(null, 204);
   });

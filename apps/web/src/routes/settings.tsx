@@ -1,3 +1,4 @@
+import { DELETE_ACCOUNT_PHRASE } from "@surge/shared/account";
 import {
   AUDIENCE_PLATFORM_NAMES,
   type AudiencePlatform,
@@ -6,14 +7,17 @@ import {
 } from "@surge/shared/audience";
 import { BENCHMARK_MAX_POSTS, BENCHMARK_MIN_ACCOUNTS } from "@surge/shared/benchmarks";
 import type { CountryCode } from "@surge/shared/countries";
-import { button, card, cardTitle } from "@surge/ui";
-import { useEffect, useState } from "react";
+import { button, card, cardTitle, field, fieldHint, input } from "@surge/ui";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useEffect, useId, useState } from "react";
 import { CountryPicker } from "@/components/CountryPicker";
+import { Dialog } from "@/components/Dialog";
 import { Spinner } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
-import { getPreferences, setCachedPreferences } from "@/lib/preferences";
+import { clearPreferences, getPreferences, setCachedPreferences } from "@/lib/preferences";
+import { PRIVACY_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 /** Settings → target countries. Saving re-forecasts live posts against the new countries. */
@@ -245,6 +249,126 @@ export function BenchmarksCard() {
           />
         </span>
       </label>
+    </section>
+  );
+}
+
+/**
+ * Settings → delete account: removes the Forecast account and everything it
+ * holds, after the user types a phrase to confirm. Nothing changes in Buffer.
+ */
+export function DeleteAccountCard() {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
+  const navigate = useNavigate();
+  const inputId = useId();
+  const confirmed = typed.trim().toLowerCase() === DELETE_ACCOUNT_PHRASE;
+
+  function close() {
+    if (deleting) return;
+    setOpen(false);
+    setTyped("");
+  }
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await api.deleteAccount(DELETE_ACCOUNT_PHRASE);
+      clearPreferences();
+      await router.invalidate();
+      await navigate({ to: "/login", search: { deleted: true } });
+    } catch {
+      setDeleting(false);
+      toast.error("Couldn't delete your account", {
+        description: "Nothing was deleted. Try again in a moment.",
+      });
+    }
+  }
+
+  return (
+    <section aria-label="Delete account" className={cn(card(), "mt-5")}>
+      <h2 className={cn(cardTitle, "mb-1")}>Delete account</h2>
+      <p className="mb-4 max-w-[62ch] text-ink-2 text-sm">
+        Deletes your Forecast account, the posts it copied from Buffer, their forecasts and results,
+        your settings and your Instagram and YouTube connections. Your Buffer account and posts
+        aren't touched.
+      </p>
+      <button className={button({ variant: "danger" })} onClick={() => setOpen(true)} type="button">
+        Delete account
+      </button>
+
+      <Dialog
+        description="This can't be undone."
+        footer={
+          <>
+            <button
+              className={button({ variant: "secondary" })}
+              disabled={deleting}
+              onClick={close}
+              type="button"
+            >
+              Keep my account
+            </button>
+            <button
+              className={button({ variant: "destructive" })}
+              disabled={!confirmed || deleting}
+              form="delete-account"
+              type="submit"
+            >
+              {deleting ? <Spinner /> : "Delete account"}
+            </button>
+          </>
+        }
+        onClose={close}
+        open={open}
+        title="Delete your Forecast account?"
+      >
+        <form
+          className="flex flex-col gap-4"
+          id="delete-account"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (confirmed && !deleting) void remove();
+          }}
+        >
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ink-2 text-sm">
+            <li>
+              Everything Forecast holds for you is deleted straight away, and leaves our daily
+              backups within 7 days.
+            </li>
+            <li>
+              Forecast's access to YouTube is revoked. For Instagram, also remove Forecast in your
+              Meta business settings.
+            </li>
+            <li>
+              If you share benchmark results, they leave the pooled figures at tonight's update.
+            </li>
+            <li>Signing in with Buffer again starts a new, empty account.</li>
+          </ul>
+          <label className={field} htmlFor={inputId}>
+            Type "{DELETE_ACCOUNT_PHRASE}" to confirm
+            <input
+              autoCapitalize="off"
+              autoComplete="off"
+              className={input()}
+              disabled={deleting}
+              id={inputId}
+              onChange={(e) => setTyped(e.target.value)}
+              spellCheck={false}
+              value={typed}
+            />
+            <span className={fieldHint}>
+              See the{" "}
+              <a className="underline" href={PRIVACY_URL} rel="noreferrer" target="_blank">
+                privacy policy
+              </a>{" "}
+              for what's kept and why.
+            </span>
+          </label>
+        </form>
+      </Dialog>
     </section>
   );
 }

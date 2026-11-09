@@ -58,10 +58,13 @@ function ExampleWeek() {
 export function LoginPage({
   redirectTo,
   error,
+  deleted,
   mode = "sign-in",
 }: {
   redirectTo?: string | undefined;
   error?: string | undefined;
+  /** Just deleted their account: say so once. */
+  deleted?: boolean | undefined;
   mode?: "sign-in" | "sign-up";
 }) {
   const navigate = useNavigate();
@@ -79,6 +82,19 @@ export function LoginPage({
       replace: true,
     });
   }, [error, navigate]);
+
+  useEffect(() => {
+    if (!deleted) return;
+    toast.success("Your account was deleted", {
+      id: "account-deleted",
+      description: "Forecast no longer holds your data. Your Buffer account is unchanged.",
+    });
+    void navigate({
+      to: "/login",
+      search: (prev) => ({ ...prev, deleted: undefined }),
+      replace: true,
+    });
+  }, [deleted, navigate]);
 
   return (
     <div className="grid min-h-screen grid-cols-[minmax(0,1fr)_minmax(0,1fr)] bg-paper max-[960px]:grid-cols-1">

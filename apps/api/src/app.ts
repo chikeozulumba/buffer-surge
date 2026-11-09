@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { Auth } from "./auth.ts";
+import { accountRoutes } from "./routes/account.ts";
 import { benchmarkRoutes } from "./routes/benchmarks.ts";
 import { captionRoutes } from "./routes/captions.ts";
 import { countryRoutes } from "./routes/countries.ts";
@@ -89,6 +90,10 @@ export function createApp({
     return c.json({ id, name, email });
   });
 
+  app.route(
+    "/",
+    accountRoutes(db, { auth, ...(integrations?.fetch ? { fetch: integrations.fetch } : {}) }),
+  );
   app.route("/", postsRoutes(db));
   app.route("/", forecastRoutes(db));
   app.route("/", exportRoutes(db));

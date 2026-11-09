@@ -25,7 +25,12 @@ import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
 import { PostPage } from "./routes/post";
 import { loadPosts, PostsPage } from "./routes/posts";
-import { AudienceCard, BenchmarksCard, TargetCountriesCard } from "./routes/settings";
+import {
+  AudienceCard,
+  BenchmarksCard,
+  DeleteAccountCard,
+  TargetCountriesCard,
+} from "./routes/settings";
 import { TrendsPage } from "./routes/trends";
 import { WelcomePage } from "./routes/welcome";
 
@@ -57,12 +62,16 @@ const signupRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
-  validateSearch: z.object({ redirect: z.string().optional(), error: z.string().optional() }),
+  validateSearch: z.object({
+    redirect: z.string().optional(),
+    error: z.string().optional(),
+    deleted: z.boolean().optional(),
+  }),
   beforeLoad: redirectIfSignedIn,
   head: () => pageTitle("Sign in"),
   component: function Login() {
-    const { redirect, error } = loginRoute.useSearch();
-    return <LoginPage error={error} redirectTo={redirect} />;
+    const { redirect, error, deleted } = loginRoute.useSearch();
+    return <LoginPage deleted={deleted} error={error} redirectTo={redirect} />;
   },
 });
 
@@ -319,6 +328,7 @@ const settingsRoute = createRoute({
         <TargetCountriesCard initial={targetCountries} />
         <AudienceCard />
         <BenchmarksCard />
+        <DeleteAccountCard />
       </SettingsPage>
     );
   },

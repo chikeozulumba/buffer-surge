@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./account": "./src/account.ts",
     "./posts": "./src/posts.ts",
     "./trends": "./src/trends.ts",
     "./captions": "./src/captions.ts",

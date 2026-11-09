@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Terms of service · Forecast</title>
+    <meta name="description" content="The terms for using Forecast." />
+    <link rel="canonical" href="{{SITE_URL}}/terms" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      (() => {
+        const m = matchMedia("(prefers-color-scheme: dark)");
+        const set = () => {
+          document.documentElement.dataset.theme = m.matches ? "dark" : "light";
+          document.documentElement.style.colorScheme = m.matches ? "dark" : "light";
+        };
+        set();
+        m.addEventListener("change", set);
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/site.css" />
+  </head>
+  <body class="bg-canvas font-sans text-ink antialiased">
+    <header class="mx-auto flex max-w-[1120px] items-center gap-6 px-4 py-5 sm:px-6">
+      <a href="/" aria-label="Forecast home" class="flex-none">
+        <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[30px] w-auto dark:hidden" />
+        <img src="/logo-dark.png" alt="forecast" width="136" height="34" class="hidden h-[30px] w-auto dark:block" />
+      </a>
+      <nav aria-label="Site" class="ml-auto flex items-center gap-1 text-sm">
+        <a class="rounded-full px-3 py-2 font-semibold text-ink-2 hover:bg-fill" href="/privacy">Privacy</a>
+        <a class="ml-1 inline-flex h-10 items-center rounded-full bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover" href="{{APP_URL}}/login">Sign in</a>
+      </nav>
+    </header>
+
+    <main id="main" class="mx-auto max-w-[760px] px-4 pt-8 pb-24 sm:px-6">
+      <h1 class="font-bold font-display text-4xl text-pitch tracking-tight">Terms of service</h1>
+      <p class="mt-3 text-ink-3 text-sm">Effective {{EFFECTIVE}}</p>
+
+      <article class="legal mt-8">
+        <p>
+          These terms are an agreement between you and {{OPERATOR_LINE}} ("we", "us") for your use of Forecast, at
+          app.bufferforecast.live and bufferforecast.live. By signing in, you agree to them. If you use Forecast for a
+          business, you agree for that business and confirm you can bind it. Our <a href="/privacy">privacy policy</a>
+          explains how we handle personal data.
+        </p>
+
+        <h2>1. What Forecast does</h2>
+        <p>
+          Forecast reads the posts in your Buffer account and gives each one a forecast of its reach, an analysis of how it
+          fits what's trending in the countries you choose, and suggestions such as a better time to post or caption ideas.
+          You can optionally connect Instagram or YouTube to see where your own audience is.
+        </p>
+        <p>
+          Forecast is read-only. It can't publish, edit, schedule or delete anything in Buffer or on any platform you connect.
+          Any change you make based on Forecast, you make yourself.
+        </p>
+
+        <h2>2. Forecasts are estimates</h2>
+        <p>
+          Forecasts, ranges, trend matches, notes and suggestions are statistical estimates and machine-written text. They can
+          be wrong, and how a post actually does depends on things Forecast can't see. Don't rely on Forecast alone for
+          decisions that matter, and check suggested captions before you use them. We don't promise any level of reach,
+          engagement or results.
+        </p>
+
+        <h2>3. Your account</h2>
+        <ul>
+          <li>You must be 18 or over and have a Buffer account you're allowed to use.</li>
+          <li>You sign in with Buffer. Keep your Buffer account secure; activity under your sign-in is your responsibility.</li>
+          <li>Connect only Instagram or YouTube accounts you own or are authorised to manage.</li>
+        </ul>
+
+        <h2>4. Your content</h2>
+        <p>
+          Your posts, captions and results remain yours. You give us permission to read, store and process them to provide
+          Forecast to you, to train and test Forecast's forecasting models, and, if you switch it on, to include your results
+          in anonymised benchmarks. We don't publish your content or show it to other users.
+        </p>
+
+        <h2>5. Acceptable use</h2>
+        <p>You agree not to:</p>
+        <ul>
+          <li>use Forecast to break the law or anyone's rights, or the terms of Buffer, Instagram, YouTube or X;</li>
+          <li>access accounts or data you aren't authorised to;</li>
+          <li>probe, overload or disrupt Forecast, or get around its limits or security;</li>
+          <li>scrape, copy or resell Forecast, its forecasts or its benchmarks, or use them to build a competing product;</li>
+          <li>reverse engineer Forecast, except where the law allows it.</li>
+        </ul>
+
+        <h2>6. Other services</h2>
+        <p>
+          Forecast depends on Buffer and, if you connect them, Instagram and YouTube, plus public trend and news sources.
+          Your use of those services is governed by their own terms. If a provider changes or withdraws access, parts of
+          Forecast may stop working, and we're not responsible for their services. Forecast is an independent product and
+          isn't made, endorsed or sponsored by Buffer, Meta, Google or X.
+        </p>
+
+        <h2>7. Price</h2>
+        <p>
+          Forecast is free while it's in beta. If we introduce paid plans, we'll tell you in advance, and you'll only pay if
+          you choose a plan.
+        </p>
+
+        <h2>8. Changes and availability</h2>
+        <p>
+          We're improving Forecast all the time, and may add, change or remove features. We aim to keep it available but don't
+          guarantee it will be uninterrupted or error-free.
+        </p>
+
+        <h2>9. Ending your use</h2>
+        <p>
+          You can stop using Forecast at any time, and ask us to delete your account by emailing
+          <a href="mailto:{{CONTACT}}">{{CONTACT}}</a>. We may suspend or close your access if you break these terms or if
+          we need to protect Forecast, its users or others; where reasonable, we'll tell you first. If we close Forecast
+          entirely, we'll give you notice so you can export your data.
+        </p>
+
+        <h2>10. Our intellectual property</h2>
+        <p>
+          Forecast, including its software, models, design and benchmarks, belongs to us or our licensors. These terms give
+          you a personal, non-exclusive right to use it as offered, and nothing more.
+        </p>
+
+        <h2>11. Disclaimers</h2>
+        <p>
+          Forecast is provided "as is" and "as available". To the extent the law allows, we exclude all warranties, including
+          that Forecast or its forecasts will be accurate, fit for a particular purpose, or meet your needs.
+        </p>
+
+        <h2>12. Liability</h2>
+        <p>
+          To the extent the law allows, we aren't liable for indirect or consequential loss, or for lost profits, revenue,
+          reach, followers, data or goodwill, arising from your use of Forecast. Our total liability to you for all claims
+          related to Forecast is limited to the greater of the amount you paid us in the 12 months before the claim and
+          ₦50,000. Nothing in these terms limits liability that can't be limited by law, including for fraud, or for death
+          or personal injury caused by negligence.
+        </p>
+
+        <h2>13. Indemnity</h2>
+        <p>
+          If you use Forecast for a business, you'll compensate us for claims and costs arising from your breach of these
+          terms or your misuse of Forecast.
+        </p>
+
+        <h2>14. Changes to these terms</h2>
+        <p>
+          We may update these terms. We'll post the new version here with a new effective date, and tell you in the app or by
+          email before significant changes take effect. If you keep using Forecast after that, the new terms apply.
+        </p>
+
+        <h2>15. Law and disputes</h2>
+        <p>
+          These terms are governed by the laws of the Federal Republic of {{COUNTRY}}. Before going to court, contact us so we
+          can try to resolve the issue. The courts of {{COUNTRY}} have jurisdiction, but if you're a consumer you keep any
+          right to bring a claim where you live.
+        </p>
+
+        <h2>16. General</h2>
+        <p>
+          These terms and the privacy policy are the whole agreement between us about Forecast. If part of them is found
+          unenforceable, the rest still applies. If we don't enforce a term straight away, we can still enforce it later. You
+          can't transfer these terms without our consent; we may transfer them as part of selling the business.
+        </p>
+
+        <h2>Contact</h2>
+        <p>{{OPERATOR_LINE}}<br /><a href="mailto:{{CONTACT}}">{{CONTACT}}</a></p>
+      </article>
+    </main>
+
+    <footer class="border-line border-t">
+      <div class="mx-auto flex max-w-[1120px] flex-col gap-4 px-4 py-8 text-ink-3 text-sm sm:px-6 md:flex-row md:items-center">
+        <p>© {{YEAR}} {{OPERATOR}}</p>
+        <nav aria-label="Legal" class="flex flex-wrap gap-x-5 gap-y-2 md:ml-auto">
+          <a class="hover:text-pitch" href="/">Home</a>
+          <a class="hover:text-pitch" href="/privacy">Privacy</a>
+          <a class="hover:text-pitch" href="mailto:{{CONTACT}}">{{CONTACT}}</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

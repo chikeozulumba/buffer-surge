@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, type LinkProps, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SessionData } from "@/lib/auth-client";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/site";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 import { IconExports, IconPosts, IconSettings, IconSignOut, IconTour, IconTrends } from "./icons";
@@ -112,6 +113,14 @@ function AccountMenu({
       <button className={MENU_ITEM} onClick={onSignOut} role="menuitem" type="button">
         <IconSignOut /> Sign out
       </button>
+      <div className="mt-1 flex gap-3 border-line border-t px-3 pt-2.5 pb-1 text-ink-3 text-xs">
+        <a className="hover:text-pitch" href={PRIVACY_URL} role="menuitem">
+          Privacy
+        </a>
+        <a className="hover:text-pitch" href={TERMS_URL} role="menuitem">
+          Terms
+        </a>
+      </div>
     </div>
   );
 }

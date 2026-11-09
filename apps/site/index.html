@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Forecast · know how a post will do before it goes out</title>
+    <meta
+      name="description"
+      content="Forecast reads your Buffer posts and gives each one a 7-day reach forecast, how it fits what's trending in each of your countries, and what would help it most. Read-only."
+    />
+    <link rel="canonical" href="{{SITE_URL}}/" />
+    <meta property="og:title" content="Forecast for Buffer posts" />
+    <meta
+      property="og:description"
+      content="A 7-day reach forecast for every Buffer post, with trends, timing and context for each of your countries."
+    />
+    <meta property="og:image" content="{{SITE_URL}}/mark.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#f7fdfb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Follow the device's light or dark setting, before first paint.
+      (() => {
+        const m = matchMedia("(prefers-color-scheme: dark)");
+        const set = () => {
+          document.documentElement.dataset.theme = m.matches ? "dark" : "light";
+          document.documentElement.style.colorScheme = m.matches ? "dark" : "light";
+        };
+        set();
+        m.addEventListener("change", set);
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/site.css" />
+  </head>
+  <body class="bg-canvas font-sans text-ink antialiased">
+    <a
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:rounded-full focus:bg-paper focus:px-4 focus:py-2"
+      href="#main"
+      >Skip to content</a
+    >
+    <header class="mx-auto flex max-w-[1120px] items-center gap-6 px-4 py-5 sm:px-6">
+      <a href="/" aria-label="Forecast home" class="flex-none">
+        <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[30px] w-auto dark:hidden" />
+        <img src="/logo-dark.png" alt="forecast" width="136" height="34" class="hidden h-[30px] w-auto dark:block" />
+      </a>
+      <nav aria-label="Site" class="ml-auto flex items-center gap-1 text-sm">
+        <a class="hidden rounded-full px-3 py-2 font-semibold text-ink-2 hover:bg-fill sm:inline-block" href="#how">How it works</a>
+        <a class="hidden rounded-full px-3 py-2 font-semibold text-ink-2 hover:bg-fill sm:inline-block" href="/privacy">Privacy</a>
+        <a
+          class="ml-1 inline-flex h-10 items-center rounded-full bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover"
+          href="{{APP_URL}}/login"
+          >Sign in</a
+        >
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- Opening: the promise, and the thing itself -->
+      <section class="mx-auto grid max-w-[1120px] items-center gap-12 px-4 pt-10 pb-20 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pt-16">
+        <div>
+          <h1 class="max-w-[14ch] font-bold font-display text-[clamp(2.4rem,5.5vw,4.1rem)] text-pitch leading-[1.02] tracking-tight">
+            Know how a post will do before it goes out.
+          </h1>
+          <p class="mt-6 max-w-[52ch] text-ink-2 text-lg leading-relaxed">
+            Forecast reads the posts in your Buffer queue and gives each one a 7-day reach forecast,
+            how it fits what people are searching for in each of your countries, and the change that
+            would help it most.
+          </p>
+          <div class="mt-8 flex flex-wrap items-center gap-3">
+            <a
+              class="inline-flex h-12 items-center rounded-full bg-primary px-6 font-semibold text-on-primary hover:bg-primary-hover"
+              href="{{APP_URL}}/login"
+              >Sign in with Buffer</a
+            >
+            <a class="inline-flex h-12 items-center rounded-full bg-fill px-6 font-semibold text-pitch hover:bg-fill-hover" href="#how"
+              >See how it works</a
+            >
+          </div>
+          <p class="mt-5 text-ink-3 text-sm">
+            Read-only. Forecast can't post, edit or delete anything in your Buffer account.
+          </p>
+        </div>
+
+        <!-- An example post, drawn like the app draws it. -->
+        <figure class="m-0" aria-labelledby="example-caption">
+          <div class="rounded-card border border-line bg-paper p-5 shadow-[0_24px_60px_-28px_rgb(15_23_42/0.35)] sm:p-6">
+            <div class="flex items-center gap-3">
+              <span class="grid size-10 place-items-center rounded-full bg-highlight font-bold text-primary text-sm">S</span>
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold text-sm">studio.leeds</p>
+                <p class="text-ink-3 text-xs">Instagram · Fri 10:00</p>
+              </div>
+              <span class="rounded-full bg-highlight px-2.5 py-1 font-semibold text-primary text-xs">Scheduled</span>
+            </div>
+            <p class="mt-4 text-sm">Autumn knitwear drops Friday, made in Leeds. Which colour are you after? #autumn #knitwear</p>
+            <div class="mt-5 rounded-tile bg-fill p-4">
+              <p class="flex items-baseline font-display text-pitch leading-none tabular-nums">
+                <span class="font-bold text-[34px] tracking-tight">3.2K</span>
+                <span class="ml-1 font-semibold text-base text-ink-3">/6.4K</span>
+              </p>
+              <p class="mt-1.5 text-ink-3 text-xs">impressions in 7 days, most likely / up to</p>
+              <div class="relative mt-3 h-1.5 rounded-full bg-paper">
+                <span class="absolute inset-y-0 left-[18%] w-[64%] rounded-full bg-chart-forecast/35"></span>
+                <span class="absolute top-1/2 left-[50%] size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-forecast ring-2 ring-paper"></span>
+              </div>
+            </div>
+            <ul class="mt-4 grid grid-cols-2 gap-2 text-sm">
+              <li class="rounded-tile border border-line px-3 py-2.5">
+                <span class="block font-semibold text-pitch">United Kingdom</span>
+                <span class="text-ink-3 text-xs">60% trend fit · “autumn knitwear”</span>
+              </li>
+              <li class="rounded-tile border border-line px-3 py-2.5">
+                <span class="block font-semibold text-pitch">Nigeria</span>
+                <span class="text-ink-3 text-xs">Daytime there · 18% of your followers</span>
+              </li>
+            </ul>
+          </div>
+          <figcaption id="example-caption" class="mt-3 text-center text-ink-3 text-xs">
+            An example post. Your forecasts use your own posts and results.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- How it works: a real sequence, so numbered -->
+      <section id="how" class="border-line border-y bg-paper">
+        <div class="mx-auto max-w-[1120px] px-4 py-20 sm:px-6">
+          <h2 class="max-w-[22ch] font-bold font-display text-3xl text-pitch tracking-tight sm:text-4xl">
+            From your Buffer queue to a forecast in a few minutes
+          </h2>
+          <ol class="mt-12 grid gap-8 md:grid-cols-3">
+            <li>
+              <span class="font-bold font-display text-primary text-sm">1</span>
+              <h3 class="mt-2 font-bold text-lg text-pitch">Sign in with Buffer</h3>
+              <p class="mt-2 text-ink-2 leading-relaxed">
+                One button, using Buffer's own sign-in. Forecast asks only to read your account and posts.
+              </p>
+            </li>
+            <li>
+              <span class="font-bold font-display text-primary text-sm">2</span>
+              <h3 class="mt-2 font-bold text-lg text-pitch">Pick your countries</h3>
+              <p class="mt-2 text-ink-2 leading-relaxed">
+                Choose up to five countries your audience is in. Forecast watches what's trending in each.
+              </p>
+            </li>
+            <li>
+              <span class="font-bold font-display text-primary text-sm">3</span>
+              <h3 class="mt-2 font-bold text-lg text-pitch">Read every post's forecast</h3>
+              <p class="mt-2 text-ink-2 leading-relaxed">
+                Drafts, scheduled and sent posts appear with their forecast. New and edited posts update on their own.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- What you get -->
+      <section class="mx-auto max-w-[1120px] px-4 py-20 sm:px-6">
+        <h2 class="max-w-[24ch] font-bold font-display text-3xl text-pitch tracking-tight sm:text-4xl">
+          What Forecast tells you about a post
+        </h2>
+        <dl class="mt-12 grid gap-x-10 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <dt class="font-bold text-pitch">A 7-day forecast with its range</dt>
+            <dd class="mt-2 text-ink-2 leading-relaxed">
+              The most likely reach and the most it's likely to get, learned from how your channel's posts have actually done.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-bold text-pitch">How it fits each country</dt>
+            <dd class="mt-2 text-ink-2 leading-relaxed">
+              Live Google and X trends, searches for the post's topic, local posting time, public holidays and what's in the news.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-bold text-pitch">Where your audience is</dt>
+            <dd class="mt-2 text-ink-2 leading-relaxed">
+              Connect Instagram or YouTube to see your own followers and viewers by country, age and gender. Optional.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-bold text-pitch">What would help most</dt>
+            <dd class="mt-2 text-ink-2 leading-relaxed">
+              A better time to post, or caption rewrites forecast against the one you have, to copy into Buffer.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-bold text-pitch">A check before it goes out</dt>
+            <dd class="mt-2 text-ink-2 leading-relaxed">
+              Shortly before a scheduled post publishes, Forecast checks it again and flags a sensitive moment or a drop.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-bold text-pitch">Forecast against results</dt>
+            <dd class="mt-2 text-ink-2 leading-relaxed">
+              Once a post is out, see how it did against its forecast, and export the lot as CSV or PDF.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- Trust -->
+      <section class="mx-auto max-w-[1120px] px-4 pb-24 sm:px-6">
+        <div class="grid gap-8 rounded-card bg-highlight p-8 sm:p-12 md:grid-cols-[1.2fr_1fr] md:items-center">
+          <div>
+            <h2 class="font-bold font-display text-2xl text-pitch tracking-tight sm:text-3xl">
+              Read-only, by design
+            </h2>
+            <p class="mt-4 max-w-[52ch] text-ink-2 leading-relaxed">
+              Forecast reads your posts and their results. It can't publish, edit or delete anything, in Buffer or on any
+              platform you connect. Your connections are encrypted, and you can disconnect or delete your data at any time.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-3 md:justify-end">
+            <a
+              class="inline-flex h-12 items-center rounded-full bg-primary px-6 font-semibold text-on-primary hover:bg-primary-hover"
+              href="{{APP_URL}}/login"
+              >Sign in with Buffer</a
+            >
+            <a class="inline-flex h-12 items-center rounded-full px-5 font-semibold text-primary underline-offset-4 hover:underline" href="/privacy"
+              >Read the privacy policy</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-line border-t">
+      <div class="mx-auto flex max-w-[1120px] flex-col gap-4 px-4 py-8 text-ink-3 text-sm sm:px-6 md:flex-row md:items-center">
+        <p>© {{YEAR}} {{OPERATOR}}</p>
+        <nav aria-label="Legal" class="flex flex-wrap gap-x-5 gap-y-2 md:ml-auto">
+          <a class="hover:text-pitch" href="/privacy">Privacy</a>
+          <a class="hover:text-pitch" href="/terms">Terms</a>
+          <a class="hover:text-pitch" href="mailto:{{CONTACT}}">{{CONTACT}}</a>
+        </nav>
+      </div>
+      <p class="mx-auto max-w-[1120px] px-4 pb-8 text-ink-3 text-xs sm:px-6">
+        Forecast is an independent product. It isn't made, endorsed or sponsored by Buffer, Meta, Google or X.
+        Buffer, Instagram, YouTube and X are trademarks of their owners.
+      </p>
+    </footer>
+  </body>
+</html>

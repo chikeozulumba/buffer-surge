@@ -5,6 +5,7 @@ import { BufferSignInButton, signInErrorMessage } from "@/components/BufferSignI
 import { RangeBar, type RangeScale } from "@/components/posts";
 import { Wordmark } from "@/components/ui";
 import { toast } from "@/components/ui/sonner";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/site";
 
 const safePath = (p: string | undefined) =>
   p?.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") ? p : "/posts";
@@ -102,7 +103,16 @@ export function LoginPage({
           </p>
         </div>
         <p className="text-ink-3 text-xs">
-          Forecasts are estimates from your own posts and live trends.
+          Forecasts are estimates from your own posts and live trends. By signing in you agree to
+          the{" "}
+          <a className="underline underline-offset-2 hover:text-pitch" href={TERMS_URL}>
+            terms
+          </a>{" "}
+          and{" "}
+          <a className="underline underline-offset-2 hover:text-pitch" href={PRIVACY_URL}>
+            privacy policy
+          </a>
+          .
         </p>
       </main>
       <aside

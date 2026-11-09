@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy policy · Forecast</title>
+    <meta name="description" content="What Forecast collects, why, who processes it, how long it's kept, and your rights." />
+    <link rel="canonical" href="{{SITE_URL}}/privacy" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      (() => {
+        const m = matchMedia("(prefers-color-scheme: dark)");
+        const set = () => {
+          document.documentElement.dataset.theme = m.matches ? "dark" : "light";
+          document.documentElement.style.colorScheme = m.matches ? "dark" : "light";
+        };
+        set();
+        m.addEventListener("change", set);
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/site.css" />
+  </head>
+  <body class="bg-canvas font-sans text-ink antialiased">
+    <header class="mx-auto flex max-w-[1120px] items-center gap-6 px-4 py-5 sm:px-6">
+      <a href="/" aria-label="Forecast home" class="flex-none">
+        <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[30px] w-auto dark:hidden" />
+        <img src="/logo-dark.png" alt="forecast" width="136" height="34" class="hidden h-[30px] w-auto dark:block" />
+      </a>
+      <nav aria-label="Site" class="ml-auto flex items-center gap-1 text-sm">
+        <a class="rounded-full px-3 py-2 font-semibold text-ink-2 hover:bg-fill" href="/terms">Terms</a>
+        <a class="ml-1 inline-flex h-10 items-center rounded-full bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover" href="{{APP_URL}}/login">Sign in</a>
+      </nav>
+    </header>
+
+    <main id="main" class="mx-auto max-w-[760px] px-4 pt-8 pb-24 sm:px-6">
+      <h1 class="font-bold font-display text-4xl text-pitch tracking-tight">Privacy policy</h1>
+      <p class="mt-3 text-ink-3 text-sm">Effective {{EFFECTIVE}}</p>
+
+      <article class="legal mt-8">
+        <p>
+          This policy explains what personal data Forecast collects, why, who else processes it, how long it's kept and
+          the rights you have. Forecast is operated by {{OPERATOR_LINE}} ("we", "us"), a company in {{COUNTRY}}. We are the
+          data controller for the personal data described here, under the Nigeria Data Protection Act 2023 (NDPA) and, for
+          people in the UK and European Economic Area, the GDPR.
+        </p>
+        <p>
+          Questions or requests: <a href="mailto:{{CONTACT}}">{{CONTACT}}</a>.
+        </p>
+
+        <h2>The short version</h2>
+        <ul>
+          <li>Forecast only <strong>reads</strong> your Buffer account. It can't post, edit or delete anything there, or on any platform you connect.</li>
+          <li>We use your posts and their results to forecast your posts, and to train and test Forecast's forecasting models.</li>
+          <li>Connecting Instagram or YouTube, and sharing results in anonymised benchmarks, are optional and off until you turn them on.</li>
+          <li>We don't sell personal data, show ads, or use advertising or analytics trackers.</li>
+          <li>You can disconnect anything, and ask us to delete your data, at any time.</li>
+        </ul>
+
+        <h2>What we collect</h2>
+        <h3>From Buffer, when you sign in</h3>
+        <ul>
+          <li>Your Buffer account: name, email address and Buffer account ID.</li>
+          <li>Your Buffer organisations and connected channels: channel names, handles, profile pictures, platforms and time zones.</li>
+          <li>Your posts: text, media (links and thumbnails), status, scheduled and sent times, and the channel each is for.</li>
+          <li>Your posts' results as Buffer reports them (for example impressions, reach and engagement), for the first 7 days after sending.</li>
+          <li>Access tokens that let Forecast read your Buffer account. They are encrypted when stored.</li>
+        </ul>
+        <h3>From you, in Forecast</h3>
+        <ul>
+          <li>Your settings: target countries, pre-publish check settings, which onboarding tours you've seen, and whether you share results in benchmarks.</li>
+          <li>What you ask Forecast to do, such as a forecast for a different timeline, caption ideas or a country analysis.</li>
+        </ul>
+        <h3>From Instagram or YouTube, only if you connect them</h3>
+        <ul>
+          <li>The connected account's ID and name.</li>
+          <li>
+            Audience figures the platform reports to you as the account owner: the share of your followers (Instagram) or
+            views and viewers (YouTube) by country, age band and gender. These are totals for your whole audience. We don't
+            receive anything about individual followers or viewers.
+          </li>
+          <li>Access tokens for reading those figures, encrypted when stored.</li>
+        </ul>
+        <h3>Collected automatically</h3>
+        <ul>
+          <li>A sign-in cookie that keeps you signed in, and a short-lived cookie that protects connecting Instagram or YouTube.</li>
+          <li>Your colour theme, stored in your browser.</li>
+          <li>Server logs: the time, the address requested and the response, kept to run and secure the service. We strip query strings, which can carry sign-in codes.</li>
+          <li>If something breaks, an error report with technical details. Reports exclude cookies, headers, request bodies and post text.</li>
+        </ul>
+        <p>This website (bufferforecast.live) sets no cookies and uses no analytics.</p>
+
+        <h2>Why we use it, and our legal basis</h2>
+        <table>
+          <thead>
+            <tr><th scope="col">Purpose</th><th scope="col">Legal basis</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Signing you in, reading your posts, and showing forecasts, country analyses, caption ideas, pre-publish checks and exports</td><td>Performing our contract with you (these terms)</td></tr>
+            <tr><td>Training and testing Forecast's forecasting models on posts and their results, so forecasts get more accurate</td><td>Our legitimate interest in improving the service. You can object (see "Your rights").</td></tr>
+            <tr><td>Showing your own Instagram or YouTube audience</td><td>Your consent, given when you connect. Withdraw it by disconnecting.</td></tr>
+            <tr><td>Including your results in anonymised benchmarks</td><td>Your consent, given by switching it on. Withdraw it by switching it off.</td></tr>
+            <tr><td>Keeping the service secure, preventing abuse and fixing errors</td><td>Our legitimate interest in running a secure service</td></tr>
+            <tr><td>Meeting legal obligations, such as answering lawful requests</td><td>Legal obligation</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Forecasts are estimates to help you plan. Forecast doesn't make decisions about you that have legal or similarly
+          significant effects.
+        </p>
+
+        <h2>Anonymised benchmarks</h2>
+        <p>
+          If you switch on "Include my results in anonymised benchmarks", the results of your sent posts from the last six
+          months (at most 50 per platform) are pooled with other people's. We publish only typical ranges for groups of
+          similar posts (platform, type of post and time of day), and only for groups with at least 20 accounts. Nobody sees
+          your posts, captions, account or individual results. Instagram and YouTube audience figures are never used in
+          benchmarks. Switch it off and your results leave the benchmarks at the next nightly update.
+        </p>
+
+        <h2>Who else processes your data</h2>
+        <p>We use these service providers. Each processes data only to provide its service to us, under its data processing terms:</p>
+        <table>
+          <thead>
+            <tr><th scope="col">Provider</th><th scope="col">What for</th><th scope="col">Data</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Railway</td><td>Hosting our servers and database (EU, Netherlands)</td><td>Everything Forecast stores</td></tr>
+            <tr><td>Cloudflare</td><td>Delivering the app and this website</td><td>Requests passing through, including your sign-in cookie</td></tr>
+            <tr><td>Anthropic (Claude)</td><td>Writing forecast explanations, caption ideas and country notes</td><td>Post text and the figures needed for the request, including your audience shares if connected</td></tr>
+            <tr><td>OpenRouter</td><td>Checking posts for sensitive moments and trend relevance</td><td>Post text and current trend terms</td></tr>
+            <tr><td>Sentry</td><td>Error reports, if enabled</td><td>Technical error details, without cookies, request bodies or post text</td></tr>
+          </tbody>
+        </table>
+        <p>
+          We also read public data that contains nothing about you: Google Trends, X trends, Google search interest through
+          DataForSEO (we send search terms and a country, not who asked), news from GDELT, public holidays from Nager.Date,
+          country statistics from the World Bank and language data from Unicode CLDR.
+        </p>
+        <p>
+          Buffer, Meta (Instagram) and Google (YouTube) are where we read your data from, each under the access you grant.
+          Their own privacy policies apply to what they hold.
+        </p>
+        <p>
+          We don't sell or rent personal data, share it for advertising, or let providers use it to train their own models
+          for other customers. We may disclose data if the law requires it, or to a buyer if the business is sold, under this
+          policy.
+        </p>
+
+        <h2>Google and YouTube data</h2>
+        <p>
+          Forecast's use and transfer of information received from Google APIs adheres to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+          including the Limited Use requirements. By connecting YouTube you also agree to the
+          <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and Google's processing is covered by the
+          <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. You can disconnect in Forecast's settings or
+          remove Forecast's access at
+          <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>; we then delete the
+          YouTube data we hold.
+        </p>
+
+        <h2>International transfers</h2>
+        <p>
+          Your data is stored in the European Union (Netherlands). Some providers above process it in other countries,
+          including the United States. Where data leaves {{COUNTRY}}, the UK or the EEA, we rely on the safeguards the law
+          allows, such as the provider's data processing agreement and standard contractual clauses.
+        </p>
+
+        <h2>How long we keep it</h2>
+        <ul>
+          <li><strong>Your account, posts, results and forecasts:</strong> while your account is open. When you ask us to delete your account, we delete them within 30 days.</li>
+          <li><strong>Buffer, Instagram and YouTube access tokens:</strong> until you disconnect, revoke access on the platform, or delete your account.</li>
+          <li><strong>Instagram and YouTube audience figures:</strong> the latest figures only, replaced each day, and deleted when you disconnect.</li>
+          <li><strong>Database backups:</strong> one a day, each kept for 7 days, so deleted data leaves our backups within 7 days.</li>
+          <li><strong>Server logs:</strong> up to 30 days. <strong>Error reports:</strong> up to 90 days.</li>
+          <li><strong>Benchmarks:</strong> contain only group totals, rebuilt every night.</li>
+        </ul>
+
+        <h2>Your rights</h2>
+        <p>Under the NDPA (and the GDPR, if it applies to you), you have the right to:</p>
+        <ul>
+          <li>be told how your data is used (this policy);</li>
+          <li>get a copy of your personal data, and have it in a portable format;</li>
+          <li>have inaccurate data corrected;</li>
+          <li>have your data deleted;</li>
+          <li>restrict or object to our use of it, including for training forecasting models;</li>
+          <li>withdraw consent at any time, without affecting what was done before;</li>
+          <li>complain to the Nigeria Data Protection Commission (<a href="https://ndpc.gov.ng">ndpc.gov.ng</a>) or your local data protection authority.</li>
+        </ul>
+        <p>
+          Email <a href="mailto:{{CONTACT}}">{{CONTACT}}</a> from the address on your Buffer account. We reply within 30 days.
+          You can also disconnect Instagram or YouTube, and switch off benchmarks, yourself in Forecast's settings, and revoke
+          Forecast's access to Buffer from Buffer's settings.
+        </p>
+
+        <h2>Deleting your data from Instagram's side</h2>
+        <p>
+          If you remove Forecast from your Meta business settings or ask Meta to delete your data, Meta tells us and we
+          delete your Instagram connection and audience figures straight away. A data deletion request gives you a
+          confirmation code and a page showing it was done.
+        </p>
+
+        <h2>Security</h2>
+        <p>
+          Connections are encrypted in transit (HTTPS). Access tokens are encrypted when stored, and access to our systems is
+          limited to the people who run Forecast. No system is perfectly secure; if a breach affects you, we'll tell you and
+          the regulator as the law requires.
+        </p>
+
+        <h2>Children</h2>
+        <p>Forecast is for businesses and creators aged 18 or over. We don't knowingly collect data from children.</p>
+
+        <h2>Changes</h2>
+        <p>
+          We'll post changes here with a new effective date, and tell you in the app or by email before significant changes
+          take effect.
+        </p>
+
+        <h2>Contact</h2>
+        <p>{{OPERATOR_LINE}}<br /><a href="mailto:{{CONTACT}}">{{CONTACT}}</a></p>
+      </article>
+    </main>
+
+    <footer class="border-line border-t">
+      <div class="mx-auto flex max-w-[1120px] flex-col gap-4 px-4 py-8 text-ink-3 text-sm sm:px-6 md:flex-row md:items-center">
+        <p>© {{YEAR}} {{OPERATOR}}</p>
+        <nav aria-label="Legal" class="flex flex-wrap gap-x-5 gap-y-2 md:ml-auto">
+          <a class="hover:text-pitch" href="/">Home</a>
+          <a class="hover:text-pitch" href="/terms">Terms</a>
+          <a class="hover:text-pitch" href="mailto:{{CONTACT}}">{{CONTACT}}</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

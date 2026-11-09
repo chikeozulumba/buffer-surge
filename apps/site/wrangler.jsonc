@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The public site: landing page, terms and privacy policy. Static files only.
+  "name": "forecast-site",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "bufferforecast.live", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

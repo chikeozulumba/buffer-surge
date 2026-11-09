@@ -269,6 +269,13 @@ pnpm --filter @surge/web e2e                 # Playwright: sign in (Buffer mocke
 
 The production smoke test doesn't sign in, because that needs a real Buffer account. After a deploy, sign in once by hand and open a post. The Playwright test runs the production web bundle in `wrangler dev` (https on :5180) in front of the API (:3100, `apps/api/e2e/server.ts`), with Buffer's token and `account` calls answered by the API test fixtures and its authorize page intercepted in the browser.
 
+## Domains and the public site
+
+- **bufferforecast.live:** the public site (`apps/site`): the landing page, `/terms` and `/privacy`. Static pages built with Vite on the Surge tokens, served by the `forecast-site` Worker (`wrangler.jsonc`, custom domain). The company name, contact address, country and effective date live in `apps/site/src/site.config.ts`; `pnpm --filter @surge/site deploy` refuses to run until the company name is set. The legal pages are written from what the code does (what's read, stored, sent where and for how long): update them when that changes, and have them reviewed by a lawyer.
+- **app.bufferforecast.live:** the app (`apps/web`, the `surge-web` Worker, custom domain in its `wrangler.jsonc`). The sign-in page and account menu link to the terms and privacy policy (`apps/web/src/lib/site.ts`).
+- **Switching the app's origin:** set `BETTER_AUTH_URL=https://app.bufferforecast.live` on the Railway api, and at the same time update the redirect URIs that use it: Buffer's app client (`/api/auth/callback/buffer`), Meta's Unified Login configuration and callbacks (`/api/integrations/instagram/…`) and the Google OAuth client (`/api/integrations/youtube/callback`). Sign-in breaks until Buffer's redirect URI matches.
+- **Email:** `privacy@bufferforecast.live` needs Cloudflare Email Routing (or a mailbox) before the pages go live.
+
 ## Onboarding tour
 
 A first-time guided tour built on [driver.js](https://driverjs.com) (`apps/web/src/components/Tour.tsx`), styled with the theme tokens in `Tour.css`: six steps on `/posts` (once there are posts) and six on a post's page. Steps point at `data-tour` attributes or ARIA landmarks, and any whose element isn't laid out (a phone layout, a sent post, no caption ideas) are left out. Starting a tour records it in `user_preferences.tours_seen` (so it shows once, however it ends) (`PUT /api/preferences/tours`), so it doesn't come back on another device; **Take the tour** in the account menu clears that (`DELETE /api/preferences/tours`) and replays the tour for the current page.

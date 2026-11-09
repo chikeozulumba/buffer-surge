@@ -1,0 +1,25 @@
+{
+  "name": "@surge/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "check:legal": "node scripts/check-legal.ts",
+    "deploy": "node scripts/check-legal.ts && vite build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/google-sans": "5.3.2",
+    "@surge/ui": "workspace:*",
+    "@tailwindcss/vite": "4.3.4",
+    "@types/node": "26.6.6",
+    "tailwindcss": "4.3.4",
+    "vite": "8.3.5",
+    "vitest": "5.1.0",
+    "wrangler": "4.157.0"
+  }
+}

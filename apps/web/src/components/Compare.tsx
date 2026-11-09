@@ -177,7 +177,7 @@ function PostPicker({ value, onChange }: { value: string | null; onChange: (id: 
         value={query}
       />
       {shown.length ? (
-        <fieldset className="flex max-h-[360px] flex-col gap-1.5 overflow-y-auto">
+        <fieldset className="flex max-h-[360px] min-w-0 flex-col gap-1.5 overflow-y-auto overflow-x-hidden">
           <legend className="sr-only">Post to compare</legend>
           {shown.map((p) => {
             const when = postWhen(p);
@@ -313,8 +313,8 @@ export function ComparePanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 items-start gap-4 max-[900px]:grid-cols-1">
-        <section aria-label="Trends to compare" className={card()}>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-4 max-[900px]:grid-cols-1">
+        <section aria-label="Trends to compare" className={cn(card(), "min-w-0")}>
           <h2 className={cn(cardTitle, "mb-1")}>1. Trends</h2>
           <p className="mb-4 text-ink-3 text-sm">
             Up to {COMPARE_MAX_TRENDS}, from any of your countries and sources.
@@ -357,7 +357,7 @@ export function ComparePanel({
           )}
         </section>
 
-        <section aria-label="Post to compare" className={card()}>
+        <section aria-label="Post to compare" className={cn(card(), "min-w-0")}>
           <h2 className={cn(cardTitle, "mb-1")}>2. Post</h2>
           <p className="mb-4 text-ink-3 text-sm">Any post with a forecast, sent or not.</p>
           <PostPicker onChange={setPostId} value={postId} />

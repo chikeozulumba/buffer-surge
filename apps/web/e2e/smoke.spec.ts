@@ -680,6 +680,36 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
     basis: "typical",
     llmMode: "offline",
   });
+  // A post with one very long word, which must not stretch the Compare post list.
+  const [longPost] = await db
+    .insert(schema.posts)
+    .values({
+      userId: user?.id ?? "",
+      channelId: seeded?.channelId ?? "",
+      bufferPostId: "p_e2e_long",
+      organizationId: "org_e2e",
+      status: "draft",
+      service: "instagram",
+      text: `Long ${"knitwearknitwearknitwear".repeat(12)} ${"and more words ".repeat(30)}`,
+      contentHash: "e2e-long",
+      bufferCreatedAt: new Date(),
+      bufferUpdatedAt: new Date(),
+    })
+    .returning();
+  await db.insert(schema.forecasts).values({
+    postId: longPost?.id ?? "",
+    userId: user?.id ?? "",
+    contentHash: "e2e-long",
+    reason: "new",
+    modelVersion: "baseline-v1",
+    method: "service-prior",
+    targetMetric: "impressions",
+    days: Array.from({ length: 8 }, (_, day) => ({ day, p10: 100, p50: 200, p90: 400 })),
+    drivers: [],
+    explanation: "",
+    topics: [],
+    llmMode: "offline",
+  });
   await page.goto("/trends?country=GB");
   const google = page.getByRole("region", { name: "Google Trends" });
   const x = page.getByRole("region", { name: "X", exact: true });
@@ -705,6 +735,19 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.getByRole("button", { name: "Compare with a post" }).click();
   await expect(page).toHaveURL(/view=compare/);
   const picks = page.getByRole("region", { name: "Trends to compare" });
+  // The post list stays inside its card, however long a post is.
+  const postCard = page.getByRole("region", { name: "Post to compare" });
+  await expect(postCard.getByText(/^Long knitwear/)).toBeVisible();
+  const fits = await postCard.evaluate((el) => {
+    const card = el.getBoundingClientRect();
+    return [...el.querySelectorAll("label, fieldset")].every(
+      (n) => n.getBoundingClientRect().right <= card.right + 0.5,
+    );
+  });
+  expect(fits).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   await expect(picks).toContainText("autumn knitwear");
   await expect(picks).toContainText("#CosySeason");
   // Past comparisons open their result.

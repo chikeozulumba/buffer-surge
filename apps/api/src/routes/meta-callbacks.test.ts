@@ -10,7 +10,9 @@ const OWNER = { ...BUFFER_ACCOUNT, id: "buf_meta_owner", email: "owner@meta-test
 const IG_SECRET = "instagram-app-secret";
 const server = setupServer();
 const { app, db, sql } = createTestApp({
-  integrations: { apps: { instagram: { clientId: "ig-app", clientSecret: IG_SECRET } } },
+  integrations: {
+    apps: { instagram: { clientId: "meta-app", clientSecret: IG_SECRET, configId: "cfg" } },
+  },
 });
 let userId = "";
 
@@ -67,7 +69,7 @@ afterAll(async () => {
 });
 
 describe("Meta callbacks", () => {
-  it("refuses requests not signed with the Instagram app secret", async () => {
+  it("refuses requests not signed with the Meta app secret", async () => {
     await connect("1784-pro", "26-scoped");
     const forged = sign({ algorithm: "HMAC-SHA256", user_id: "26-scoped" }, "someone-else");
     expect((await call("deauthorize", forged)).status).toBe(400);

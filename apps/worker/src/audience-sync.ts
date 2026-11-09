@@ -3,7 +3,6 @@ import {
   AudienceError,
   type Breakdown,
   instagramAudience,
-  instagramRefresh,
   type OAuthApp,
   type Tokens,
   youtubeAudience,
@@ -14,9 +13,6 @@ import { eq } from "drizzle-orm";
 
 export type AudienceApps = Partial<Record<"instagram" | "youtube", OAuthApp>>;
 
-const DAY = 86_400_000;
-/** Instagram's 60-day tokens are renewed when under a week is left (and at least a day old). */
-const INSTAGRAM_RENEW_MS = 7 * DAY;
 /** Google access tokens last an hour: refreshed when under 2 minutes are left. */
 const GOOGLE_SKEW_MS = 2 * 60_000;
 
@@ -59,9 +55,9 @@ export async function syncAudience(
       ? row.expiresAt.getTime() - now().getTime()
       : Number.POSITIVE_INFINITY;
     if (platform === "instagram") {
-      const age = now().getTime() - row.updatedAt.getTime();
-      if (left < INSTAGRAM_RENEW_MS && age >= DAY)
-        renewed = await instagramRefresh(accessToken, opts);
+      // Unified Login tokens belong to the user's business portfolio and usually don't
+      // expire; Meta documents no refresh for them, so an expired one means connecting again.
+      if (left <= 0) throw new AudienceError("The Instagram connection expired", { reauth: true });
     } else if (left < GOOGLE_SKEW_MS) {
       if (!row.refreshToken) throw new AudienceError("No refresh token", { reauth: true });
       renewed = await youtubeRefresh(app, await decrypt(row.refreshToken), opts);

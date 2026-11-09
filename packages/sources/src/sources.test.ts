@@ -3,11 +3,13 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import {
   AudienceError,
-  INSTAGRAM_SCOPES,
-  INSTAGRAM_TOKEN_URL,
+  INSTAGRAM_PERMISSIONS,
   instagramAudience,
   instagramAuthorizeUrl,
   instagramExchangeCode,
+  instagramProfile,
+  META_DIALOG_URL,
+  META_GRAPH,
   parseSignedRequest,
   toShares,
   YOUTUBE_CHANNELS_URL,
@@ -289,17 +291,23 @@ describe("audience insights", () => {
     JSON.parse(await readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
   const app = { clientId: "cid", clientSecret: "secret" };
 
-  it("builds read-only authorize URLs with state", () => {
-    const ig = new URL(instagramAuthorizeUrl(app, "https://app.example/cb", "st8"));
-    expect(ig.searchParams.get("scope")).toBe(
-      "instagram_business_basic,instagram_business_manage_insights",
+  it("builds authorize URLs: Unified Login by configuration, YouTube read-only", () => {
+    const ig = new URL(
+      instagramAuthorizeUrl({ ...app, configId: "cfg-1" }, "https://app.example/cb", "st8"),
     );
-    expect(ig.searchParams.get("state")).toBe("st8");
+    expect(ig.origin + ig.pathname).toBe(META_DIALOG_URL);
+    expect(Object.fromEntries(ig.searchParams)).toEqual({
+      client_id: "cid",
+      config_id: "cfg-1",
+      redirect_uri: "https://app.example/cb",
+      response_type: "code",
+      state: "st8",
+    });
     const yt = new URL(youtubeAuthorizeUrl(app, "https://app.example/cb", "st8"));
     expect(yt.searchParams.get("scope")).toBe(YOUTUBE_SCOPES.join(" "));
     expect(yt.searchParams.get("access_type")).toBe("offline");
-    // Read-only scopes only.
-    for (const s of [...INSTAGRAM_SCOPES, ...YOUTUBE_SCOPES]) {
+    // Read-only permissions only.
+    for (const s of [...INSTAGRAM_PERMISSIONS, ...YOUTUBE_SCOPES]) {
       expect(s).toMatch(/basic|insights|readonly/);
     }
   });
@@ -325,21 +333,59 @@ describe("audience insights", () => {
     ]);
   });
 
-  it("exchanges an Instagram code for a long-lived token", async () => {
-    const f = vi.fn<typeof fetch>(async (input) =>
-      String(input).startsWith(INSTAGRAM_TOKEN_URL)
-        ? Response.json({ data: [{ access_token: "short", user_id: 1784, permissions: "x" }] })
-        : Response.json({ access_token: "long", token_type: "bearer", expires_in: 5_184_000 }),
-    );
-    const now = () => new Date("2026-11-09T00:00:00Z");
-    const t = await instagramExchangeCode(app, "https://app.example/cb", "abc#_", {
-      fetch: f,
-      now,
+  it("exchanges a Unified Login code for a business token, reading its expiry", async () => {
+    const urls: URL[] = [];
+    const f = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      urls.push(url);
+      return url.pathname.endsWith("/oauth/access_token")
+        ? Response.json({ access_token: "bisu", token_type: "bearer" })
+        : Response.json({ data: { is_valid: true, expires_at: 0 } });
     });
-    expect(t).toMatchObject({ userId: "1784", accessToken: "long", refreshToken: null });
-    expect(t.expiresAt?.toISOString()).toBe("2027-01-08T00:00:00.000Z");
-    const body = f.mock.calls[0]?.[1]?.body as URLSearchParams;
-    expect(body.get("code")).toBe("abc");
+    const meta = { ...app, configId: "cfg-1" };
+    const t = await instagramExchangeCode(meta, "https://app.example/cb", "c0de", { fetch: f });
+    expect(t).toEqual({ accessToken: "bisu", refreshToken: null, expiresAt: null });
+    expect(urls[0]?.origin).toBe(META_GRAPH);
+    expect(urls[0]?.searchParams.get("code")).toBe("c0de");
+    expect(urls[0]?.searchParams.get("redirect_uri")).toBe("https://app.example/cb");
+    expect(urls[1]?.searchParams.get("access_token")).toBe("cid|secret");
+    // A token the debugger says expires keeps that date.
+    const g = vi.fn<typeof fetch>(async (input) =>
+      String(input).includes("debug_token")
+        ? Response.json({ data: { expires_at: 1799999999 } })
+        : Response.json({ access_token: "bisu" }),
+    );
+    const u = await instagramExchangeCode(meta, "https://app.example/cb", "c", { fetch: g });
+    expect(u.expiresAt?.getTime()).toBe(1799999999 * 1000);
+  });
+
+  it("finds the shared Instagram account and the token's own id", async () => {
+    const f = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/me"))
+        return Response.json({ id: "122-app-scoped", client_business_id: "9001" });
+      return Response.json({
+        data: [
+          { id: "17841400000000000", username: "studio" },
+          { id: "17841400000000001", username: "studio.shop" },
+        ],
+      });
+    });
+    expect(await instagramProfile("bisu", { fetch: f })).toEqual({
+      id: "17841400000000000",
+      name: "@studio",
+      followers: null,
+      scopedUserId: "122-app-scoped",
+      accountsShared: 2,
+    });
+    const none = vi.fn<typeof fetch>(async (input) =>
+      String(input).includes("assigned_instagram_accounts")
+        ? Response.json({ data: [] })
+        : Response.json({ id: "1" }),
+    );
+    await expect(instagramProfile("bisu", { fetch: none })).rejects.toThrow(
+      /No Instagram professional account/,
+    );
   });
 
   it("reads YouTube views by country and viewers by age and gender", async () => {

@@ -7,7 +7,7 @@ import type { AppEnv } from "../app.ts";
 
 /**
  * Meta's callbacks for the Instagram app (no Forecast session: Meta calls
- * them). Both carry a `signed_request` signed with the Instagram app secret.
+ * them). Both carry a `signed_request` signed with the Meta app secret.
  *
  * - Deauthorize: the user removed Forecast in Instagram. Their connection
  *   and its audience snapshot are deleted.

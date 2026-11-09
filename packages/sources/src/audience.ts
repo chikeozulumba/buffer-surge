@@ -3,17 +3,20 @@ import { z } from "zod";
 
 // Audience insights, read-only, with each user's own OAuth grant.
 //
-// Instagram API with Instagram Login (professional accounts):
-//   https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login
+// Instagram API with Unified Login (professional accounts, via the user's business portfolio):
+//   https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started
 //   https://developers.facebook.com/docs/instagram-platform/api-reference/instagram-user/insights
 // YouTube Analytics API (Google OAuth):
 //   https://developers.google.com/youtube/analytics/reference/reports/query
 
-export const INSTAGRAM_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
-export const INSTAGRAM_TOKEN_URL = "https://api.instagram.com/oauth/access_token";
-export const INSTAGRAM_GRAPH = "https://graph.instagram.com";
-export const INSTAGRAM_GRAPH_VERSION = "v27.0";
-export const INSTAGRAM_SCOPES = ["instagram_business_basic", "instagram_business_manage_insights"];
+export const META_DIALOG_URL = "https://www.facebook.com/dialog/oauth";
+export const META_GRAPH = "https://graph.facebook.com";
+export const META_GRAPH_VERSION = "v27.0";
+/**
+ * What Forecast reads. Unified Login takes permissions from the app's login
+ * configuration (config_id), not the URL: add these there.
+ */
+export const INSTAGRAM_PERMISSIONS = ["instagram_basic", "instagram_manage_insights"];
 
 export const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -25,6 +28,8 @@ export const YOUTUBE_SCOPES = [
 ];
 
 export type OAuthApp = { clientId: string; clientSecret: string };
+/** A Meta app with a Unified Login configuration (Facebook Login for Business). */
+export type MetaApp = OAuthApp & { configId: string };
 export type Tokens = { accessToken: string; refreshToken: string | null; expiresAt: Date | null };
 export type Share = { key: string; share: number };
 export type Breakdown = {
@@ -65,7 +70,7 @@ async function json(res: Response, what: string): Promise<unknown> {
       typeof e === "string"
         ? `: ${e}${typeof b.error_description === "string" ? ` (${b.error_description})` : ""}`
         : typeof e?.message === "string"
-          ? `: ${e.message}`
+          ? `: ${typeof e.type === "string" ? `${e.type}: ` : ""}${e.message}`
           : typeof b.error_message === "string"
             ? `: ${b.error_message}`
             : "";
@@ -90,107 +95,124 @@ export function toShares(counts: Map<string, number>): Share[] {
     .sort((a, b) => b.share - a.share);
 }
 
-// ── Instagram ─────────────────────────────────────────────────────────
+// ── Instagram (Unified Login) ─────────────────────────────────────────
 
-export function instagramAuthorizeUrl(app: OAuthApp, redirectUri: string, state: string): string {
+const graph = (path: string, params: Record<string, string>) =>
+  `${META_GRAPH}/${META_GRAPH_VERSION}/${path}?${new URLSearchParams(params)}`;
+
+export function instagramAuthorizeUrl(app: MetaApp, redirectUri: string, state: string): string {
   const q = new URLSearchParams({
     client_id: app.clientId,
+    config_id: app.configId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: INSTAGRAM_SCOPES.join(","),
     state,
   });
-  return `${INSTAGRAM_AUTHORIZE_URL}?${q}`;
+  return `${META_DIALOG_URL}?${q}`;
 }
 
-const igShortToken = z.object({
-  access_token: z.string().min(1),
-  user_id: z.union([z.string(), z.number()]),
+const metaToken = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() });
+const debugToken = z.object({
+  data: z.object({
+    is_valid: z.boolean().optional(),
+    /** Unix seconds; 0 means it doesn't expire. */
+    expires_at: z.number().optional(),
+  }),
 });
-const igShortBody = z.union([z.object({ data: z.array(igShortToken).min(1) }), igShortToken]);
-const igLongToken = z.object({ access_token: z.string().min(1), expires_in: z.number() });
 
-/** Code → short-lived token → long-lived (60-day) token. */
+/**
+ * Code → Business Integration System User token (owned by the user's
+ * business portfolio). Its expiry comes from Meta's token debugger: these
+ * tokens may not expire, and Meta doesn't document a refresh for them, so
+ * an expired one means connecting again.
+ */
 export async function instagramExchangeCode(
-  app: OAuthApp,
+  app: MetaApp,
   redirectUri: string,
   code: string,
   { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
-): Promise<Tokens & { userId: string }> {
-  const short = igShortBody.parse(
+): Promise<Tokens> {
+  const t = metaToken.parse(
     await json(
-      await f(INSTAGRAM_TOKEN_URL, {
-        method: "POST",
-        body: new URLSearchParams({
+      await f(
+        graph("oauth/access_token", {
           client_id: app.clientId,
           client_secret: app.clientSecret,
-          grant_type: "authorization_code",
           redirect_uri: redirectUri,
-          // Instagram appends "#_" to the code in the redirect.
-          code: code.replace(/#_$/, ""),
+          code,
         }),
-      }),
-      "Instagram token",
+      ),
+      "Meta token",
     ),
   );
-  const s = "data" in short ? (short.data[0] as z.infer<typeof igShortToken>) : short;
-  const q = new URLSearchParams({
-    grant_type: "ig_exchange_token",
-    client_secret: app.clientSecret,
-    access_token: s.access_token,
-  });
-  const long = igLongToken.parse(
-    await json(await f(`${INSTAGRAM_GRAPH}/access_token?${q}`), "Instagram long-lived token"),
-  );
-  return {
-    userId: String(s.user_id),
-    accessToken: long.access_token,
-    refreshToken: null,
-    expiresAt: new Date(now().getTime() + long.expires_in * 1000),
-  };
+  let expiresAt: Date | null = t.expires_in
+    ? new Date(now().getTime() + t.expires_in * 1000)
+    : null;
+  try {
+    const d = debugToken.parse(
+      await json(
+        await f(
+          graph("debug_token", {
+            input_token: t.access_token,
+            access_token: `${app.clientId}|${app.clientSecret}`,
+          }),
+        ),
+        "Meta token debugger",
+      ),
+    );
+    if (d.data.expires_at !== undefined) {
+      expiresAt = d.data.expires_at > 0 ? new Date(d.data.expires_at * 1000) : null;
+    }
+  } catch {
+    // The debugger is only for the expiry; keep what the exchange said.
+  }
+  return { accessToken: t.access_token, refreshToken: null, expiresAt };
 }
 
-/** Long-lived tokens are refreshed (at least a day old, not expired) for another 60 days. */
-export async function instagramRefresh(
-  accessToken: string,
-  { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
-): Promise<Tokens> {
-  const q = new URLSearchParams({ grant_type: "ig_refresh_token", access_token: accessToken });
-  const r = igLongToken.parse(
-    await json(await f(`${INSTAGRAM_GRAPH}/refresh_access_token?${q}`), "Instagram refresh"),
-  );
-  return {
-    accessToken: r.access_token,
-    refreshToken: null,
-    expiresAt: new Date(now().getTime() + r.expires_in * 1000),
-  };
-}
-
-const igMe = z.object({
-  user_id: z.union([z.string(), z.number()]).optional(),
-  id: z.union([z.string(), z.number()]),
-  username: z.string(),
-  followers_count: z.number().optional(),
+const metaMe = z.object({ id: z.string(), client_business_id: z.string().optional() });
+const igAccounts = z.object({
+  data: z.array(z.object({ id: z.string(), username: z.string().optional() })).default([]),
 });
 
+/**
+ * The Instagram professional account the user shared (the first, if they
+ * shared several), and the token's own app-scoped id (Meta's callbacks name it).
+ */
 export async function instagramProfile(
   accessToken: string,
   { fetch: f = fetch }: { fetch?: Fetch } = {},
-): Promise<{ id: string; name: string; followers: number | null }> {
-  const q = new URLSearchParams({
-    fields: "user_id,username,followers_count",
-    access_token: accessToken,
-  });
-  const me = igMe.parse(
+): Promise<{
+  id: string;
+  name: string;
+  followers: number | null;
+  scopedUserId: string;
+  accountsShared: number;
+}> {
+  const me = metaMe.parse(
     await json(
-      await f(`${INSTAGRAM_GRAPH}/${INSTAGRAM_GRAPH_VERSION}/me?${q}`),
-      "Instagram profile",
+      await f(graph("me", { fields: "id,client_business_id", access_token: accessToken })),
+      "Meta profile",
     ),
   );
+  const accounts = igAccounts.parse(
+    await json(
+      await f(
+        graph("me/assigned_instagram_accounts", {
+          fields: "id,username",
+          access_token: accessToken,
+        }),
+      ),
+      "Instagram accounts",
+    ),
+  ).data;
+  const first = accounts[0];
+  if (!first) throw new AudienceError("No Instagram professional account was shared");
   return {
-    id: String(me.user_id ?? me.id),
-    name: `@${me.username}`,
-    followers: me.followers_count ?? null,
+    id: first.id,
+    name: first.username ? `@${first.username}` : `Instagram ${first.id}`,
+    followers: null,
+    scopedUserId: me.id,
+    accountsShared: accounts.length,
   };
 }
 
@@ -254,7 +276,7 @@ export async function instagramAudience(
       timeframe: "last_90_days",
       access_token: accessToken,
     });
-    const url = `${INSTAGRAM_GRAPH}/${INSTAGRAM_GRAPH_VERSION}/${encodeURIComponent(userId)}/insights?${q}`;
+    const url = `${META_GRAPH}/${META_GRAPH_VERSION}/${encodeURIComponent(userId)}/insights?${q}`;
     return parseInstagramDemographics(await json(await f(url), "Instagram insights"), breakdown);
   };
   const countries = await get("country");

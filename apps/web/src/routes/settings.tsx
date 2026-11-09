@@ -64,7 +64,8 @@ export function TargetCountriesCard({ initial }: { initial: CountryCode[] }) {
 const ERRORS: Record<string, string> = {
   denied: "You didn't give Forecast access, so nothing was connected.",
   state: "The connection link expired. Try connecting again.",
-  exchange: "The platform didn't let Forecast in. Check it's a professional account and try again.",
+  exchange:
+    "The platform didn't let Forecast in. For Instagram, share a business or creator account when Meta asks, then try again.",
 };
 
 /**
@@ -149,7 +150,7 @@ export function AudienceCard() {
               <p className="text-ink-3 text-xs">
                 {!i.connected
                   ? i.platform === "instagram"
-                    ? "Professional (business or creator) accounts."
+                    ? "A business or creator account, shared through your Meta business portfolio."
                     : "The channel on your Google account."
                   : (i.note ??
                     (i.lastSyncedAt

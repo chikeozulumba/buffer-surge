@@ -11,7 +11,9 @@ import {
   instagramAuthorizeUrl,
   instagramExchangeCode,
   instagramProfile,
+  type MetaApp,
   type OAuthApp,
+  type Tokens,
   youtubeAuthorizeUrl,
   youtubeExchangeCode,
   youtubeProfile,
@@ -24,7 +26,8 @@ import type { AppEnv } from "../app.ts";
 
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 
-export type AudienceApps = Partial<Record<AudiencePlatform, OAuthApp>>;
+/** Instagram: a Meta app with a Unified Login configuration. YouTube: a Google OAuth client. */
+export type AudienceApps = { instagram?: MetaApp; youtube?: OAuthApp };
 export type RequestAudienceSync = (connectionId: string) => Promise<void>;
 
 const NOTE: Record<string, string> = {
@@ -101,8 +104,7 @@ export function integrationRoutes(
 
   app.get("/integrations/:platform/connect", async (c) => {
     const p = audiencePlatform.safeParse(c.req.param("platform"));
-    const oauth = p.success ? apps[p.data] : undefined;
-    if (!p.success || !oauth) return c.json({ error: "not found" }, 404);
+    if (!p.success || !apps[p.data]) return c.json({ error: "not found" }, 404);
     const state = randomBytes(24).toString("base64url");
     await setSignedCookie(c, cookieName(p.data), `${c.var.user.id}.${state}`, secret, {
       httpOnly: true,
@@ -112,16 +114,15 @@ export function integrationRoutes(
       maxAge: 600,
     });
     const url =
-      p.data === "instagram"
-        ? instagramAuthorizeUrl(oauth, redirectUri(p.data), state)
-        : youtubeAuthorizeUrl(oauth, redirectUri(p.data), state);
+      p.data === "instagram" && apps.instagram
+        ? instagramAuthorizeUrl(apps.instagram, redirectUri(p.data), state)
+        : youtubeAuthorizeUrl(apps.youtube as OAuthApp, redirectUri(p.data), state);
     return c.redirect(url, 302);
   });
 
   app.get("/integrations/:platform/callback", async (c) => {
     const p = audiencePlatform.safeParse(c.req.param("platform"));
-    const oauth = p.success ? apps[p.data] : undefined;
-    if (!p.success || !oauth) return c.json({ error: "not found" }, 404);
+    if (!p.success || !apps[p.data]) return c.json({ error: "not found" }, 404);
     const platform = p.data;
     const expected = await getSignedCookie(c, secret, cookieName(platform));
     deleteCookie(c, cookieName(platform), { path: "/api/integrations" });
@@ -133,22 +134,25 @@ export function integrationRoutes(
     if (error || !code) return c.redirect(back(`integration=${platform}&error=denied`), 302);
 
     try {
-      const tokens =
-        platform === "instagram"
-          ? await instagramExchangeCode(oauth, redirectUri(platform), code, { fetch: f, now })
-          : await youtubeExchangeCode(oauth, redirectUri(platform), code, { fetch: f, now });
-      const profile =
-        platform === "instagram"
-          ? await instagramProfile(tokens.accessToken, { fetch: f })
-          : await youtubeProfile(tokens.accessToken, { fetch: f });
-      if (platform === "youtube" && !tokens.refreshToken) {
-        throw new AudienceError("Google didn't return a refresh token");
+      const redirect = redirectUri(platform);
+      let tokens: Tokens;
+      let profile: { id: string; name: string; scopedUserId?: string };
+      if (platform === "instagram" && apps.instagram) {
+        tokens = await instagramExchangeCode(apps.instagram, redirect, code, { fetch: f, now });
+        profile = await instagramProfile(tokens.accessToken, { fetch: f });
+      } else {
+        tokens = await youtubeExchangeCode(apps.youtube as OAuthApp, redirect, code, {
+          fetch: f,
+          now,
+        });
+        profile = await youtubeProfile(tokens.accessToken, { fetch: f });
+        if (!tokens.refreshToken) throw new AudienceError("Google didn't return a refresh token");
       }
       const enc = (v: string) => symmetricEncrypt({ key: secret, data: v });
       const values = {
         externalId: profile.id,
-        scopedUserId:
-          "userId" in tokens && typeof tokens.userId === "string" ? tokens.userId : null,
+        // Instagram: the token's app-scoped id, which Meta's callbacks may name.
+        scopedUserId: profile.scopedUserId ?? null,
         accountName: profile.name,
         accessToken: await enc(tokens.accessToken),
         refreshToken: tokens.refreshToken ? await enc(tokens.refreshToken) : null,
@@ -181,8 +185,9 @@ export function integrationRoutes(
       eq(schema.audienceConnections.platform, p.data),
     );
     const [row] = await db.select().from(schema.audienceConnections).where(mine);
-    // Google: revoke the grant too (best effort). Instagram has no revoke endpoint;
-    // its long-lived token lapses within 60 days once Forecast stops refreshing it.
+    // Google: revoke the grant too (best effort). Instagram (Unified Login): the token
+    // belongs to the user's business portfolio; deleting it here stops Forecast using it,
+    // and the user can remove the app in Business settings → Connected apps.
     if (row?.platform === "youtube" && row.refreshToken) {
       try {
         const token = await symmetricDecrypt({ key: secret, data: row.refreshToken });

@@ -18,6 +18,7 @@ export const envSchema = z.object({
   // Audience insights apps (read-only), as on the api. Unset: no audience syncs.
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
+  INSTAGRAM_CONFIG_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
   // Nightly pg_dump target (a volume). Unset: no backups (local dev, tests).

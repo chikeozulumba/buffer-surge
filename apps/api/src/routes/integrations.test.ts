@@ -1,8 +1,8 @@
 import { schema } from "@surge/db";
 import { countryViewResponse, integrationsResponse } from "@surge/shared";
-import { GOOGLE_TOKEN_URL, YOUTUBE_CHANNELS_URL } from "@surge/sources";
+import { GOOGLE_TOKEN_URL, META_GRAPH, YOUTUBE_CHANNELS_URL } from "@surge/sources";
 import { symmetricDecrypt } from "better-auth/crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BUFFER_ACCOUNT, bufferHandlers } from "../fixtures/buffer.ts";
@@ -20,6 +20,17 @@ const calls: { url: string; body: string }[] = [];
 const platformFetch: typeof fetch = async (input, init) => {
   const url = String(input);
   calls.push({ url, body: init?.body ? String(init.body) : "" });
+  if (url.startsWith(`${META_GRAPH}/`)) {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/oauth/access_token")) return Response.json({ access_token: "bisu-token" });
+    if (path.endsWith("/debug_token"))
+      return Response.json({ data: { is_valid: true, expires_at: 0 } });
+    if (path.endsWith("/me"))
+      return Response.json({ id: "122-scoped", client_business_id: "9001" });
+    if (path.endsWith("/assigned_instagram_accounts")) {
+      return Response.json({ data: [{ id: "17841400000000000", username: "studio" }] });
+    }
+  }
   if (url.startsWith(GOOGLE_TOKEN_URL)) {
     return Response.json({
       access_token: "ya29.access",
@@ -42,7 +53,10 @@ const platformFetch: typeof fetch = async (input, init) => {
 };
 const { app, db, sql } = createTestApp({
   integrations: {
-    apps: { youtube: { clientId: "g-client", clientSecret: "g-secret" } },
+    apps: {
+      youtube: { clientId: "g-client", clientSecret: "g-secret" },
+      instagram: { clientId: "meta-app", clientSecret: "meta-secret", configId: "cfg-42" },
+    },
     requestAudienceSync: async (id) => {
       synced.push(id);
     },
@@ -72,12 +86,51 @@ const list = async () =>
   ).integrations;
 
 describe("audience integrations", () => {
-  it("offers only platforms whose app is set up", async () => {
+  it("offers the platforms whose app is set up", async () => {
     const [instagram, youtube] = await list();
-    expect(instagram).toMatchObject({ platform: "instagram", available: false, connected: false });
+    expect(instagram).toMatchObject({ platform: "instagram", available: true, connected: false });
     expect(youtube).toMatchObject({ platform: "youtube", available: true, connected: false });
-    const res = await app.request("/api/integrations/instagram/connect", { headers: { cookie } });
+    const res = await app.request("/api/integrations/tiktok/connect", { headers: { cookie } });
     expect(res.status).toBe(404);
+  });
+
+  it("connects Instagram through Unified Login, keeping the account and the token's id", async () => {
+    const start = await app.request("/api/integrations/instagram/connect", { headers: { cookie } });
+    const to = new URL(start.headers.get("location") ?? "");
+    expect(to.origin + to.pathname).toBe("https://www.facebook.com/dialog/oauth");
+    expect(to.searchParams.get("config_id")).toBe("cfg-42");
+    expect(to.searchParams.get("client_id")).toBe("meta-app");
+    const state = to.searchParams.get("state") ?? "";
+    const stateCookie = (start.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const done = await app.request(
+      `/api/integrations/instagram/callback?code=ig-code&state=${state}`,
+      {
+        headers: { cookie: `${cookie}; ${stateCookie}` },
+      },
+    );
+    expect(done.headers.get("location")).toBe(`${TEST_ORIGIN}/settings?connected=instagram`);
+    const [row] = await db
+      .select()
+      .from(schema.audienceConnections)
+      .where(
+        and(
+          eq(schema.audienceConnections.userId, userId),
+          eq(schema.audienceConnections.platform, "instagram"),
+        ),
+      );
+    expect(row).toMatchObject({
+      userId,
+      externalId: "17841400000000000",
+      scopedUserId: "122-scoped",
+      accountName: "@studio",
+      expiresAt: null,
+      refreshToken: null,
+    });
+    expect(await symmetricDecrypt({ key: TEST_SECRET, data: row?.accessToken ?? "" })).toBe(
+      "bisu-token",
+    );
+    await app.request("/api/integrations/instagram", { method: "DELETE", headers: { cookie } });
+    synced.length = 0;
   });
 
   it("connects YouTube read-only, storing encrypted tokens and queueing a sync", async () => {

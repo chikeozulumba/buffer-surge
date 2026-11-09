@@ -17,10 +17,12 @@ export const envSchema = z.object({
   // reach a worker running against the same Redis.
   BULLMQ_PREFIX: z.string().optional(),
   SENTRY_DSN: z.string().optional(),
-  // Audience insights (read-only), each off until its app is set up:
-  // Instagram API with Instagram Login (Meta app), and Google OAuth for YouTube Analytics.
+  // Audience insights (read-only), each off until its app is set up.
+  // Instagram API with Unified Login: the Meta app's ID and secret (App settings → Basic)
+  // and the login configuration's ID (Use cases → Instagram → API setup with Unified login).
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
+  INSTAGRAM_CONFIG_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 });
@@ -32,8 +34,14 @@ export const loadEnv = () => parseEnv(envSchema);
 /** The audience apps whose credentials are both set. */
 export function audienceApps(env: Env) {
   return {
-    ...(env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET
-      ? { instagram: { clientId: env.INSTAGRAM_APP_ID, clientSecret: env.INSTAGRAM_APP_SECRET } }
+    ...(env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
+      ? {
+          instagram: {
+            clientId: env.INSTAGRAM_APP_ID,
+            clientSecret: env.INSTAGRAM_APP_SECRET,
+            configId: env.INSTAGRAM_CONFIG_ID,
+          },
+        }
       : {}),
     ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? { youtube: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }

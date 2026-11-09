@@ -203,7 +203,7 @@ countryContext.on("failed", (job, err) => {
 
 // Audience insights: each connected Instagram or YouTube account, daily.
 const audienceApps = {
-  ...(env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET
+  ...(env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { instagram: { clientId: env.INSTAGRAM_APP_ID, clientSecret: env.INSTAGRAM_APP_SECRET } }
     : {}),
   ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET

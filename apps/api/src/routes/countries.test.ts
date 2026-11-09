@@ -194,6 +194,81 @@ describe("country view", () => {
     expect(body.analysis?.stale).toBe(true);
   });
 
+  it("includes holidays near the post, languages and recent headlines", async () => {
+    const fetchedAt = new Date();
+    await db.delete(schema.publicHolidays).where(eq(schema.publicHolidays.country, "SL"));
+    await db.delete(schema.newsEvents).where(eq(schema.newsEvents.country, "SL"));
+    await db.insert(schema.publicHolidays).values([
+      // DUE is Tue 10 Nov 2026, 13:00 UTC: 13:00 in Sierra Leone (UTC+0).
+      {
+        country: "SL",
+        date: "2026-11-10",
+        name: "Test Day",
+        localName: "Test Day",
+        national: true,
+        fetchedAt,
+      },
+      {
+        country: "SL",
+        date: "2026-11-12",
+        name: "Later Day",
+        localName: "Later Day",
+        national: false,
+        fetchedAt,
+      },
+      {
+        country: "SL",
+        date: "2026-12-25",
+        name: "Christmas Day",
+        localName: "Christmas Day",
+        national: true,
+        fetchedAt,
+      },
+    ]);
+    await db.insert(schema.newsEvents).values([
+      {
+        country: "SL",
+        category: "politics",
+        title: "Parliament debates budget",
+        url: "https://news.example/sl-budget",
+        domain: "news.example",
+        language: "English",
+        seenAt: new Date(Date.now() - 3600_000),
+        fetchedAt,
+      },
+      {
+        country: "SL",
+        category: "crisis",
+        title: "Old flood story",
+        url: "https://news.example/sl-flood",
+        domain: "news.example",
+        language: "English",
+        seenAt: new Date(Date.now() - 5 * 86_400_000),
+        fetchedAt,
+      },
+    ]);
+    try {
+      const body = countryViewResponse.parse(await (await view(ids.scheduled, "SL")).json());
+      expect(body.holidays.map((h) => [h.name, h.onPostDay])).toEqual([
+        ["Test Day", true],
+        ["Later Day", false],
+      ]);
+      // Most widely spoken first: Krio, then English (the official language).
+      expect(body.languages[0]?.name).toBe("Krio");
+      expect(body.languages.find((l) => l.name === "English")?.official).toBe(true);
+      expect(body.news.map((n) => n.title)).toEqual(["Parliament debates budget"]);
+      await ask(ids.scheduled, "SL");
+      const [payload] = queued.at(-1) ?? [];
+      expect(payload?.context?.holidays[0]).toMatchObject({ name: "Test Day", onPostDay: true });
+      expect(payload?.context?.news).toEqual([
+        { title: "Parliament debates budget", category: "politics", domain: "news.example" },
+      ]);
+    } finally {
+      await db.delete(schema.publicHolidays).where(eq(schema.publicHolidays.country, "SL"));
+      await db.delete(schema.newsEvents).where(eq(schema.newsEvents.country, "SL"));
+    }
+  });
+
   it("refuses posts without a forecast, other people's posts and unknown countries", async () => {
     expect((await ask(ids.draft, "NG")).status).toBe(409);
     expect((await ask(ids.scheduled, "NG", otherCookie)).status).toBe(404);

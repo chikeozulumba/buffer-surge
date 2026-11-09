@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
+import { fetchNews, GDELT_URL, type GdeltError, gdeltCountry, parseGdelt } from "./gdelt.ts";
 import {
   fetchTrendingNow,
   parseTrendingNowRss,
   TRENDING_NOW_RSS_URL,
   TrendsFeedError,
 } from "./google-trends-rss.ts";
+import { fetchHolidays, NAGER_URL, parseHolidays } from "./holidays.ts";
 import { createFakeTrendVendor, normalizeTerm } from "./trend-vendor.ts";
 import { fetchXTrends, parseXTrends, X_TRENDS_URL, XTrendsError } from "./x-trends.ts";
 
@@ -139,5 +141,68 @@ describe("X trends", () => {
     expect(err).toBeInstanceOf(XTrendsError);
     expect(err.message).toBe("X trends responded 401: Unauthorized");
     expect(err.message).not.toContain("secret-token");
+  });
+});
+
+describe("public holidays (Nager.Date)", () => {
+  // Recorded from the live API (Nigeria, 2026) on 2026-11-09.
+  const body = async () =>
+    JSON.parse(await readFile(new URL("./fixtures/nager-ng-2026.json", import.meta.url), "utf8"));
+
+  it("parses the recorded year", async () => {
+    const days = parseHolidays(await body());
+    expect(days).toHaveLength(10);
+    expect(days[0]).toEqual({
+      date: "2026-01-01",
+      name: "New Year's Day",
+      localName: "New Year's Day",
+      national: true,
+      types: ["Public"],
+    });
+  });
+
+  it("treats countries Nager.Date doesn't cover as having none listed", async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+    expect(await fetchHolidays("zz", 2026, { fetch: f })).toEqual([]);
+    expect(f.mock.calls[0]?.[0]).toBe(`${NAGER_URL}/2026/ZZ`);
+  });
+});
+
+describe("news (GDELT)", () => {
+  // Recorded from the live API (Nigeria, politics themes) on 2026-11-09.
+  const text = () =>
+    readFile(new URL("./fixtures/gdelt-ng-politics.json", import.meta.url), "utf8");
+
+  it("parses the recorded article list", async () => {
+    const articles = parseGdelt(await text());
+    expect(articles.length).toBeGreaterThan(3);
+    expect(
+      articles.every(
+        (a) => a.title && a.url.startsWith("http") && !Number.isNaN(a.seenAt.getTime()),
+      ),
+    ).toBe(true);
+  });
+
+  it("reports GDELT's plain-text rate-limit notice as retryable", () => {
+    const err = (() => {
+      try {
+        parseGdelt("Please limit requests to one every 5 seconds or contact …");
+      } catch (e) {
+        return e as GdeltError;
+      }
+    })();
+    expect(err?.rateLimited).toBe(true);
+  });
+
+  it("asks for the country's media, the category's themes and the languages", async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response(await text()));
+    await fetchNews("United Kingdom", "crisis", { languages: ["English"], fetch: f });
+    const url = new URL(String(f.mock.calls[0]?.[0]));
+    expect(url.origin + url.pathname).toBe(GDELT_URL);
+    expect(url.searchParams.get("query")).toBe(
+      "sourcecountry:unitedkingdom (theme:NATURAL_DISASTER OR theme:TERROR OR theme:ARMEDCONFLICT OR theme:KILL OR theme:MANMADE_DISASTER) (sourcelang:english)",
+    );
+    expect(url.searchParams.get("timespan")).toBe("48h");
+    expect(gdeltCountry("Côte d’Ivoire")).toBe("cotedivoire");
   });
 });

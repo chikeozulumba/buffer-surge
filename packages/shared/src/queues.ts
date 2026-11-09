@@ -11,6 +11,7 @@ export const QUEUES = {
   forecast: "forecast",
   train: "train",
   dbBackup: "db-backup",
+  countryContext: "country-context",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -66,3 +67,21 @@ export type ForecastPayload = z.infer<typeof forecastPayload>;
 
 export const trainPayload = z.object({ triggeredBy: z.enum(["schedule", "manual"]) });
 export type TrainPayload = z.infer<typeof trainPayload>;
+
+/** Country context jobs: public holidays (Nager.Date) and news (GDELT) for one country. */
+export const countryContextPayload = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("holidays"), country: z.string().length(2) }),
+  z.object({
+    kind: z.literal("news"),
+    country: z.string().length(2),
+    category: z.enum(["politics", "crisis"]),
+  }),
+]);
+export type CountryContextPayload = z.infer<typeof countryContextPayload>;
+/** Holidays change rarely: refreshed weekly. */
+export const HOLIDAYS_REFRESH_EVERY_MS = 7 * 24 * 3600 * 1000;
+/** News per country and category, every 3 hours. */
+export const NEWS_REFRESH_EVERY_MS = 3 * 3600 * 1000;
+/** News kept this long, and shown when seen within NEWS_SHOWN_MS. */
+export const NEWS_KEEP_MS = 7 * 24 * 3600 * 1000;
+export const NEWS_SHOWN_MS = 48 * 3600 * 1000;

@@ -12,7 +12,8 @@
     "./preferences": "./src/preferences.ts",
     "./countries": "./src/countries.ts",
     "./country-analysis": "./src/country-analysis.ts",
-    "./country-facts": "./src/country-facts.ts"
+    "./country-facts": "./src/country-facts.ts",
+    "./country-languages": "./src/country-languages.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

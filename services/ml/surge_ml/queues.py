@@ -15,6 +15,7 @@ class Queues:
     FORECAST = "forecast"
     TRAIN = "train"
     DB_BACKUP = "db-backup"
+    COUNTRY_CONTEXT = "country-context"
 
 
 Source = Literal["google_trends", "channel_history", "x"]
@@ -29,13 +30,36 @@ class CountryFact(BaseModel):
     format: Literal["count", "percent", "usd", "index"]
 
 
+class CountryHoliday(BaseModel):
+    date: str
+    name: str
+    local_name: str = Field(alias="localName")
+    national: bool
+    on_post_day: bool = Field(alias="onPostDay")
+
+
+class CountryLanguage(BaseModel):
+    name: str
+    percent: float
+    official: bool
+
+
+class CountryNews(BaseModel):
+    title: str
+    category: Literal["politics", "crisis"]
+    domain: str
+
+
 class CountryContext(BaseModel):
-    """Public facts and local time for a country analysis, worked out by the API."""
+    """Public facts, local time, holidays, languages and news, worked out by the API."""
 
     name: str
     facts: list[CountryFact] = Field(default_factory=list)
     local_time: str | None = Field(default=None, alias="localTime")
     waking: bool | None = None
+    holidays: list[CountryHoliday] = Field(default_factory=list)
+    languages: list[CountryLanguage] = Field(default_factory=list)
+    news: list[CountryNews] = Field(default_factory=list)
 
 
 class ForecastPayload(BaseModel):

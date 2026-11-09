@@ -1,4 +1,6 @@
 import {
+  boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -68,3 +70,43 @@ export const trendPollState = pgTable("trend_poll_state", {
   lastError: text("last_error"),
   itemCount: integer("item_count").default(0).notNull(),
 });
+
+/** Public holidays per country, from Nager.Date (refreshed weekly for targeted countries). */
+export const publicHolidays = pgTable(
+  "public_holidays",
+  {
+    country: text("country").notNull(),
+    date: date("date").notNull(),
+    name: text("name").notNull(),
+    localName: text("local_name").notNull(),
+    /** Nationwide (false: only some regions observe it). */
+    national: boolean("national").notNull(),
+    types: text("types").array().default([]).notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.country, t.date, t.name] })],
+);
+
+/**
+ * Recent political and crisis news from each country's media (GDELT), for
+ * the country analysis: what a post could collide with. Kept for 7 days.
+ */
+export const newsEvents = pgTable(
+  "news_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    country: text("country").notNull(),
+    /** "politics" or "crisis". */
+    category: text("category").notNull(),
+    title: text("title").notNull(),
+    url: text("url").notNull(),
+    domain: text("domain").notNull(),
+    language: text("language").notNull(),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("news_events_country_url_uq").on(t.country, t.url),
+    index("news_events_country_seen_idx").on(t.country, t.seenAt),
+  ],
+);

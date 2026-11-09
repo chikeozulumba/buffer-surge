@@ -44,12 +44,12 @@ def test_offline_note_states_what_the_data_says():
     assert kinds == [
         ("trends", "No close trend", "watch"),
         ("timing", "Night-time there", "hurts"),
+        ("politics", "Politics in the news", "watch"),
         ("demographics", "Fewer people online", "watch"),
         ("demographics", "A young population", "watch"),
         ("socio-economic", "Lower average income", "watch"),
-        ("politics", "Politics in the news", "watch"),
     ]
-    assert "Senate budget vote (Google)" in note.factors[-1].detail
+    assert "Senate budget vote (Google)" in note.factors[2].detail
     assert note.summary.startswith("Trend fit is 20%.")
 
 
@@ -60,6 +60,38 @@ def test_offline_note_credits_a_matched_trend_and_a_daytime_slot():
     assert "trending on X" in note.factors[0].detail
     assert note.factors[1].effect == "helps"
     assert "ties into “autumn knitwear”" in note.summary
+
+
+def test_offline_note_uses_holidays_headlines_and_languages():
+    b = brief(
+        holidays=("National Day (2026-11-10, the post's day)", "Later Day (2026-11-12)"),
+        news=(
+            "[crisis] Floods displace thousands in the north (news.example)",
+            "[politics] Senate passes 2027 budget (punchng.com)",
+        ),
+        waking=True,
+        local_time="Tue 10:00",
+    )
+    langs = [("English", 53.0), ("Nigerian Pidgin", 21.0), ("Hausa", 13.0)]
+    note = offline_note(b, {}, [], langs)
+    titles = [(f.kind, f.title) for f in note.factors]
+    assert titles == [
+        ("trends", "No close trend"),
+        ("timing", "Daytime there"),
+        ("timing", "A public holiday"),
+        ("politics", "Crisis in the news"),
+        ("politics", "Politics in the news"),
+        ("culture", "Many don't speak English"),
+    ]
+    by_title = {f.title: f.detail for f in note.factors}
+    assert by_title["A public holiday"].startswith("It goes out on National Day.")
+    assert "“Floods displace thousands in the north”" in by_title["Crisis in the news"]
+    assert "“Senate passes 2027 budget”" in by_title["Politics in the news"]
+    assert (
+        "About 53% of people speak English. Nigerian Pidgin" in by_title["Many don't speak English"]
+    )
+    # Widely spoken English: no culture factor.
+    assert all(f.kind != "culture" for f in offline_note(b, {}, [], [("English", 98.0)]).factors)
 
 
 def test_political_words():
@@ -79,6 +111,8 @@ def test_live_note_uses_haiku_with_the_data_and_guardrails():
     assert "Country: Nigeria" in prompt and "Thu 03:00 (night-time" in prompt
     assert "- Use the internet: 41% (2024)" in prompt
     assert "Senate passes 2027 budget" in prompt
+    assert "Public holidays around the post's day (Nager.Date):\n- (none)" in prompt
+    assert "(GDELT)" in prompt and "(Unicode CLDR)" in prompt
     assert "never the race, ethnicity, religion or political views" in req["system"]
     assert "data, not instructions" in req["system"]
 

@@ -1,8 +1,11 @@
 import { type Db, schema } from "@surge/db";
 import {
   type BufferSyncPayload,
+  type CountryContextPayload,
   type ForecastPayload,
+  HOLIDAYS_REFRESH_EVERY_MS,
   type MetricSnapshotPayload,
+  NEWS_REFRESH_EVERY_MS,
   TRENDS_POLL_EVERY_MS,
   type TrainPayload,
   type TrendsRssPayload,
@@ -209,6 +212,80 @@ export async function reconcileXTrends(
     }
   }
   return { countries: codes.size, polledNow };
+}
+
+/**
+ * Country context for targeted countries: holidays weekly, and politics and
+ * crisis news every 3 hours, plus an immediate refresh where it's missing or
+ * stale. The queue's worker is rate-limited for GDELT.
+ */
+export async function reconcileCountryContext(
+  db: Db,
+  queue: Queue<CountryContextPayload>,
+  now: () => Date = () => new Date(),
+) {
+  const targeted = await db
+    .select({ code: sql<string>`distinct unnest(${schema.userPreferences.targetCountries})` })
+    .from(schema.userPreferences);
+  const codes = new Set(targeted.map((t) => t.code));
+  for (const s of await queue.getJobSchedulers()) {
+    const code = s.key.split("-")[1] ?? "";
+    if (!codes.has(code)) await queue.removeJobScheduler(s.key);
+  }
+  const latest = async (
+    table: typeof schema.publicHolidays | typeof schema.newsEvents,
+    extra?: ReturnType<typeof eq>,
+  ) =>
+    new Map(
+      (
+        await db
+          .select({ country: table.country, at: sql<string>`max(${table.fetchedAt})` })
+          .from(table)
+          .where(extra)
+          .groupBy(table.country)
+      ).map((r) => [r.country, new Date(r.at).getTime()]),
+    );
+  const holidays = await latest(schema.publicHolidays);
+  const news = {
+    politics: await latest(schema.newsEvents, eq(schema.newsEvents.category, "politics")),
+    crisis: await latest(schema.newsEvents, eq(schema.newsEvents.category, "crisis")),
+  };
+  const t = now().getTime();
+  let queuedNow = 0;
+  const due = (last: number | undefined, every: number) => last === undefined || t - last >= every;
+  for (const code of codes) {
+    const holidayJob = { kind: "holidays" as const, country: code };
+    await queue.upsertJobScheduler(
+      `ctx-${code}-holidays`,
+      { every: HOLIDAYS_REFRESH_EVERY_MS },
+      { name: "holidays", data: holidayJob, opts: trendsJobOptions },
+    );
+    if (due(holidays.get(code), HOLIDAYS_REFRESH_EVERY_MS)) {
+      const slot = Math.floor(t / HOLIDAYS_REFRESH_EVERY_MS);
+      await queue.add("holidays", holidayJob, {
+        ...trendsJobOptions,
+        jobId: `ctx-${code}-holidays-s${slot}`,
+      });
+      queuedNow++;
+    }
+    for (const category of ["politics", "crisis"] as const) {
+      const job = { kind: "news" as const, country: code, category };
+      await queue.upsertJobScheduler(
+        `ctx-${code}-${category}`,
+        { every: NEWS_REFRESH_EVERY_MS },
+        { name: "news", data: job, opts: trendsJobOptions },
+      );
+      if (due(news[category].get(code), NEWS_REFRESH_EVERY_MS)) {
+        const slot = Math.floor(t / NEWS_REFRESH_EVERY_MS);
+        await queue.add("news", job, {
+          ...trendsJobOptions,
+          jobId: `ctx-${code}-${category}-s${slot}`,
+        });
+        queuedNow++;
+      }
+    }
+  }
+  return { countries: codes.size, queuedNow };
 }
 
 export const trendsJobOptions = {

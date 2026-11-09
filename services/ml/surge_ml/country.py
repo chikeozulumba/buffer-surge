@@ -19,7 +19,7 @@ from surge_ml import data
 from surge_ml.embeddings import cosine
 from surge_ml.llm import CountryBrief, CountryFactor, CountryNote
 from surge_ml.pipeline import MATCH_THRESHOLD, SERVICE_NAMES, PipelineContext
-from surge_ml.queues import CountryContext, CountryFact
+from surge_ml.queues import CountryContext, CountryFact, CountryHoliday
 from surge_ml.text import words
 
 log = logging.getLogger("surge_ml.country")
@@ -56,14 +56,32 @@ def fact_line(f: CountryFact) -> str:
     return f"{f.label}: {value} ({f.year})"
 
 
+ON_POST_DAY = ", the post's day)"
+
+
+def holiday_line(h: CountryHoliday) -> str:
+    """ "Christmas Day (2026-12-25, the post's day)"."""
+    return f"{h.name} ({h.date}" + (ON_POST_DAY if h.on_post_day else ")")
+
+
+def headline(news: str) -> str:
+    """ "[politics] Senate passes budget (punchng.com)" → "“Senate passes budget”"."""
+    title = news.split("] ", 1)[-1].rsplit(" (", 1)[0]
+    return f"“{title}”"
+
+
 def political(text: str) -> bool:
     return bool(POLITICAL_WORDS & set(words(text.lower())))
 
 
 def offline_note(
-    brief: CountryBrief, facts: dict[str, float], trends: list[dict[str, Any]]
+    brief: CountryBrief,
+    facts: dict[str, float],
+    trends: list[dict[str, Any]],
+    languages: list[tuple[str, float]] | None = None,
 ) -> CountryNote:
     """The rule-based note: what the data says, without judgement calls."""
+    languages = languages or []
     factors: list[CountryFactor] = []
     matched = [t for t in trends if t["matched"]]
     if matched:
@@ -159,18 +177,63 @@ def offline_note(
                 "watch",
             )
         )
+    on_day = [h for h in brief.holidays if h.endswith(ON_POST_DAY)]
+    if on_day:
+        factors.append(
+            CountryFactor(
+                "timing",
+                "A public holiday",
+                f"It goes out on {on_day[0].split(' (')[0]}. Many people are off work, which "
+                "can mean more scrolling or less, depending on the day.",
+                "watch",
+            )
+        )
+    crisis = [n for n in brief.news if n.startswith("[crisis]")]
+    politics_news = [n for n in brief.news if n.startswith("[politics]")]
     politics = [t for t in brief.trending if political(t)]
     if brief.sensitive_reason:
         factors.append(
             CountryFactor("politics", "Sensitive moment", brief.sensitive_reason, "hurts")
         )
-    elif politics:
+    if crisis:
+        factors.append(
+            CountryFactor(
+                "politics",
+                "Crisis in the news",
+                f"{headline(crisis[0])} is in the news there. An upbeat or promotional post "
+                "may read badly while it is.",
+                "watch",
+            )
+        )
+    if politics_news or politics:
+        what = (
+            f"{headline(politics_news[0])} is in the news"
+            if politics_news
+            else f"“{politics[0].split(' — ')[0]}” is trending"
+        )
         factors.append(
             CountryFactor(
                 "politics",
                 "Politics in the news",
-                f"“{politics[0].split(' — ')[0]}” is trending there. Check the post doesn't "
-                "read as taking a side.",
+                f"{what} there. Check the post doesn't read as taking a side.",
+                "watch",
+            )
+        )
+    english = next((pct for name, pct in languages if name == "English"), None)
+    others = [(name, pct) for name, pct in languages if name != "English"]
+    # No language data (CLDR doesn't cover the country): say nothing.
+    if languages and (english is None or english < 60):
+        top = f" {others[0][0]} is spoken by about {others[0][1]:.0f}%." if others else ""
+        factors.append(
+            CountryFactor(
+                "culture",
+                "Many don't speak English" if english is not None else "Little English spoken",
+                (
+                    f"About {english:.0f}% of people speak English.{top}"
+                    if english is not None
+                    else f"English isn't widely spoken.{top}"
+                )
+                + " A post in English reaches fewer people here.",
                 "watch",
             )
         )
@@ -180,7 +243,9 @@ def offline_note(
         if matched
         else f"It doesn't tie into anything trending in {brief.country} right now."
     )
-    return CountryNote(f"{fit}{lead}", factors[:6])
+    order = ["trends", "timing", "politics", "culture", "demographics", "socio-economic"]
+    factors.sort(key=lambda f: order.index(f.kind))
+    return CountryNote(f"{fit}{lead}", factors[:7])
 
 
 def analyze_country(
@@ -239,11 +304,19 @@ def analyze_country(
         local_time=context.local_time,
         waking=context.waking,
         sensitive_reason=base.sensitive_reason,
+        holidays=tuple(holiday_line(h) for h in context.holidays),
+        languages=tuple(
+            f"{lang.name}: {lang.percent:g}%" + (", official" if lang.official else "")
+            for lang in context.languages
+        ),
+        news=tuple(f"[{n.category}] {n.title} ({n.domain})" for n in context.news),
     )
     note = ctx.llm.country_note(brief)
     llm_mode = "live" if note is not None else "offline"
     if note is None:
-        note = offline_note(brief, facts, trends)
+        note = offline_note(
+            brief, facts, trends, [(lang.name, lang.percent) for lang in context.languages]
+        )
 
     analysis_id = data.save_country_analysis(
         conn,

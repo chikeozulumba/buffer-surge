@@ -66,6 +66,33 @@ export const countryLocalTime = z.object({
 });
 export type CountryLocalTime = z.infer<typeof countryLocalTime>;
 
+export const countryHoliday = z.object({
+  date: z.iso.date(),
+  name: z.string(),
+  localName: z.string(),
+  /** Nationwide (false: only some regions). */
+  national: z.boolean(),
+  /** Falls on the post's day in the country (local date). */
+  onPostDay: z.boolean(),
+});
+export type CountryHoliday = z.infer<typeof countryHoliday>;
+
+export const countryLanguageItem = z.object({
+  name: z.string(),
+  /** Share of the population who speak it, as a first or second language. */
+  percent: z.number(),
+  official: z.boolean(),
+});
+
+export const countryNewsItem = z.object({
+  title: z.string(),
+  url: z.string(),
+  domain: z.string(),
+  category: z.enum(["politics", "crisis"]),
+  seenAt: z.iso.datetime({ offset: true }),
+});
+export type CountryNewsItem = z.infer<typeof countryNewsItem>;
+
 export const countryViewResponse = z.object({
   country: z.string().length(2),
   name: z.string(),
@@ -75,6 +102,12 @@ export const countryViewResponse = z.object({
   /** When the post goes (or went) out, in the country's time; null for drafts. */
   localTime: countryLocalTime.nullable(),
   facts: z.array(countryFact),
+  /** Public holidays within 3 days of the post (or the next 14 days for drafts). Nager.Date. */
+  holidays: z.array(countryHoliday),
+  /** Languages spoken, most widely first (Unicode CLDR). */
+  languages: z.array(countryLanguageItem),
+  /** Political and crisis headlines from the country's media, last 48 hours (GDELT). */
+  news: z.array(countryNewsItem),
   /** X trends are collected for this country (X API set up and the country supported). */
   xTrends: z.boolean(),
   analysis: countryAnalysis.nullable(),
@@ -100,5 +133,8 @@ export const countryContext = z.object({
   localTime: z.string().nullable(),
   /** Every zone's local hour is 07:00–22:59; null for drafts. */
   waking: z.boolean().nullable(),
+  holidays: z.array(countryHoliday).default([]),
+  languages: z.array(countryLanguageItem).default([]),
+  news: z.array(countryNewsItem.pick({ title: true, category: true, domain: true })).default([]),
 });
 export type CountryContext = z.infer<typeof countryContext>;

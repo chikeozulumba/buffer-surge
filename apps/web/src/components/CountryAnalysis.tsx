@@ -257,6 +257,7 @@ export function CountryAnalysis({
                   "Not scheduled yet"
                 )}
               </p>
+              {view.holidays.length > 0 && <HolidayLine holidays={view.holidays} />}
             </div>
           </div>
 
@@ -314,6 +315,40 @@ export function CountryAnalysis({
             </p>
           )}
 
+          {view.news.length > 0 && (
+            <section aria-label={`In the news in ${name}`}>
+              <h4 className="font-bold font-display text-base text-pitch">In the news</h4>
+              <p className="mb-1 text-ink-3 text-xs">
+                Political and crisis stories from {name}'s media in the last 48 hours (GDELT).
+              </p>
+              <ul className="divide-y divide-line">
+                {view.news.slice(0, 5).map((n) => (
+                  <li className="flex items-start gap-3 py-2" key={n.url}>
+                    <span
+                      className={cn(
+                        pill(n.category === "crisis" ? "danger" : "neutral", { dot: false }),
+                        "mt-0.5",
+                      )}
+                    >
+                      {n.category === "crisis" ? "Crisis" : "Politics"}
+                    </span>
+                    <span className="min-w-0 flex-1 text-sm">
+                      <a
+                        className="text-ink"
+                        href={n.url}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        {n.title}
+                      </a>
+                      <span className="block text-ink-3 text-xs">{n.domain}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {view.facts.length > 0 && (
             <section aria-label={`${name} at a glance`}>
               <h4 className="font-bold font-display text-base text-pitch">{name} at a glance</h4>
@@ -340,10 +375,52 @@ export function CountryAnalysis({
                     </dl>
                   ),
               )}
+              {view.languages.length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-ink-3 text-xs">
+                    Languages spoken, as a first or second language (Unicode CLDR)
+                  </p>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {view.languages.map((l) => (
+                      <li
+                        className="rounded-full bg-fill px-2.5 py-1 text-ink-2 text-xs"
+                        key={l.name}
+                      >
+                        <span className="font-semibold text-pitch">{l.name}</span>{" "}
+                        {l.percent >= 1 ? `${Math.round(l.percent)}%` : "<1%"}
+                        {l.official && ", official"}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           )}
         </>
       )}
     </section>
+  );
+}
+
+const dayFmt = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const holidayDay = (date: string) => dayFmt.format(new Date(`${date}T12:00:00Z`));
+
+/** "Public holiday that day: Independence Day", else the nearest one around it. */
+function HolidayLine({ holidays }: { holidays: CountryViewResponse["holidays"] }) {
+  const onDay = holidays.find((h) => h.onPostDay);
+  const h = onDay ?? holidays[0];
+  if (!h) return null;
+  const regional = h.national ? "" : " (some regions)";
+  return (
+    <p className={cn("text-sm", onDay ? "font-semibold text-pitch" : "text-ink-3")}>
+      {onDay
+        ? `Public holiday that day: ${h.name}${regional}`
+        : `Public holiday nearby: ${h.name}${regional}, ${holidayDay(h.date)}`}
+    </p>
   );
 }

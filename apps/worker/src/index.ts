@@ -8,6 +8,8 @@ import { createDb } from "@surge/db";
 import {
   type BufferSyncPayload,
   bufferSyncPayload,
+  type CountryContextPayload,
+  countryContextPayload,
   type ForecastPayload,
   type MetricSnapshotPayload,
   metricSnapshotPayload,
@@ -22,6 +24,7 @@ import { createTrendVendor } from "@surge/sources";
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
+import { refreshHolidays, refreshNews } from "./country-context.ts";
 import { backupDatabase, backupName } from "./db-backup.ts";
 import { loadEnv } from "./env.ts";
 import { takeMetricSnapshot } from "./metric-snapshot.ts";
@@ -32,6 +35,7 @@ import {
   recheckEnqueuer,
   reconcileBackups,
   reconcileBufferSync,
+  reconcileCountryContext,
   reconcileTraining,
   reconcileTrends,
   reconcileXTrends,
@@ -165,6 +169,29 @@ xTrends?.on("failed", (job, err) => {
   reportFinal(QUEUES.xTrends, job, err);
 });
 
+// Country context: public holidays (Nager.Date) and news (GDELT), free and
+// keyless. GDELT allows one request every 5 seconds, so one job per 10 s.
+const contextQueue = new Queue<CountryContextPayload>(QUEUES.countryContext, { connection });
+const countryContext = new Worker<CountryContextPayload>(
+  QUEUES.countryContext,
+  async (job) => {
+    const p = countryContextPayload.parse(job.data);
+    return p.kind === "holidays"
+      ? refreshHolidays({ db }, p.country)
+      : refreshNews({ db }, p.country, p.category);
+  },
+  { connection, concurrency: 1, limiter: { max: 1, duration: 10_000 } },
+);
+countryContext.on("completed", (job, r) =>
+  console.log(`country-context ${job.name} ${job.data.country}: ${JSON.stringify(r)}`),
+);
+countryContext.on("failed", (job, err) => {
+  console.error(
+    `country-context ${job?.name ?? "?"} ${job?.data.country ?? "?"} failed: ${err.message}`,
+  );
+  reportFinal(QUEUES.countryContext, job, err);
+});
+
 // ── Database backups ─────────────────────────────────────────────────
 // Nightly pg_dump to the backup volume (BACKUP_DIR); off when it isn't set.
 const backupQueue = new Queue<Record<string, never>>(QUEUES.dbBackup, { connection });
@@ -202,6 +229,11 @@ async function reconcile() {
     console.error("x-trends reconcile failed", err);
   }
   try {
+    await reconcileCountryContext(db, contextQueue);
+  } catch (err) {
+    console.error("country-context reconcile failed", err);
+  }
+  try {
     await reconcileTraining(trainQueue);
   } catch (err) {
     console.error("training schedule failed", err);
@@ -226,6 +258,7 @@ async function logQueueCounts() {
       metricQueue,
       trendsRssQueue,
       xTrendsQueue,
+      contextQueue,
       trainQueue,
       backupQueue,
     ];
@@ -268,6 +301,8 @@ const closables: { close: () => Promise<void> }[] = [
   metricQueue,
   trendsRssQueue,
   xTrendsQueue,
+  contextQueue,
+  countryContext,
   ...(xTrends ? [xTrends] : []),
   trainQueue,
 ];

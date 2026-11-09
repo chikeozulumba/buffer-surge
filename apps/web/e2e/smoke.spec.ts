@@ -374,6 +374,31 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
     ],
     llmMode: "offline",
   });
+  // Country context the worker would fetch: a holiday on the post's day, and a headline.
+  const [seeded] = await db.select().from(schema.posts).where(eq(schema.posts.id, postId));
+  const lagosDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+    seeded?.dueAt ?? new Date(),
+  );
+  await db.delete(schema.publicHolidays).where(eq(schema.publicHolidays.country, "NG"));
+  await db.delete(schema.newsEvents).where(eq(schema.newsEvents.country, "NG"));
+  await db.insert(schema.publicHolidays).values({
+    country: "NG",
+    date: lagosDay,
+    name: "Smoke Test Day",
+    localName: "Smoke Test Day",
+    national: true,
+    fetchedAt: new Date(),
+  });
+  await db.insert(schema.newsEvents).values({
+    country: "NG",
+    category: "politics",
+    title: "Senate passes 2027 budget",
+    url: "https://news.example/ng-budget",
+    domain: "news.example",
+    language: "English",
+    seenAt: new Date(),
+    fetchedAt: new Date(),
+  });
   await summaryDialog.getByRole("button", { name: /^Nigeria: see how/ }).click();
   const nigeria = summaryDialog.getByRole("region", { name: "Nigeria analysis" });
   await expect(nigeria.getByText("Politics in the news")).toBeVisible();
@@ -381,6 +406,11 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(nigeria.getByRole("region", { name: "Nigeria at a glance" })).toContainText(
     "Use the internet",
   );
+  await expect(nigeria.getByText("Public holiday that day: Smoke Test Day")).toBeVisible();
+  await expect(
+    nigeria.getByRole("region", { name: "In the news in Nigeria" }).getByRole("link"),
+  ).toHaveText("Senate passes 2027 budget");
+  await expect(nigeria.getByText("Nigerian Pidgin")).toBeVisible();
   await shot(page, "country-analysis");
   await nigeria.getByRole("button", { name: "All countries" }).click();
   await expect(summaryDialog.getByRole("button", { name: /^Nigeria: see how/ })).toBeFocused();

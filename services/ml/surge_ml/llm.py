@@ -131,6 +131,12 @@ class CountryBrief:
     local_time: str | None
     waking: bool | None
     sensitive_reason: str | None
+    holidays: tuple[str, ...] = ()
+    """Public holidays near the post: "Christmas Day (25 Dec, the post's day)"."""
+    languages: tuple[str, ...] = ()
+    """Languages spoken: "English: 53%, official"."""
+    news: tuple[str, ...] = ()
+    """Recent political and crisis headlines: "[politics] Senate passes budget (punchng.com)"."""
 
 
 @dataclass(frozen=True)
@@ -274,8 +280,9 @@ CAPTIONS_SYSTEM = (
 
 COUNTRY_SYSTEM = (
     "You assess how one social media post could land in one country, for its author. Use only "
-    "the data given: the country's public statistics, its live search and X trends with "
-    "headlines, the post's local time and its trend fit. Give a two-sentence summary and 3 to 6 "
+    "the data given: the country's public statistics, languages, public holidays, recent "
+    "political and crisis headlines, its live search and X trends, the post's local time and "
+    "its trend fit. Give a two-sentence summary and 3 to 6 "
     "factors, most important first, each one of: trends, timing, demographics, socio-economic, "
     "politics, culture. Mark each as helps, hurts or watch. Rules: describe the country's "
     "public context, never the race, ethnicity, religion or political views of people or of "
@@ -471,6 +478,10 @@ def country_prompt(b: CountryBrief) -> str:
         + (f"Flagged sensitive: {b.sensitive_reason}\n" if b.sensitive_reason else "")
         + f"Live trends close to the post:\n{_lines(b.matched)}\n"
         f"Biggest live trends there now:\n{_lines(b.trending)}\n"
+        f"Public holidays around the post's day (Nager.Date):\n{_lines(list(b.holidays))}\n"
+        f"Languages spoken, share of people (Unicode CLDR):\n{_lines(list(b.languages))}\n"
+        f"Political and crisis headlines from the country's media, last 48 hours (GDELT):\n"
+        f"{_lines(list(b.news))}\n"
         f"Public statistics (World Bank):\n{_lines(b.facts)}"
     )
 

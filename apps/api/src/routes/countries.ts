@@ -7,10 +7,12 @@ import {
   type CountryViewResponse,
   countryCode,
   countryName,
+  NEWS_SHOWN_MS,
   X_SOURCE,
 } from "@surge/shared";
 import { countryFacts } from "@surge/shared/country-facts";
-import { and, count, desc, eq, gt } from "drizzle-orm";
+import { countryLanguages } from "@surge/shared/country-languages";
+import { and, asc, count, desc, eq, gt, gte, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
@@ -78,6 +80,62 @@ export function countryLocalTime(at: Date, code: string): CountryLocalTime | nul
     zones: new Set(locals.map((l) => l.offset)).size,
     waking: locals.every((l) => l.hour >= 7 && l.hour <= 22),
   };
+}
+
+/** The post's calendar date(s) in the country: one per distinct date across its time zones. */
+export function localDates(at: Date, code: string): string[] {
+  const zones = zonesOf(code);
+  return [
+    ...new Set(
+      (zones.length ? zones : ["UTC"]).map((zone) =>
+        new Intl.DateTimeFormat("en-CA", { timeZone: zone, dateStyle: "short" }).format(at),
+      ),
+    ),
+  ];
+}
+
+const DAY = 86_400_000;
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/**
+ * Holidays, languages and news for a country: holidays within 3 days of the
+ * post (or the next 14 days when it has no time yet), and the latest
+ * political and crisis headlines from the last 48 hours.
+ */
+async function countryContextFor(db: Db, code: string, at: Date | null, now: Date) {
+  const days = at ? localDates(at, code) : [];
+  const from = at ? isoDay(at.getTime() - 3 * DAY) : isoDay(now.getTime());
+  const to = at ? isoDay(at.getTime() + 3 * DAY) : isoDay(now.getTime() + 14 * DAY);
+  const h = schema.publicHolidays;
+  const holidays = (
+    await db
+      .select()
+      .from(h)
+      .where(and(eq(h.country, code), gte(h.date, from), lte(h.date, to)))
+      .orderBy(asc(h.date))
+  ).map((r) => ({
+    date: r.date,
+    name: r.name,
+    localName: r.localName,
+    national: r.national,
+    onPostDay: days.includes(r.date),
+  }));
+  const n = schema.newsEvents;
+  const news = (
+    await db
+      .select()
+      .from(n)
+      .where(and(eq(n.country, code), gt(n.seenAt, new Date(now.getTime() - NEWS_SHOWN_MS))))
+      .orderBy(desc(n.seenAt))
+      .limit(8)
+  ).map((r) => ({
+    title: r.title,
+    url: r.url,
+    domain: r.domain,
+    category: r.category === "crisis" ? ("crisis" as const) : ("politics" as const),
+    seenAt: r.seenAt.toISOString(),
+  }));
+  return { holidays, languages: countryLanguages(code), news };
 }
 
 const jobResult = z
@@ -192,6 +250,7 @@ export function countryRoutes(
       term: score?.term ?? null,
       localTime: at ? countryLocalTime(at, p.code) : null,
       facts: countryFacts(p.code),
+      ...(await countryContextFor(db, p.code, at, now())),
       xTrends: (x?.n ?? 0) > 0,
       analysis: row
         ? {
@@ -236,6 +295,7 @@ export function countryRoutes(
     }
     const at = post.sentAt ?? post.dueAt;
     const local = at ? countryLocalTime(at, p.code) : null;
+    const context = await countryContextFor(db, p.code, at, now());
     const minute = Math.floor(now().getTime() / 60_000);
     const jobId = `country-${post.id}-${p.code}-m${minute}`;
     await requestForecast(
@@ -248,6 +308,9 @@ export function countryRoutes(
           facts: countryFacts(p.code),
           localTime: local?.label ?? null,
           waking: local?.waking ?? null,
+          holidays: context.holidays,
+          languages: context.languages,
+          news: context.news.map(({ title, category, domain }) => ({ title, category, domain })),
         },
       },
       jobId,

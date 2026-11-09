@@ -9,9 +9,9 @@ export const SITE = {
   product: "Forecast",
   operator: {
     /** The company's registered name. TODO before launch. */
-    name: null as string | null,
+    name: "Chell Technologies Limited",
     /** Registered address, if it should be shown. Optional. */
-    address: null as string | null,
+    address: "Lagos, Nigeria",
     country: "Nigeria",
   },
   /** Privacy, data and legal requests. */

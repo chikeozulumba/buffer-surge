@@ -6,6 +6,8 @@ import { readdir } from "node:fs/promises";
 import { BufferApiError, BufferReauthRequiredError } from "@surge/buffer-client";
 import { createDb } from "@surge/db";
 import {
+  type AudienceSyncPayload,
+  audienceSyncPayload,
   type BufferSyncPayload,
   bufferSyncPayload,
   type CountryContextPayload,
@@ -22,6 +24,7 @@ import {
 } from "@surge/shared";
 import { createTrendVendor } from "@surge/sources";
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
+import { syncAudience } from "./audience-sync.ts";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { refreshHolidays, refreshNews } from "./country-context.ts";
@@ -33,6 +36,7 @@ import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
   recheckEnqueuer,
+  reconcileAudience,
   reconcileBackups,
   reconcileBufferSync,
   reconcileCountryContext,
@@ -195,6 +199,33 @@ countryContext.on("failed", (job, err) => {
   reportFinal(QUEUES.countryContext, job, err);
 });
 
+// Audience insights: each connected Instagram or YouTube account, daily.
+const audienceApps = {
+  ...(env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET
+    ? { instagram: { clientId: env.INSTAGRAM_APP_ID, clientSecret: env.INSTAGRAM_APP_SECRET } }
+    : {}),
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? { youtube: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
+    : {}),
+};
+const audienceQueue = new Queue<AudienceSyncPayload>(QUEUES.audienceSync, { connection });
+const audienceSync = new Worker<AudienceSyncPayload>(
+  QUEUES.audienceSync,
+  async (job) =>
+    syncAudience(
+      { db, secret: env.BETTER_AUTH_SECRET, apps: audienceApps },
+      audienceSyncPayload.parse(job.data).connectionId,
+    ),
+  { connection, concurrency: 2 },
+);
+audienceSync.on("completed", (job, r) =>
+  console.log(`audience-sync ${job.data.connectionId}: ${JSON.stringify(r)}`),
+);
+audienceSync.on("failed", (job, err) => {
+  console.error(`audience-sync ${job?.data.connectionId ?? "?"} failed: ${err.message}`);
+  reportFinal(QUEUES.audienceSync, job, err);
+});
+
 // ── Database backups ─────────────────────────────────────────────────
 // Nightly pg_dump to the backup volume (BACKUP_DIR); off when it isn't set.
 const backupQueue = new Queue<Record<string, never>>(QUEUES.dbBackup, { connection });
@@ -232,6 +263,11 @@ async function reconcile() {
     console.error("x-trends reconcile failed", err);
   }
   try {
+    await reconcileAudience(db, audienceQueue);
+  } catch (err) {
+    console.error("audience reconcile failed", err);
+  }
+  try {
     await reconcileCountryContext(db, contextQueue);
   } catch (err) {
     console.error("country-context reconcile failed", err);
@@ -262,6 +298,7 @@ async function logQueueCounts() {
       trendsRssQueue,
       xTrendsQueue,
       contextQueue,
+      audienceQueue,
       trainQueue,
       backupQueue,
     ];
@@ -306,6 +343,8 @@ const closables: { close: () => Promise<void> }[] = [
   xTrendsQueue,
   contextQueue,
   countryContext,
+  audienceQueue,
+  audienceSync,
   ...(xTrends ? [xTrends] : []),
   trainQueue,
 ];

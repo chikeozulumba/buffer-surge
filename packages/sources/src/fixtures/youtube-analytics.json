@@ -1,0 +1,61 @@
+{
+  "countries": {
+    "kind": "youtubeAnalytics#resultTable",
+    "columnHeaders": [
+      {
+        "name": "country",
+        "columnType": "DIMENSION",
+        "dataType": "STRING"
+      },
+      {
+        "name": "views",
+        "columnType": "METRIC",
+        "dataType": "INTEGER"
+      }
+    ],
+    "rows": [["US", 5400], ["GB", 2100], ["NG", 1500], ["IN", 1000]]
+  },
+  "demographics": {
+    "kind": "youtubeAnalytics#resultTable",
+    "columnHeaders": [
+      {
+        "name": "ageGroup",
+        "columnType": "DIMENSION",
+        "dataType": "STRING"
+      },
+      {
+        "name": "gender",
+        "columnType": "DIMENSION",
+        "dataType": "STRING"
+      },
+      {
+        "name": "viewerPercentage",
+        "columnType": "METRIC",
+        "dataType": "FLOAT"
+      }
+    ],
+    "rows": [
+      ["age18-24", "female", 12.0],
+      ["age18-24", "male", 18.0],
+      ["age25-34", "female", 20.0],
+      ["age25-34", "male", 25.0],
+      ["age35-44", "female", 10.0],
+      ["age35-44", "male", 15.0]
+    ]
+  },
+  "channels": {
+    "kind": "youtube#channelListResponse",
+    "items": [
+      {
+        "kind": "youtube#channel",
+        "id": "UC_fixture_channel",
+        "snippet": {
+          "title": "Smoke Studio"
+        },
+        "statistics": {
+          "subscriberCount": "12400"
+        }
+      }
+    ]
+  }
+}

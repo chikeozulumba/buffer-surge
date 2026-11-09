@@ -1,3 +1,4 @@
+import { type AudiencePlatform, integrationsResponse } from "@surge/shared/audience";
 import {
   captionsRequestStatus,
   captionsResponse,
@@ -152,6 +153,19 @@ export const api = {
     });
     if (!res.ok) throw new ApiError(res.status, `DELETE /api/preferences/tours → ${res.status}`);
     return preferencesResponse.parse(await res.json());
+  },
+  /** Instagram and YouTube audience connections: which are offered and which are connected. */
+  integrations: () => getJson("/api/integrations", integrationsResponse),
+  /** Full-page navigation: the platform's consent screen, then back to /settings. */
+  integrationConnectUrl: (platform: AudiencePlatform) =>
+    `/api/integrations/${encodeURIComponent(platform)}/connect`,
+  async disconnectIntegration(platform: AudiencePlatform) {
+    const res = await fetch(`/api/integrations/${encodeURIComponent(platform)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok)
+      throw new ApiError(res.status, `DELETE /api/integrations/${platform} → ${res.status}`);
   },
   savePreferences: (body: PreferencesUpdate) =>
     putJson("/api/preferences", body, preferencesResponse),

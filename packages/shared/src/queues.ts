@@ -12,6 +12,7 @@ export const QUEUES = {
   train: "train",
   dbBackup: "db-backup",
   countryContext: "country-context",
+  audienceSync: "audience-sync",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

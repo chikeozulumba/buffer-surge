@@ -16,6 +16,7 @@ class Queues:
     TRAIN = "train"
     DB_BACKUP = "db-backup"
     COUNTRY_CONTEXT = "country-context"
+    AUDIENCE_SYNC = "audience-sync"
 
 
 Source = Literal["google_trends", "channel_history", "x"]
@@ -50,6 +51,21 @@ class CountryNews(BaseModel):
     domain: str
 
 
+class AudienceShare(BaseModel):
+    key: str
+    share: float
+
+
+class CountryAudience(BaseModel):
+    platform: Literal["instagram", "youtube"]
+    account_name: str = Field(alias="accountName")
+    basis: Literal["followers", "views"]
+    share: float
+    rank: int | None = None
+    top_age: AudienceShare | None = Field(default=None, alias="topAge")
+    genders: list[AudienceShare] = Field(default_factory=list)
+
+
 class SearchInterest(BaseModel):
     term: str
     change: float | None
@@ -67,6 +83,7 @@ class CountryContext(BaseModel):
     languages: list[CountryLanguage] = Field(default_factory=list)
     news: list[CountryNews] = Field(default_factory=list)
     search_interest: SearchInterest | None = Field(default=None, alias="searchInterest")
+    audience: list[CountryAudience] = Field(default_factory=list)
 
 
 class ForecastPayload(BaseModel):

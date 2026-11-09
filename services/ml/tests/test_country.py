@@ -9,11 +9,11 @@ import pytest
 from test_llm import claude, fixture, openrouter
 from test_pipeline import NOW, World, ctx
 
-from surge_ml.country import analyze_country, offline_note, political
+from surge_ml.country import analyze_country, audience_line, offline_note, political
 from surge_ml.embeddings import HashEmbedder
 from surge_ml.llm import HAIKU, CountryBrief, LiveLlm
 from surge_ml.pipeline import PipelineContext, forecast_post
-from surge_ml.queues import CountryContext, CountryFact, ForecastPayload
+from surge_ml.queues import CountryAudience, CountryContext, CountryFact, ForecastPayload
 
 POST = "Autumn knitwear drops Friday, made in Leeds #autumn #knitwear"
 
@@ -104,6 +104,40 @@ def test_rising_searches_help_and_small_moves_are_left_out():
     llm = LiveLlm(claude([fixture("anthropic_country.json")], seen), "k", openrouter({}, []))
     llm.country_note(brief(search_interest=("knitwear", -0.3)))
     assert "Google searches for “knitwear” there: -30%" in seen[0]["messages"][0]["content"]
+
+
+def test_the_users_own_audience_leads_the_demographics():
+    a = CountryAudience.model_validate(
+        {
+            "platform": "instagram",
+            "accountName": "@studio",
+            "basis": "followers",
+            "share": 0.18,
+            "rank": 2,
+            "topAge": {"key": "25-34", "share": 0.48},
+            "genders": [{"key": "female", "share": 0.64}, {"key": "male", "share": 0.33}],
+        }
+    )
+    assert audience_line(a) == (
+        "Instagram @studio: 18% of your followers are here (2nd biggest), most are 25-34, "
+        "64% female"
+    )
+    note = offline_note(brief(), {}, [], [], [a])
+    mine = next(f for f in note.factors if f.title == "Your audience is here")
+    assert mine.effect == "helps"
+    assert mine.detail.startswith("On Instagram, 18% of your followers are here")
+    few = a.model_copy(update={"share": 0.0, "rank": None})
+    assert (
+        next(
+            f for f in offline_note(brief(), {}, [], [], [few]).factors if f.kind == "demographics"
+        ).title
+        == "Few of your audience here"
+    )
+    seen: list[dict] = []
+    llm = LiveLlm(claude([fixture("anthropic_country.json")], seen), "k", openrouter({}, []))
+    llm.country_note(brief(audience=(audience_line(a),)))
+    prompt = seen[0]["messages"][0]["content"]
+    assert "own audience in this country (from the platforms):\n- Instagram @studio: 18%" in prompt
 
 
 def test_political_words():

@@ -274,6 +274,8 @@ export function CountryAnalysis({
             </div>
           </div>
 
+          {view.audience.length > 0 && <YourAudience audience={view.audience} name={name} />}
+
           <section aria-label="How it could land" className="flex flex-col gap-3">
             <h4 className="font-bold font-display text-base text-pitch">How it could land</h4>
             {a ? (
@@ -500,6 +502,61 @@ function SearchInterest({
           Sample data: real figures appear once a DataForSEO login is set up.
         </p>
       )}
+    </section>
+  );
+}
+
+const PLATFORM: Record<string, string> = { instagram: "Instagram", youtube: "YouTube" };
+const ordinal = (n: number) =>
+  n === 1
+    ? "your biggest country"
+    : n === 2
+      ? "2nd biggest"
+      : n === 3
+        ? "3rd biggest"
+        : `${n}th biggest`;
+
+/** Where the user's own followers or viewers are, from their connected accounts. */
+function YourAudience({
+  audience,
+  name,
+}: {
+  audience: CountryViewResponse["audience"];
+  name: string;
+}) {
+  return (
+    <section
+      aria-label={`Your audience in ${name}`}
+      className="rounded-tile bg-highlight px-4 py-3"
+    >
+      <h4 className="font-bold font-display text-base text-pitch">Your audience here</h4>
+      <ul className="mt-1.5 flex flex-col gap-2">
+        {audience.map((a) => {
+          const whom = a.basis === "followers" ? "followers" : "views";
+          const gender = a.genders[0];
+          return (
+            <li className="text-sm" key={a.platform}>
+              <span className="font-bold text-pitch tabular-nums">
+                {a.share > 0 && a.share < 0.01 ? "<1%" : `${Math.round(a.share * 100)}%`}
+              </span>{" "}
+              of your {PLATFORM[a.platform]} {whom} ({a.accountName})
+              {a.rank ? `, ${ordinal(a.rank)}` : ", not among your top countries"}.
+              {(a.topAge || gender) && (
+                <span className="block text-ink-3 text-xs">
+                  Across all your {whom === "views" ? "viewers" : "followers"}:{" "}
+                  {[
+                    a.topAge && `most are ${a.topAge.key}`,
+                    gender && `${Math.round(gender.share * 100)}% ${gender.key}`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  .
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -1,5 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
+import {
+  AudienceError,
+  INSTAGRAM_SCOPES,
+  INSTAGRAM_TOKEN_URL,
+  instagramAudience,
+  instagramAuthorizeUrl,
+  instagramExchangeCode,
+  toShares,
+  YOUTUBE_CHANNELS_URL,
+  YOUTUBE_SCOPES,
+  youtubeAudience,
+  youtubeAuthorizeUrl,
+  youtubeProfile,
+  youtubeRefresh,
+} from "./audience.ts";
 import { fetchNews, GDELT_URL, type GdeltError, gdeltCountry, parseGdelt } from "./gdelt.ts";
 import {
   fetchTrendingNow,
@@ -263,5 +278,104 @@ describe("DataForSEO vendor", () => {
     expect(createTrendVendor({ dataForSeo: { login: "a", password: "b" } }).name).toBe(
       "dataforseo",
     );
+  });
+});
+
+describe("audience insights", () => {
+  // Shaped from Meta's and Google's API references (no live grants in tests).
+  const load = async (name: string) =>
+    JSON.parse(await readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+  const app = { clientId: "cid", clientSecret: "secret" };
+
+  it("builds read-only authorize URLs with state", () => {
+    const ig = new URL(instagramAuthorizeUrl(app, "https://app.example/cb", "st8"));
+    expect(ig.searchParams.get("scope")).toBe(
+      "instagram_business_basic,instagram_business_manage_insights",
+    );
+    expect(ig.searchParams.get("state")).toBe("st8");
+    const yt = new URL(youtubeAuthorizeUrl(app, "https://app.example/cb", "st8"));
+    expect(yt.searchParams.get("scope")).toBe(YOUTUBE_SCOPES.join(" "));
+    expect(yt.searchParams.get("access_type")).toBe("offline");
+    // Read-only scopes only.
+    for (const s of [...INSTAGRAM_SCOPES, ...YOUTUBE_SCOPES]) {
+      expect(s).toMatch(/basic|insights|readonly/);
+    }
+  });
+
+  it("reads Instagram followers by country, age and gender as shares", async () => {
+    const fx = await load("instagram-follower-demographics.json");
+    const seen: string[] = [];
+    const f = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      seen.push(url.searchParams.get("breakdown") ?? "");
+      return Response.json(fx[url.searchParams.get("breakdown") ?? ""]);
+    });
+    const a = await instagramAudience("17841400000000000", "tok", { fetch: f });
+    expect(seen).toEqual(["country", "age", "gender"]);
+    expect(a.basis).toBe("followers");
+    expect(a.countries[0]).toEqual({ key: "GB", share: 0.62 });
+    expect(a.countries.find((c) => c.key === "NG")?.share).toBe(0.18);
+    expect(a.ages[0]).toEqual({ key: "25-34", share: 0.48 });
+    expect(a.genders).toEqual([
+      { key: "female", share: 0.64 },
+      { key: "male", share: 0.33 },
+      { key: "unknown", share: 0.03 },
+    ]);
+  });
+
+  it("exchanges an Instagram code for a long-lived token", async () => {
+    const f = vi.fn<typeof fetch>(async (input) =>
+      String(input).startsWith(INSTAGRAM_TOKEN_URL)
+        ? Response.json({ data: [{ access_token: "short", user_id: 1784, permissions: "x" }] })
+        : Response.json({ access_token: "long", token_type: "bearer", expires_in: 5_184_000 }),
+    );
+    const now = () => new Date("2026-11-09T00:00:00Z");
+    const t = await instagramExchangeCode(app, "https://app.example/cb", "abc#_", {
+      fetch: f,
+      now,
+    });
+    expect(t).toMatchObject({ userId: "1784", accessToken: "long", refreshToken: null });
+    expect(t.expiresAt?.toISOString()).toBe("2027-01-08T00:00:00.000Z");
+    const body = f.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect(body.get("code")).toBe("abc");
+  });
+
+  it("reads YouTube views by country and viewers by age and gender", async () => {
+    const fx = await load("youtube-analytics.json");
+    const f = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.href.startsWith(YOUTUBE_CHANNELS_URL)) return Response.json(fx.channels);
+      return Response.json(
+        url.searchParams.get("dimensions") === "country" ? fx.countries : fx.demographics,
+      );
+    });
+    const now = () => new Date("2026-11-09T00:00:00Z");
+    expect(await youtubeProfile("tok", { fetch: f })).toEqual({
+      id: "UC_fixture_channel",
+      name: "Smoke Studio",
+      followers: 12400,
+    });
+    const a = await youtubeAudience("tok", { fetch: f, now });
+    expect(a.basis).toBe("views");
+    expect(a.countries.map((c) => c.key)).toEqual(["US", "GB", "NG", "IN"]);
+    expect(a.countries.find((c) => c.key === "NG")?.share).toBe(0.15);
+    expect(a.ages[0]).toEqual({ key: "25-34", share: 0.45 });
+    expect(a.genders[0]).toEqual({ key: "male", share: 0.58 });
+    const report = new URL(String(f.mock.calls.at(-1)?.[0]));
+    expect(report.searchParams.get("ids")).toBe("channel==MINE");
+    expect(report.searchParams.get("startDate")).toBe("2026-08-11");
+  });
+
+  it("flags revoked grants as needing a reconnect", async () => {
+    const f = vi.fn<typeof fetch>(async () =>
+      Response.json(
+        { error: "invalid_grant", error_description: "Token has been revoked." },
+        { status: 400 },
+      ),
+    );
+    const err = await youtubeRefresh(app, "rt", { fetch: f }).catch((e) => e as AudienceError);
+    expect(err).toBeInstanceOf(AudienceError);
+    expect((err as AudienceError).reauth).toBe(true);
+    expect(toShares(new Map())).toEqual([]);
   });
 });

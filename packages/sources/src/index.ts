@@ -1,3 +1,4 @@
+export * from "./audience.ts";
 export * from "./gdelt.ts";
 export * from "./google-trends-rss.ts";
 export * from "./holidays.ts";

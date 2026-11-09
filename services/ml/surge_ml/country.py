@@ -19,7 +19,7 @@ from surge_ml import data
 from surge_ml.embeddings import cosine
 from surge_ml.llm import CountryBrief, CountryFactor, CountryNote
 from surge_ml.pipeline import MATCH_THRESHOLD, SERVICE_NAMES, PipelineContext
-from surge_ml.queues import CountryContext, CountryFact, CountryHoliday
+from surge_ml.queues import CountryAudience, CountryContext, CountryFact, CountryHoliday
 from surge_ml.text import words
 
 log = logging.getLogger("surge_ml.country")
@@ -64,6 +64,25 @@ def holiday_line(h: CountryHoliday) -> str:
     return f"{h.name} ({h.date}" + (ON_POST_DAY if h.on_post_day else ")")
 
 
+def platform_name(platform: str) -> str:
+    return "Instagram" if platform == "instagram" else "YouTube"
+
+
+def audience_line(a: CountryAudience) -> str:
+    """ "Instagram @studio: 18% of your followers are here (2nd biggest), most are 25-34, …"."""
+    platform = platform_name(a.platform)
+    whom = "followers" if a.basis == "followers" else "views"
+    rank = {1: "your biggest country", 2: "2nd biggest", 3: "3rd biggest"}.get(
+        a.rank or 0, f"{a.rank}th biggest" if a.rank else "not among your top countries"
+    )
+    parts = [f"{a.share:.0%} of your {whom} are here ({rank})"]
+    if a.top_age:
+        parts.append(f"most are {a.top_age.key}")
+    if a.genders:
+        parts.append(f"{a.genders[0].share:.0%} {a.genders[0].key}")
+    return f"{platform} {a.account_name}: " + ", ".join(parts)
+
+
 def headline(news: str) -> str:
     """ "[politics] Senate passes budget (punchng.com)" → "“Senate passes budget”"."""
     title = news.split("] ", 1)[-1].rsplit(" (", 1)[0]
@@ -79,9 +98,11 @@ def offline_note(
     facts: dict[str, float],
     trends: list[dict[str, Any]],
     languages: list[tuple[str, float]] | None = None,
+    audience: list[CountryAudience] | None = None,
 ) -> CountryNote:
     """The rule-based note: what the data says, without judgement calls."""
     languages = languages or []
+    audience = audience or []
     factors: list[CountryFactor] = []
     matched = [t for t in trends if t["matched"]]
     if matched:
@@ -103,6 +124,16 @@ def offline_note(
                 "None of the country's live trends are close to this post, so it relies on "
                 "your channel's usual reach there.",
                 "watch",
+            )
+        )
+    for a in audience:
+        detail = audience_line(a).split(": ", 1)[1]
+        factors.append(
+            CountryFactor(
+                "demographics",
+                "Your audience is here" if a.share >= 0.1 else "Few of your audience here",
+                f"On {platform_name(a.platform)}, {detail}.",
+                "helps" if a.share >= 0.1 else "watch",
             )
         )
     if brief.search_interest and abs(brief.search_interest[1]) >= 0.2:
@@ -322,6 +353,7 @@ def analyze_country(
             for lang in context.languages
         ),
         news=tuple(f"[{n.category}] {n.title} ({n.domain})" for n in context.news),
+        audience=tuple(audience_line(a) for a in context.audience),
         search_interest=(
             (context.search_interest.term, context.search_interest.change)
             if context.search_interest and context.search_interest.change is not None
@@ -332,7 +364,11 @@ def analyze_country(
     llm_mode = "live" if note is not None else "offline"
     if note is None:
         note = offline_note(
-            brief, facts, trends, [(lang.name, lang.percent) for lang in context.languages]
+            brief,
+            facts,
+            trends,
+            [(lang.name, lang.percent) for lang in context.languages],
+            context.audience,
         )
 
     analysis_id = data.save_country_analysis(

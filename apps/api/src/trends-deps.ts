@@ -1,4 +1,5 @@
 import {
+  type AudienceSyncPayload,
   type BufferSyncPayload,
   type ForecastPayload,
   QUEUES,
@@ -25,6 +26,24 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     connection: redis,
     ...(opts.prefix ? { prefix: opts.prefix } : {}),
   });
+  const audience = new Queue<AudienceSyncPayload>(QUEUES.audienceSync, {
+    connection: redis,
+    ...(opts.prefix ? { prefix: opts.prefix } : {}),
+  });
+  /** Read a newly connected account's audience straight away. */
+  async function requestAudienceSync(connectionId: string) {
+    await audience.add(
+      "sync",
+      { connectionId },
+      {
+        jobId: `audience-${connectionId}-connect-${Date.now()}`,
+        attempts: 3,
+        backoff: { type: "exponential", delay: 60_000 },
+        removeOnComplete: { age: 24 * 3600 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    );
+  }
   /** "Sync now": a manual buffer-sync job (same retry options as scheduled ones). */
   async function requestSync(connectionId: string, jobId: string) {
     await syncs.add(
@@ -91,8 +110,9 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     requestSync,
     requestForecast,
     forecastJobState,
+    requestAudienceSync,
     async close() {
-      await Promise.all([queue.close(), forecasts.close(), syncs.close()]);
+      await Promise.all([queue.close(), forecasts.close(), syncs.close(), audience.close()]);
       redis.disconnect();
     },
   };

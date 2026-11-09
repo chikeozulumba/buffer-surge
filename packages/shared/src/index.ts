@@ -1,3 +1,4 @@
+export * from "./audience.ts";
 export * from "./captions.ts";
 export * from "./countries.ts";
 export * from "./country-analysis.ts";

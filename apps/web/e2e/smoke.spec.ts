@@ -399,12 +399,39 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
     seenAt: new Date(),
     fetchedAt: new Date(),
   });
+  // A connected Instagram account's audience (normally synced by the worker).
+  const [ig] = await db
+    .insert(schema.audienceConnections)
+    .values({
+      userId: user?.id ?? "",
+      platform: "instagram",
+      externalId: "1784",
+      accountName: "@smoke.studio",
+      accessToken: "not-a-real-token",
+      status: "ok",
+    })
+    .returning();
+  await db.insert(schema.audienceSnapshots).values({
+    connectionId: ig?.id ?? "",
+    userId: user?.id ?? "",
+    basis: "followers",
+    countries: [
+      { key: "GB", share: 0.62 },
+      { key: "NG", share: 0.18 },
+    ],
+    ages: [{ key: "25-34", share: 0.48 }],
+    genders: [{ key: "female", share: 0.64 }],
+    fetchedAt: new Date(),
+  });
   await summaryDialog.getByRole("button", { name: /^Nigeria: see how/ }).click();
   const nigeria = summaryDialog.getByRole("region", { name: "Nigeria analysis" });
   await expect(nigeria.getByText("Politics in the news")).toBeVisible();
   await expect(nigeria.getByText("96.4K posts")).toBeVisible();
   await expect(nigeria.getByRole("region", { name: "Nigeria at a glance" })).toContainText(
     "Use the internet",
+  );
+  await expect(nigeria.getByRole("region", { name: "Your audience in Nigeria" })).toContainText(
+    "18% of your Instagram followers (@smoke.studio), 2nd biggest",
   );
   await expect(nigeria.getByText("Public holiday that day: Smoke Test Day")).toBeVisible();
   await expect(

@@ -6,7 +6,7 @@ import { serve } from "@hono/node-server";
 import { createDb } from "@surge/db";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth.ts";
-import { loadEnv } from "./env.ts";
+import { audienceApps, loadEnv } from "./env.ts";
 import { onBufferConnected } from "./reconnect.ts";
 import { createTrendsDeps } from "./trends-deps.ts";
 
@@ -24,6 +24,12 @@ const app = createApp({
   requestSync: trends.requestSync,
   requestForecast: trends.requestForecast,
   forecastJobState: trends.forecastJobState,
+  integrations: {
+    apps: audienceApps(env),
+    baseUrl: env.BETTER_AUTH_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    requestAudienceSync: trends.requestAudienceSync,
+  },
 });
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {

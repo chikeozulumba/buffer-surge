@@ -1,0 +1,458 @@
+import { z } from "zod";
+
+// Audience insights, read-only, with each user's own OAuth grant.
+//
+// Instagram API with Instagram Login (professional accounts):
+//   https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login
+//   https://developers.facebook.com/docs/instagram-platform/api-reference/instagram-user/insights
+// YouTube Analytics API (Google OAuth):
+//   https://developers.google.com/youtube/analytics/reference/reports/query
+
+export const INSTAGRAM_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
+export const INSTAGRAM_TOKEN_URL = "https://api.instagram.com/oauth/access_token";
+export const INSTAGRAM_GRAPH = "https://graph.instagram.com";
+export const INSTAGRAM_GRAPH_VERSION = "v27.0";
+export const INSTAGRAM_SCOPES = ["instagram_business_basic", "instagram_business_manage_insights"];
+
+export const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+export const YOUTUBE_CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels";
+export const YOUTUBE_REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports";
+export const YOUTUBE_SCOPES = [
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+  "https://www.googleapis.com/auth/youtube.readonly",
+];
+
+export type OAuthApp = { clientId: string; clientSecret: string };
+export type Tokens = { accessToken: string; refreshToken: string | null; expiresAt: Date | null };
+export type Share = { key: string; share: number };
+export type Breakdown = {
+  basis: "followers" | "views";
+  countries: Share[];
+  ages: Share[];
+  genders: Share[];
+};
+
+export class AudienceError extends Error {
+  readonly status: number | undefined;
+  /** The grant is gone or lacks a permission: the user must connect again. */
+  readonly reauth: boolean;
+  constructor(
+    message: string,
+    { status, reauth = false }: { status?: number; reauth?: boolean } = {},
+  ) {
+    super(message);
+    this.name = "AudienceError";
+    this.status = status;
+    this.reauth = reauth;
+  }
+}
+
+type Fetch = typeof fetch;
+
+async function json(res: Response, what: string): Promise<unknown> {
+  if (res.ok) return res.json();
+  let detail = "";
+  try {
+    const b = (await res.json()) as {
+      error?: { message?: unknown; code?: unknown; type?: unknown } | string;
+      error_description?: unknown;
+      error_message?: unknown;
+    };
+    const e = b.error;
+    detail =
+      typeof e === "string"
+        ? `: ${e}${typeof b.error_description === "string" ? ` (${b.error_description})` : ""}`
+        : typeof e?.message === "string"
+          ? `: ${e.message}`
+          : typeof b.error_message === "string"
+            ? `: ${b.error_message}`
+            : "";
+  } catch {}
+  // 400 invalid_grant / 401 / 403 / OAuthException 190: the grant is no good any more.
+  const reauth =
+    res.status === 401 ||
+    res.status === 403 ||
+    /invalid_grant|OAuthException|expired|revoked|permission/i.test(detail);
+  throw new AudienceError(`${what} responded ${res.status}${detail.slice(0, 200)}`, {
+    status: res.status,
+    reauth,
+  });
+}
+
+/** Shares from counts, biggest first; zero totals give an empty list. */
+export function toShares(counts: Map<string, number>): Share[] {
+  const total = [...counts.values()].reduce((t, v) => t + v, 0);
+  if (total <= 0) return [];
+  return [...counts]
+    .map(([key, v]) => ({ key, share: Math.round((v / total) * 10_000) / 10_000 }))
+    .sort((a, b) => b.share - a.share);
+}
+
+// ── Instagram ─────────────────────────────────────────────────────────
+
+export function instagramAuthorizeUrl(app: OAuthApp, redirectUri: string, state: string): string {
+  const q = new URLSearchParams({
+    client_id: app.clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: INSTAGRAM_SCOPES.join(","),
+    state,
+  });
+  return `${INSTAGRAM_AUTHORIZE_URL}?${q}`;
+}
+
+const igShortToken = z.object({
+  access_token: z.string().min(1),
+  user_id: z.union([z.string(), z.number()]),
+});
+const igShortBody = z.union([z.object({ data: z.array(igShortToken).min(1) }), igShortToken]);
+const igLongToken = z.object({ access_token: z.string().min(1), expires_in: z.number() });
+
+/** Code → short-lived token → long-lived (60-day) token. */
+export async function instagramExchangeCode(
+  app: OAuthApp,
+  redirectUri: string,
+  code: string,
+  { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
+): Promise<Tokens & { userId: string }> {
+  const short = igShortBody.parse(
+    await json(
+      await f(INSTAGRAM_TOKEN_URL, {
+        method: "POST",
+        body: new URLSearchParams({
+          client_id: app.clientId,
+          client_secret: app.clientSecret,
+          grant_type: "authorization_code",
+          redirect_uri: redirectUri,
+          // Instagram appends "#_" to the code in the redirect.
+          code: code.replace(/#_$/, ""),
+        }),
+      }),
+      "Instagram token",
+    ),
+  );
+  const s = "data" in short ? (short.data[0] as z.infer<typeof igShortToken>) : short;
+  const q = new URLSearchParams({
+    grant_type: "ig_exchange_token",
+    client_secret: app.clientSecret,
+    access_token: s.access_token,
+  });
+  const long = igLongToken.parse(
+    await json(await f(`${INSTAGRAM_GRAPH}/access_token?${q}`), "Instagram long-lived token"),
+  );
+  return {
+    userId: String(s.user_id),
+    accessToken: long.access_token,
+    refreshToken: null,
+    expiresAt: new Date(now().getTime() + long.expires_in * 1000),
+  };
+}
+
+/** Long-lived tokens are refreshed (at least a day old, not expired) for another 60 days. */
+export async function instagramRefresh(
+  accessToken: string,
+  { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
+): Promise<Tokens> {
+  const q = new URLSearchParams({ grant_type: "ig_refresh_token", access_token: accessToken });
+  const r = igLongToken.parse(
+    await json(await f(`${INSTAGRAM_GRAPH}/refresh_access_token?${q}`), "Instagram refresh"),
+  );
+  return {
+    accessToken: r.access_token,
+    refreshToken: null,
+    expiresAt: new Date(now().getTime() + r.expires_in * 1000),
+  };
+}
+
+const igMe = z.object({
+  user_id: z.union([z.string(), z.number()]).optional(),
+  id: z.union([z.string(), z.number()]),
+  username: z.string(),
+  followers_count: z.number().optional(),
+});
+
+export async function instagramProfile(
+  accessToken: string,
+  { fetch: f = fetch }: { fetch?: Fetch } = {},
+): Promise<{ id: string; name: string; followers: number | null }> {
+  const q = new URLSearchParams({
+    fields: "user_id,username,followers_count",
+    access_token: accessToken,
+  });
+  const me = igMe.parse(
+    await json(
+      await f(`${INSTAGRAM_GRAPH}/${INSTAGRAM_GRAPH_VERSION}/me?${q}`),
+      "Instagram profile",
+    ),
+  );
+  return {
+    id: String(me.user_id ?? me.id),
+    name: `@${me.username}`,
+    followers: me.followers_count ?? null,
+  };
+}
+
+const igInsights = z.object({
+  data: z.array(
+    z.object({
+      name: z.string(),
+      total_value: z
+        .object({
+          breakdowns: z
+            .array(
+              z.object({
+                dimension_keys: z.array(z.string()),
+                results: z.array(
+                  z.object({ dimension_values: z.array(z.string()), value: z.number() }),
+                ),
+              }),
+            )
+            .default([]),
+        })
+        .optional(),
+    }),
+  ),
+});
+
+/** Counts per value of one dimension from a follower_demographics response. */
+export function parseInstagramDemographics(body: unknown, dimension: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const r = igInsights.safeParse(body);
+  if (!r.success) throw new AudienceError("Not an Instagram insights response");
+  for (const metric of r.data.data) {
+    for (const b of metric.total_value?.breakdowns ?? []) {
+      const i = b.dimension_keys.indexOf(dimension);
+      if (i < 0) continue;
+      for (const row of b.results) {
+        const key = row.dimension_values[i];
+        if (key) out.set(key, (out.get(key) ?? 0) + row.value);
+      }
+    }
+  }
+  return out;
+}
+
+const IG_GENDER: Record<string, string> = { F: "female", M: "male", U: "unknown" };
+
+/**
+ * Followers by country, age and gender (last 90 days). Instagram doesn't
+ * return these for accounts under 100 followers: the lists come back empty.
+ */
+export async function instagramAudience(
+  userId: string,
+  accessToken: string,
+  { fetch: f = fetch }: { fetch?: Fetch } = {},
+): Promise<Breakdown> {
+  const get = async (breakdown: string) => {
+    const q = new URLSearchParams({
+      metric: "follower_demographics",
+      period: "lifetime",
+      metric_type: "total_value",
+      breakdown,
+      timeframe: "last_90_days",
+      access_token: accessToken,
+    });
+    const url = `${INSTAGRAM_GRAPH}/${INSTAGRAM_GRAPH_VERSION}/${encodeURIComponent(userId)}/insights?${q}`;
+    return parseInstagramDemographics(await json(await f(url), "Instagram insights"), breakdown);
+  };
+  const countries = await get("country");
+  const ages = await get("age");
+  const genders = new Map(
+    [...(await get("gender"))].map(([k, v]) => [IG_GENDER[k] ?? k.toLowerCase(), v]),
+  );
+  return {
+    basis: "followers",
+    countries: toShares(countries),
+    ages: toShares(ages),
+    genders: toShares(genders),
+  };
+}
+
+// ── YouTube ───────────────────────────────────────────────────────────
+
+export function youtubeAuthorizeUrl(app: OAuthApp, redirectUri: string, state: string): string {
+  const q = new URLSearchParams({
+    client_id: app.clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: YOUTUBE_SCOPES.join(" "),
+    // A refresh token, so the worker can sync daily.
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "true",
+    state,
+  });
+  return `${GOOGLE_AUTHORIZE_URL}?${q}`;
+}
+
+const googleToken = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number(),
+  refresh_token: z.string().optional(),
+});
+
+async function googleTokenRequest(
+  f: Fetch,
+  body: Record<string, string>,
+  now: () => Date,
+  what: string,
+): Promise<Tokens> {
+  const t = googleToken.parse(
+    await json(
+      await f(GOOGLE_TOKEN_URL, { method: "POST", body: new URLSearchParams(body) }),
+      what,
+    ),
+  );
+  return {
+    accessToken: t.access_token,
+    refreshToken: t.refresh_token ?? null,
+    expiresAt: new Date(now().getTime() + t.expires_in * 1000),
+  };
+}
+
+export function youtubeExchangeCode(
+  app: OAuthApp,
+  redirectUri: string,
+  code: string,
+  { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
+): Promise<Tokens> {
+  return googleTokenRequest(
+    f,
+    {
+      client_id: app.clientId,
+      client_secret: app.clientSecret,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+      code,
+    },
+    now,
+    "Google token",
+  );
+}
+
+/** Google keeps the refresh token; a refresh returns a new access token only. */
+export async function youtubeRefresh(
+  app: OAuthApp,
+  refreshToken: string,
+  { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
+): Promise<Tokens> {
+  const t = await googleTokenRequest(
+    f,
+    {
+      client_id: app.clientId,
+      client_secret: app.clientSecret,
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    },
+    now,
+    "Google refresh",
+  );
+  return { ...t, refreshToken: t.refreshToken ?? refreshToken };
+}
+
+const ytChannels = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        snippet: z.object({ title: z.string() }),
+        statistics: z.object({ subscriberCount: z.string().optional() }).optional(),
+      }),
+    )
+    .default([]),
+});
+
+export async function youtubeProfile(
+  accessToken: string,
+  { fetch: f = fetch }: { fetch?: Fetch } = {},
+): Promise<{ id: string; name: string; followers: number | null }> {
+  const q = new URLSearchParams({ part: "snippet,statistics", mine: "true" });
+  const body = ytChannels.parse(
+    await json(
+      await f(`${YOUTUBE_CHANNELS_URL}?${q}`, {
+        headers: { authorization: `Bearer ${accessToken}` },
+      }),
+      "YouTube channels",
+    ),
+  );
+  const ch = body.items[0];
+  if (!ch) throw new AudienceError("This Google account has no YouTube channel");
+  const subs = ch.statistics?.subscriberCount;
+  return { id: ch.id, name: ch.snippet.title, followers: subs ? Number(subs) : null };
+}
+
+const ytReport = z.object({
+  columnHeaders: z.array(z.object({ name: z.string() })),
+  rows: z.array(z.array(z.union([z.string(), z.number()]))).optional(),
+});
+
+/** Rows of a YouTube Analytics report as objects keyed by column name. */
+export function parseYoutubeReport(body: unknown): Record<string, string | number>[] {
+  const r = ytReport.safeParse(body);
+  if (!r.success) throw new AudienceError("Not a YouTube Analytics report");
+  const names = r.data.columnHeaders.map((c) => c.name);
+  return (r.data.rows ?? []).map((row) =>
+    Object.fromEntries(names.map((n, i) => [n, row[i] ?? 0])),
+  );
+}
+
+const YT_AGE: Record<string, string> = {
+  "age13-17": "13-17",
+  "age18-24": "18-24",
+  "age25-34": "25-34",
+  "age35-44": "35-44",
+  "age45-54": "45-54",
+  "age55-64": "55-64",
+  "age65-": "65+",
+};
+
+/**
+ * Views by country, and viewers by age and gender, over the last 90 days.
+ * YouTube leaves out demographics for small channels: the lists come back empty.
+ */
+export async function youtubeAudience(
+  accessToken: string,
+  { fetch: f = fetch, now = () => new Date() }: { fetch?: Fetch; now?: () => Date } = {},
+): Promise<Breakdown> {
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const end = now().getTime();
+  const report = async (params: Record<string, string>) => {
+    const q = new URLSearchParams({
+      ids: "channel==MINE",
+      startDate: day(end - 90 * 86_400_000),
+      endDate: day(end),
+      ...params,
+    });
+    return parseYoutubeReport(
+      await json(
+        await f(`${YOUTUBE_REPORTS_URL}?${q}`, {
+          headers: { authorization: `Bearer ${accessToken}` },
+        }),
+        "YouTube Analytics",
+      ),
+    );
+  };
+  const byCountry = await report({
+    metrics: "views",
+    dimensions: "country",
+    sort: "-views",
+    maxResults: "50",
+  });
+  const demo = await report({ metrics: "viewerPercentage", dimensions: "ageGroup,gender" });
+  const ages = new Map<string, number>();
+  const genders = new Map<string, number>();
+  for (const r of demo) {
+    const pct = Number(r.viewerPercentage ?? 0);
+    const age = YT_AGE[String(r.ageGroup)] ?? String(r.ageGroup);
+    const gender = String(r.gender).replace("user_specified", "unknown");
+    ages.set(age, (ages.get(age) ?? 0) + pct);
+    genders.set(gender, (genders.get(gender) ?? 0) + pct);
+  }
+  return {
+    basis: "views",
+    countries: toShares(new Map(byCountry.map((r) => [String(r.country), Number(r.views ?? 0)]))),
+    ages: toShares(ages),
+    genders: toShares(genders),
+  };
+}

@@ -15,6 +15,11 @@ export const envSchema = z.object({
   DATAFORSEO_PASSWORD: z.string().min(1).optional(),
   // X API app Bearer token (paid, billed per read). Unset: no X trends.
   X_BEARER_TOKEN: z.string().min(1).optional(),
+  // Audience insights apps (read-only), as on the api. Unset: no audience syncs.
+  INSTAGRAM_APP_ID: z.string().min(1).optional(),
+  INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
   // Nightly pg_dump target (a volume). Unset: no backups (local dev, tests).
   BACKUP_DIR: z.string().optional(),
 });

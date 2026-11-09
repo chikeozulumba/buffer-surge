@@ -1,0 +1,195 @@
+import { randomBytes } from "node:crypto";
+import { type Db, schema } from "@surge/db";
+import {
+  AUDIENCE_PLATFORMS,
+  type AudiencePlatform,
+  audiencePlatform,
+  type IntegrationStatus,
+} from "@surge/shared";
+import {
+  AudienceError,
+  instagramAuthorizeUrl,
+  instagramExchangeCode,
+  instagramProfile,
+  type OAuthApp,
+  youtubeAuthorizeUrl,
+  youtubeExchangeCode,
+  youtubeProfile,
+} from "@surge/sources";
+import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import { and, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
+import type { AppEnv } from "../app.ts";
+
+const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+
+export type AudienceApps = Partial<Record<AudiencePlatform, OAuthApp>>;
+export type RequestAudienceSync = (connectionId: string) => Promise<void>;
+
+const NOTE: Record<string, string> = {
+  pending: "Reading your audience. This takes a minute.",
+  reauth_required:
+    "The connection stopped working. Connect again to keep your audience up to date.",
+  error: "Couldn't read your audience last time. Forecast will try again tomorrow.",
+};
+
+/**
+ * Connect a user's own Instagram (professional) or YouTube account,
+ * read-only, for audience insights. Each platform is offered only when its
+ * app credentials are set. The worker syncs the audience daily.
+ */
+export function integrationRoutes(
+  db: Db,
+  {
+    apps,
+    baseUrl,
+    secret,
+    requestAudienceSync = async () => {},
+    fetch: f = fetch,
+    now = () => new Date(),
+  }: {
+    apps: AudienceApps;
+    /** The public web origin (BETTER_AUTH_URL): redirect URIs and where users land after. */
+    baseUrl: string;
+    /** BETTER_AUTH_SECRET: signs the OAuth state cookie and encrypts tokens. */
+    secret: string;
+    requestAudienceSync?: RequestAudienceSync;
+    fetch?: typeof fetch;
+    now?: () => Date;
+  },
+) {
+  const app = new Hono<AppEnv>();
+  const origin = baseUrl.replace(/\/$/, "");
+  const redirectUri = (p: AudiencePlatform) => `${origin}/api/integrations/${p}/callback`;
+  const cookieName = (p: AudiencePlatform) => `forecast_oauth_${p}`;
+  const back = (query: string) => `${origin}/settings?${query}`;
+
+  app.get("/integrations", async (c) => {
+    const rows = await db
+      .select({
+        platform: schema.audienceConnections.platform,
+        accountName: schema.audienceConnections.accountName,
+        status: schema.audienceConnections.status,
+        lastSyncedAt: schema.audienceConnections.lastSyncedAt,
+        lastError: schema.audienceConnections.lastError,
+      })
+      .from(schema.audienceConnections)
+      .where(eq(schema.audienceConnections.userId, c.var.user.id));
+    const byPlatform = new Map(rows.map((r) => [r.platform, r]));
+    const integrations: IntegrationStatus[] = AUDIENCE_PLATFORMS.map((platform) => {
+      const r = byPlatform.get(platform);
+      const status =
+        r?.status === "ok" || r?.status === "reauth_required" || r?.status === "error"
+          ? r.status
+          : r
+            ? "pending"
+            : null;
+      return {
+        platform,
+        available: Boolean(apps[platform]),
+        connected: Boolean(r),
+        accountName: r?.accountName ?? null,
+        status,
+        lastSyncedAt: r?.lastSyncedAt?.toISOString() ?? null,
+        // Not ok: why. Ok: the worker's note when there's no breakdown (e.g. under 100 followers).
+        note: !status ? null : status !== "ok" ? (NOTE[status] ?? null) : (r?.lastError ?? null),
+      };
+    });
+    return c.json({ integrations });
+  });
+
+  app.get("/integrations/:platform/connect", async (c) => {
+    const p = audiencePlatform.safeParse(c.req.param("platform"));
+    const oauth = p.success ? apps[p.data] : undefined;
+    if (!p.success || !oauth) return c.json({ error: "not found" }, 404);
+    const state = randomBytes(24).toString("base64url");
+    await setSignedCookie(c, cookieName(p.data), `${c.var.user.id}.${state}`, secret, {
+      httpOnly: true,
+      secure: origin.startsWith("https://"),
+      sameSite: "Lax",
+      path: "/api/integrations",
+      maxAge: 600,
+    });
+    const url =
+      p.data === "instagram"
+        ? instagramAuthorizeUrl(oauth, redirectUri(p.data), state)
+        : youtubeAuthorizeUrl(oauth, redirectUri(p.data), state);
+    return c.redirect(url, 302);
+  });
+
+  app.get("/integrations/:platform/callback", async (c) => {
+    const p = audiencePlatform.safeParse(c.req.param("platform"));
+    const oauth = p.success ? apps[p.data] : undefined;
+    if (!p.success || !oauth) return c.json({ error: "not found" }, 404);
+    const platform = p.data;
+    const expected = await getSignedCookie(c, secret, cookieName(platform));
+    deleteCookie(c, cookieName(platform), { path: "/api/integrations" });
+    const { code, state, error } = c.req.query();
+    // The state must be the one this user's browser was given: no login CSRF.
+    if (!expected || !state || expected !== `${c.var.user.id}.${state}`) {
+      return c.redirect(back(`integration=${platform}&error=state`), 302);
+    }
+    if (error || !code) return c.redirect(back(`integration=${platform}&error=denied`), 302);
+
+    try {
+      const tokens =
+        platform === "instagram"
+          ? await instagramExchangeCode(oauth, redirectUri(platform), code, { fetch: f, now })
+          : await youtubeExchangeCode(oauth, redirectUri(platform), code, { fetch: f, now });
+      const profile =
+        platform === "instagram"
+          ? await instagramProfile(tokens.accessToken, { fetch: f })
+          : await youtubeProfile(tokens.accessToken, { fetch: f });
+      if (platform === "youtube" && !tokens.refreshToken) {
+        throw new AudienceError("Google didn't return a refresh token");
+      }
+      const enc = (v: string) => symmetricEncrypt({ key: secret, data: v });
+      const values = {
+        externalId: profile.id,
+        accountName: profile.name,
+        accessToken: await enc(tokens.accessToken),
+        refreshToken: tokens.refreshToken ? await enc(tokens.refreshToken) : null,
+        expiresAt: tokens.expiresAt,
+        status: "pending",
+        lastError: null,
+        updatedAt: now(),
+      };
+      const [row] = await db
+        .insert(schema.audienceConnections)
+        .values({ userId: c.var.user.id, platform, ...values })
+        .onConflictDoUpdate({
+          target: [schema.audienceConnections.userId, schema.audienceConnections.platform],
+          set: values,
+        })
+        .returning({ id: schema.audienceConnections.id });
+      if (row) await requestAudienceSync(row.id);
+      return c.redirect(back(`connected=${platform}`), 302);
+    } catch (err) {
+      console.error(`${platform} connect failed: ${err instanceof Error ? err.message : err}`);
+      return c.redirect(back(`integration=${platform}&error=exchange`), 302);
+    }
+  });
+
+  app.delete("/integrations/:platform", async (c) => {
+    const p = audiencePlatform.safeParse(c.req.param("platform"));
+    if (!p.success) return c.json({ error: "not found" }, 404);
+    const mine = and(
+      eq(schema.audienceConnections.userId, c.var.user.id),
+      eq(schema.audienceConnections.platform, p.data),
+    );
+    const [row] = await db.select().from(schema.audienceConnections).where(mine);
+    // Google: revoke the grant too (best effort). Instagram has no revoke endpoint;
+    // its long-lived token lapses within 60 days once Forecast stops refreshing it.
+    if (row?.platform === "youtube" && row.refreshToken) {
+      try {
+        const token = await symmetricDecrypt({ key: secret, data: row.refreshToken });
+        await f(GOOGLE_REVOKE_URL, { method: "POST", body: new URLSearchParams({ token }) });
+      } catch {}
+    }
+    await db.delete(schema.audienceConnections).where(mine);
+    return c.body(null, 204);
+  });
+
+  return app;
+}

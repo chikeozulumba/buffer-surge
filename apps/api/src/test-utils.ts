@@ -5,6 +5,7 @@ import { onBufferConnected } from "./reconnect.ts";
 import type { TrendsDeps } from "./routes/trends.ts";
 
 export const TEST_ORIGIN = "https://localhost:5173";
+export const TEST_SECRET = "test-secret-test-secret-test-secret-00";
 
 /** Trends deps for tests that don't exercise Redis. */
 export const noTrends: TrendsDeps = {
@@ -18,6 +19,7 @@ export function createTestApp({
   requestSync,
   requestForecast,
   forecastJobState,
+  integrations,
 }: {
   trends?: TrendsDeps;
   refreshForecasts?: (postIds: string[]) => Promise<void>;
@@ -27,6 +29,10 @@ export function createTestApp({
     jobId: string,
   ) => Promise<void>;
   forecastJobState?: import("./routes/requests.ts").ForecastJobState;
+  integrations?: Omit<
+    Parameters<typeof import("./routes/integrations.ts").integrationRoutes>[1],
+    "secret" | "baseUrl"
+  >;
 } = {}) {
   const { db, sql } = createDb(
     process.env.DATABASE_URL ?? "postgres://surge:surge@localhost:5432/surge",
@@ -34,7 +40,7 @@ export function createTestApp({
   const auth = createAuth(
     db,
     {
-      BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-00",
+      BETTER_AUTH_SECRET: TEST_SECRET,
       BETTER_AUTH_URL: TEST_ORIGIN,
       BUFFER_CLIENT_ID: "surge-test-client",
       BUFFER_CLIENT_SECRET: "surge-test-secret",
@@ -51,6 +57,9 @@ export function createTestApp({
       ...(requestSync ? { requestSync } : {}),
       ...(requestForecast ? { requestForecast } : {}),
       ...(forecastJobState ? { forecastJobState } : {}),
+      ...(integrations
+        ? { integrations: { ...integrations, secret: TEST_SECRET, baseUrl: TEST_ORIGIN } }
+        : {}),
     }),
     db,
     sql,

@@ -1,0 +1,106 @@
+{
+  "country": {
+    "data": [
+      {
+        "name": "follower_demographics",
+        "period": "lifetime",
+        "title": "Follower demographics",
+        "description": "The demographic characteristics of followers.",
+        "total_value": {
+          "breakdowns": [
+            {
+              "dimension_keys": ["timeframe", "country"],
+              "results": [
+                {
+                  "dimension_values": ["LAST_90_DAYS", "GB"],
+                  "value": 620
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "NG"],
+                  "value": 180
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "US"],
+                  "value": 120
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "IE"],
+                  "value": 80
+                }
+              ]
+            }
+          ]
+        },
+        "id": "17841400000000000/insights/follower_demographics/lifetime"
+      }
+    ]
+  },
+  "age": {
+    "data": [
+      {
+        "name": "follower_demographics",
+        "period": "lifetime",
+        "title": "Follower demographics",
+        "description": "The demographic characteristics of followers.",
+        "total_value": {
+          "breakdowns": [
+            {
+              "dimension_keys": ["timeframe", "age"],
+              "results": [
+                {
+                  "dimension_values": ["LAST_90_DAYS", "18-24"],
+                  "value": 150
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "25-34"],
+                  "value": 480
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "35-44"],
+                  "value": 250
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "45-54"],
+                  "value": 120
+                }
+              ]
+            }
+          ]
+        },
+        "id": "17841400000000000/insights/follower_demographics/lifetime"
+      }
+    ]
+  },
+  "gender": {
+    "data": [
+      {
+        "name": "follower_demographics",
+        "period": "lifetime",
+        "title": "Follower demographics",
+        "description": "The demographic characteristics of followers.",
+        "total_value": {
+          "breakdowns": [
+            {
+              "dimension_keys": ["timeframe", "gender"],
+              "results": [
+                {
+                  "dimension_values": ["LAST_90_DAYS", "F"],
+                  "value": 640
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "M"],
+                  "value": 330
+                },
+                {
+                  "dimension_values": ["LAST_90_DAYS", "U"],
+                  "value": 30
+                }
+              ]
+            }
+          ]
+        },
+        "id": "17841400000000000/insights/follower_demographics/lifetime"
+      }
+    ]
+  }
+}

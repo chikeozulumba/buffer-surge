@@ -4,6 +4,7 @@ import { forecastPayload, QUEUES } from "./queues.ts";
 describe("queues", () => {
   it("uses the spec's queue names", () => {
     expect(Object.values(QUEUES).sort()).toEqual([
+      "audience-sync",
       "buffer-sync",
       "country-context",
       "db-backup",

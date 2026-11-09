@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countryAudience } from "./audience.ts";
 
 /** Country analyses per user per day (live mode calls Haiku). */
 export const COUNTRY_ANALYSES_PER_DAY = 30;
@@ -108,6 +109,8 @@ export const countryViewResponse = z.object({
   languages: z.array(countryLanguageItem),
   /** Political and crisis headlines from the country's media, last 48 hours (GDELT). */
   news: z.array(countryNewsItem),
+  /** The user's own audience in this country, per connected platform. */
+  audience: z.array(countryAudience),
   /**
    * Google search interest in the post's main topic there over the last 7 days
    * (the keyword vendor). Pending while it's fetched; null without a topic.
@@ -155,6 +158,8 @@ export const countryContext = z.object({
   holidays: z.array(countryHoliday).default([]),
   languages: z.array(countryLanguageItem).default([]),
   news: z.array(countryNewsItem.pick({ title: true, category: true, domain: true })).default([]),
+  /** The user's own audience there, per connected platform. */
+  audience: z.array(countryAudience).default([]),
   /** Real (not sample) search interest in the post's topic, when it was ready. */
   searchInterest: z
     .object({ term: z.string(), change: z.number().nullable(), vendor: z.string() })

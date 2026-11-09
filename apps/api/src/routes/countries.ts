@@ -1,8 +1,10 @@
 import { type Db, schema } from "@surge/db";
 import {
+  audiencePlatform,
   COUNTRY_ANALYSES_PER_DAY,
   COUNTRY_ANALYSIS_FRESH_MS,
   type CountryAnalysisRequestStatus,
+  type CountryAudience,
   type CountryLocalTime,
   type CountryViewResponse,
   countryCode,
@@ -184,6 +186,43 @@ export function countryStatus(
  * about the country (World Bank), and an analysis the ML worker writes on
  * request (live trends from Google and X, and a note on how it could land).
  */
+/** The user's own audience in a country, per connected platform with a breakdown. */
+async function audienceIn(db: Db, userId: string, code: string): Promise<CountryAudience[]> {
+  const rows = await db
+    .select({
+      platform: schema.audienceConnections.platform,
+      accountName: schema.audienceConnections.accountName,
+      basis: schema.audienceSnapshots.basis,
+      countries: schema.audienceSnapshots.countries,
+      ages: schema.audienceSnapshots.ages,
+      genders: schema.audienceSnapshots.genders,
+      fetchedAt: schema.audienceSnapshots.fetchedAt,
+    })
+    .from(schema.audienceSnapshots)
+    .innerJoin(
+      schema.audienceConnections,
+      eq(schema.audienceConnections.id, schema.audienceSnapshots.connectionId),
+    )
+    .where(eq(schema.audienceSnapshots.userId, userId));
+  return rows.flatMap((r) => {
+    const platform = audiencePlatform.safeParse(r.platform);
+    if (!platform.success || !r.countries.length) return [];
+    const i = r.countries.findIndex((c) => c.key === code);
+    return [
+      {
+        platform: platform.data,
+        accountName: r.accountName,
+        basis: r.basis === "views" ? ("views" as const) : ("followers" as const),
+        share: i >= 0 ? (r.countries[i]?.share ?? 0) : 0,
+        rank: i >= 0 ? i + 1 : null,
+        topAge: r.ages[0] ?? null,
+        genders: r.genders,
+        syncedAt: r.fetchedAt.toISOString(),
+      },
+    ];
+  });
+}
+
 /**
  * Search interest in `term` in a country: the cached series (written by the
  * worker's trends-keyword job), or a queued fetch and "pending".
@@ -283,6 +322,7 @@ export function countryRoutes(
       localTime: at ? countryLocalTime(at, p.code) : null,
       facts: countryFacts(p.code),
       ...(await countryContextFor(db, p.code, at, now())),
+      audience: await audienceIn(db, c.var.user.id, p.code),
       searchInterest: await searchInterestFor(trends, forecast?.topics[0], p.code, now()),
       xTrends: (x?.n ?? 0) > 0,
       analysis: row
@@ -346,6 +386,7 @@ export function countryRoutes(
           holidays: context.holidays,
           languages: context.languages,
           news: context.news.map(({ title, category, domain }) => ({ title, category, domain })),
+          audience: await audienceIn(db, c.var.user.id, p.code),
           // Sample data never reaches the note.
           searchInterest:
             interest?.status === "ready" && !interest.sample

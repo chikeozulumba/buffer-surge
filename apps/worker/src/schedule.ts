@@ -1,5 +1,7 @@
 import { type Db, schema } from "@surge/db";
 import {
+  AUDIENCE_SYNC_EVERY_MS,
+  type AudienceSyncPayload,
   type BufferSyncPayload,
   type CountryContextPayload,
   type ForecastPayload,
@@ -286,6 +288,26 @@ export async function reconcileCountryContext(
     }
   }
   return { countries: codes.size, queuedNow };
+}
+
+/** A daily audience sync per connected Instagram or YouTube account. */
+export async function reconcileAudience(db: Db, queue: Queue<AudienceSyncPayload>) {
+  const rows = await db
+    .select({ id: schema.audienceConnections.id })
+    .from(schema.audienceConnections);
+  const ids = new Set(rows.map((r) => r.id));
+  for (const s of await queue.getJobSchedulers()) {
+    const id = s.key.replace(/^audience-/, "");
+    if (s.key.startsWith("audience-") && !ids.has(id)) await queue.removeJobScheduler(s.key);
+  }
+  for (const id of ids) {
+    await queue.upsertJobScheduler(
+      `audience-${id}`,
+      { every: AUDIENCE_SYNC_EVERY_MS },
+      { name: "sync", data: { connectionId: id }, opts: trendsJobOptions },
+    );
+  }
+  return { connections: ids.size };
 }
 
 export const trendsJobOptions = {

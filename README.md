@@ -162,6 +162,17 @@ In a post's summary on `/posts`, each target country under **Trend fit by countr
 - **Guardrails:** the note uses only the data given. It never describes the race, ethnicity, religion or political views of people or of the post's audience, and for politics it names only live political topics in the trends and headlines that the post could collide with.
 - **Cost:** one Haiku call per analysis, capped at 30 per user per day.
 
+## Audience insights (release 2)
+
+Settings → **Your audience** lets a user connect their own Instagram professional account or YouTube channel, read-only. The country view then shows where their own followers or viewers are ("18% of your Instagram followers, 2nd biggest country") with the audience's main age band and gender split, and the country note leads with it. Each platform is hidden until its app is set up.
+
+- **Flow:** `GET /api/integrations/:platform/connect` sets a signed, 10-minute state cookie and redirects to the platform; `/callback` checks the state belongs to the signed-in user, exchanges the code, stores the tokens encrypted with `BETTER_AUTH_SECRET` in `audience_connections`, and queues an `audience-sync` job. `DELETE /api/integrations/:platform` disconnects (and revokes the Google grant).
+- **Sync:** the worker syncs each connection daily (`audience-sync`), renewing tokens first: Instagram's 60-day tokens when under a week is left, Google's hourly ones from the refresh token. The latest breakdown is kept in `audience_snapshots`. A revoked grant marks the connection "Connect again" instead of retrying.
+- **Data:** Instagram `follower_demographics` (last 90 days; not given under 100 followers); YouTube Analytics views by country and viewer share by age and gender (last 90 days; small channels may get none). Age and gender are for the whole audience: neither platform gives them per country.
+- **Setting up Instagram:** in [Meta for Developers](https://developers.facebook.com/apps), create an app, add the Instagram product and choose "API setup with Instagram login". Add the redirect URI `https://<your web origin>/api/integrations/instagram/callback`, request `instagram_business_basic` and `instagram_business_manage_insights`, and set `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` on the api and worker. Until Meta grants Advanced Access (app review), only Instagram accounts added as testers in the app can connect.
+- **Setting up YouTube:** in [Google Cloud Console](https://console.cloud.google.com), enable the YouTube Analytics API and YouTube Data API v3, configure the OAuth consent screen with the scopes `yt-analytics.readonly` and `youtube.readonly`, and create an OAuth client (Web application) with the redirect URI `https://<your web origin>/api/integrations/youtube/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the api and worker. While the consent screen is in testing, only listed test users (up to 100) can connect; publishing needs Google's verification.
+- **Tests:** the Instagram and YouTube fixtures are shaped from Meta's and Google's API references; there were no live grants to record from.
+
 ### Release 1 acceptance criteria
 
 The product spec isn't in the repo, so M6 is accepted against these (each has a test):

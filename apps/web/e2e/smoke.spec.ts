@@ -16,10 +16,12 @@ const { db, sql } = createDb(
 );
 
 const E2E_TERM = "e2e autumn knitwear";
+const E2E_X_TERM = "e2e cosy season";
 const removeUser = async () => {
   await db.delete(schema.user).where(eq(schema.user.email, EMAIL));
   await db.delete(schema.trendSeries).where(eq(schema.trendSeries.normalizedTerm, E2E_TERM));
   await db.delete(schema.trends).where(eq(schema.trends.normalizedTerm, E2E_TERM));
+  await db.delete(schema.trends).where(eq(schema.trends.normalizedTerm, E2E_X_TERM));
 };
 
 test.beforeAll(removeUser);
@@ -611,6 +613,124 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await shot(page, "post");
   await expect(page).toHaveTitle("Autumn knitwear drops Friday #autumn · forecast");
   await expect(page.getByRole("heading", { name: "Pre-publish check" })).toBeVisible();
+
+  // Trends: grouped by source, with Compare.
+  const at = new Date();
+  const [xTrend] = await db
+    .insert(schema.trends)
+    .values({
+      source: "x",
+      country: "GB",
+      term: "#CosySeason",
+      normalizedTerm: E2E_X_TERM,
+      approxTraffic: 12000,
+      startedAt: at,
+      firstSeenAt: at,
+      lastSeenAt: at,
+      expiresAt: new Date(at.getTime() + 3 * 3_600_000),
+    })
+    .returning();
+  const [gTrend] = await db
+    .select()
+    .from(schema.trends)
+    .where(eq(schema.trends.normalizedTerm, E2E_TERM));
+  // A finished comparison, as the ML worker writes it (no ML worker runs here).
+  await db.insert(schema.trendComparisons).values({
+    postId,
+    userId: user?.id ?? "",
+    contentHash: "e2e",
+    trendIds: [gTrend?.id ?? "", xTrend?.id ?? ""],
+    targetMetric: "impressions",
+    base: { p10: 1600, p50: 3200, p90: 6400 },
+    combined: {
+      p10: 1790,
+      p50: 3580,
+      p90: 7170,
+      lift: 0.12,
+      fit: 0.9,
+      sensitive: false,
+      sensitiveReason: null,
+    },
+    trends: [
+      {
+        trendId: gTrend?.id ?? "",
+        term: "autumn knitwear",
+        source: "google_rss",
+        country: "GB",
+        approxTraffic: 5000,
+        similarity: 0.8,
+        fit: 0.9,
+        matched: true,
+        lift: 0.12,
+        p50: 3580,
+      },
+      {
+        trendId: xTrend?.id ?? "",
+        term: "#CosySeason",
+        source: "x",
+        country: "GB",
+        approxTraffic: 12000,
+        similarity: 0.3,
+        fit: 0.25,
+        matched: false,
+        lift: 0,
+        p50: 3200,
+      },
+    ],
+    basis: "typical",
+    llmMode: "offline",
+  });
+  await page.goto("/trends?country=GB");
+  const google = page.getByRole("region", { name: "Google Trends" });
+  const x = page.getByRole("region", { name: "X", exact: true });
+  await expect(google.getByText("autumn knitwear")).toBeVisible();
+  await expect(x.getByText("#CosySeason")).toBeVisible();
+  await expect(x.getByText("12K+ posts")).toBeVisible();
+  // Filter to one source.
+  const sourceFilter = page.getByRole("group", { name: "Source" });
+  await sourceFilter.getByText(/^X \(\d+\)$/).click();
+  await expect(page).toHaveURL(/source=x/);
+  await expect(google).toBeHidden();
+  await expect(x).toBeVisible();
+  await sourceFilter.getByText(/^All/).click();
+  await expect(google).toBeVisible();
+  // Pick a trend from each source, then compare them with a post.
+  await google.getByRole("button", { name: "Add “autumn knitwear” to Compare" }).click();
+  await x.getByRole("button", { name: "Add “#CosySeason” to Compare" }).click();
+  await expect(
+    x.getByRole("button", { name: "Remove “#CosySeason” from Compare" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("2 of 5 trends picked")).toBeVisible();
+  await shot(page, "trends-sources");
+  await page.getByRole("button", { name: "Compare with a post" }).click();
+  await expect(page).toHaveURL(/view=compare/);
+  const picks = page.getByRole("region", { name: "Trends to compare" });
+  await expect(picks).toContainText("autumn knitwear");
+  await expect(picks).toContainText("#CosySeason");
+  // Past comparisons open their result.
+  const recent = page.getByRole("region", { name: "Recent comparisons" });
+  await recent.getByRole("button", { name: /autumn knitwear, #CosySeason/ }).click();
+  const result = page.getByRole("region", { name: "Comparison result" });
+  await expect(result.getByText("+12% vs its forecast")).toBeVisible();
+  await expect(result.getByText("Matches, 90% fit")).toBeVisible();
+  await expect(result.getByText("No real match, 25% fit")).toBeVisible();
+  await shot(page, "compare");
+  // A new comparison: the post is chosen, and the request is queued.
+  const compareButton = page.getByRole("button", { name: "Compare", exact: true });
+  await expect(compareButton).toBeDisabled();
+  await page
+    .getByRole("region", { name: "Post to compare" })
+    .getByText("Autumn knitwear drops Friday #autumn")
+    .click();
+  const queuedRequest = page.waitForResponse(
+    (r) => r.url().endsWith("/api/comparisons") && r.request().method() === "POST",
+  );
+  await compareButton.click();
+  expect((await queuedRequest).status()).toBe(202);
+  await expect(page.getByText("Scoring the post against them…")).toBeVisible();
+  // Removing a pick updates the URL.
+  await picks.getByRole("button", { name: "Remove #CosySeason" }).click();
+  await expect(page).toHaveURL(new RegExp(`pick=${gTrend?.id}(&|$)`));
 
   // Not found: an unknown page, and a post that isn't this user's.
   await page.goto("/no-such-page");

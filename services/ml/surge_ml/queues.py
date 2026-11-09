@@ -91,7 +91,11 @@ class ForecastPayload(BaseModel):
     post_id: str = Field(alias="postId", min_length=1)
     # "captions": suggest and score caption rewrites (see surge_ml/captions.py).
     # "country": analyse the post for one country (see surge_ml/country.py).
-    reason: Literal["new", "changed", "pre-publish-recheck", "user", "captions", "country"]
+    # "compare": score the post against chosen trends (see surge_ml/compare.py).
+    reason: Literal[
+        "new", "changed", "pre-publish-recheck", "user", "captions", "country", "compare"
+    ]
+    trend_ids: list[str] = Field(default_factory=list, alias="trendIds", max_length=5)
     country: str | None = Field(default=None, min_length=2, max_length=2)
     context: CountryContext | None = None
     # The due time a pre-publish re-check was queued for (stale if the post moved).

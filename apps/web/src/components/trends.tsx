@@ -1,4 +1,5 @@
 import { TREND_TTL_MS, type TrendSummary } from "@surge/shared/trends";
+import { button } from "@surge/ui";
 import { cn } from "@/lib/utils";
 
 const MIN = 60_000;
@@ -71,16 +72,32 @@ function trendingFor(startedAt: string, now: number) {
   return `trending for ${h} hour${h === 1 ? "" : "s"}`;
 }
 
-export function TrendRow({ trend, rank, now }: { trend: TrendSummary; rank: number; now: number }) {
+export function TrendRow({
+  trend,
+  rank,
+  now,
+  picked,
+  onToggle,
+  pickDisabled = false,
+}: {
+  trend: TrendSummary;
+  rank: number;
+  now: number;
+  /** Compare: whether this trend is picked, and how to pick it (no button without it). */
+  picked?: boolean;
+  onToggle?: () => void;
+  pickDisabled?: boolean;
+}) {
   const story = trend.news[0];
   const meta = [
-    trend.approxTraffic !== null && `${trafficFmt.format(trend.approxTraffic)}+ searches`,
+    trend.approxTraffic !== null &&
+      `${trafficFmt.format(trend.approxTraffic)}+ ${trend.source === "x" ? "posts" : "searches"}`,
     trendingFor(trend.startedAt, now),
   ]
     .filter(Boolean)
     .join(" · ");
   return (
-    <li className="grid grid-cols-[28px_auto_minmax(0,1fr)_auto] items-center gap-x-3.5 border-line border-b px-6 py-4 last:border-b-0 max-[640px]:grid-cols-[auto_minmax(0,1fr)] max-[640px]:px-4">
+    <li className="grid grid-cols-[28px_auto_minmax(0,1fr)_auto_auto] items-center gap-x-3.5 border-line border-b px-6 py-4 last:border-b-0 max-[640px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[640px]:px-4">
       <span className="text-right font-semibold text-ink-3 text-sm tabular-nums max-[640px]:hidden">
         {rank}
       </span>
@@ -118,6 +135,23 @@ export function TrendRow({ trend, rank, now }: { trend: TrendSummary; rank: numb
       <div className="max-[640px]:hidden">
         <ExpiryClock expiresAt={trend.expiresAt} now={now} />
       </div>
+      {onToggle ? (
+        <button
+          aria-label={`${picked ? "Remove" : "Add"} “${trend.term}” ${picked ? "from" : "to"} Compare`}
+          aria-pressed={picked}
+          className={cn(
+            button({ size: "sm", variant: picked ? "primary" : "secondary" }),
+            "min-w-[96px]",
+          )}
+          disabled={pickDisabled && !picked}
+          onClick={onToggle}
+          type="button"
+        >
+          {picked ? "Added" : "Compare"}
+        </button>
+      ) : (
+        <span />
+      )}
     </li>
   );
 }

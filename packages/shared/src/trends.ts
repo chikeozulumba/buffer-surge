@@ -73,8 +73,21 @@ export function interestChange(
 
 const isoDate = z.iso.datetime({ offset: true });
 
+/** The Google Trends RSS source in the trends table. */
+export const GOOGLE_SOURCE = "google_rss";
+
+/** Trend sources by name, in the order the Trends page lists them. */
+export const TREND_SOURCE_NAMES: Readonly<Record<string, string>> = {
+  google_rss: "Google Trends",
+  x: "X",
+};
+export const trendSourceName = (source: string) => TREND_SOURCE_NAMES[source] ?? source;
+
 export const trendSummary = z.object({
   id: z.uuid(),
+  /** "google_rss", "x", or a test source. */
+  source: z.string(),
+  country: countryCode,
   term: z.string(),
   approxTraffic: z.number().int().nullable(),
   startedAt: isoDate,
@@ -95,6 +108,9 @@ export const trendsResponse = z.object({
   trends: z.array(trendSummary),
 });
 export type TrendsResponse = z.infer<typeof trendsResponse>;
+
+/** Trends by id (live or not), for comparisons that span countries. */
+export const trendsLookupResponse = z.object({ trends: z.array(trendSummary) });
 
 export const keywordInterestResponse = z.discriminatedUnion("status", [
   z.object({ status: z.literal("pending") }),

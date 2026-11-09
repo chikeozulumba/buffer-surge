@@ -5,6 +5,13 @@ import {
   captionsResponse,
   createCaptionsResponse,
 } from "@surge/shared/captions";
+import {
+  type CreateComparisonRequest,
+  comparisonRequestStatus,
+  comparisonResponse,
+  comparisonsResponse,
+  createComparisonResponse,
+} from "@surge/shared/compare";
 import type { CountryCode } from "@surge/shared/countries";
 import {
   countryAnalysisRequestStatus,
@@ -30,7 +37,7 @@ import {
   type RecheckSettings,
   type TourId,
 } from "@surge/shared/preferences";
-import { trendsResponse } from "@surge/shared/trends";
+import { trendsLookupResponse, trendsResponse } from "@surge/shared/trends";
 import type { z } from "zod";
 
 export class ApiError extends Error {
@@ -197,4 +204,17 @@ export const api = {
   syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
   trends: (country: CountryCode) =>
     getJson(`/api/trends?country=${encodeURIComponent(country)}`, trendsResponse),
+  /** Trends by id (any country, live or not): the ones picked for Compare. */
+  trendsLookup: (ids: readonly string[]) =>
+    getJson(
+      `/api/trends/lookup?ids=${ids.map(encodeURIComponent).join(",")}`,
+      trendsLookupResponse,
+    ),
+  comparisons: () => getJson("/api/comparisons", comparisonsResponse),
+  comparison: (id: string) =>
+    getJson(`/api/comparisons/${encodeURIComponent(id)}`, comparisonResponse),
+  createComparison: (body: CreateComparisonRequest) =>
+    postJson("/api/comparisons", body, createComparisonResponse),
+  comparisonRequest: (jobId: string) =>
+    getJson(`/api/comparisons/requests/${encodeURIComponent(jobId)}`, comparisonRequestStatus),
 };

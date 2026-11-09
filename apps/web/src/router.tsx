@@ -1,3 +1,4 @@
+import { COMPARE_MAX_TRENDS } from "@surge/shared/compare";
 import { countryCode, countryName } from "@surge/shared/countries";
 import { postStatusGroup } from "@surge/shared/posts";
 import { button, card } from "@surge/ui";
@@ -312,8 +313,15 @@ const postRoute = createRoute({
 const trendsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/trends",
-  validateSearch: z.object({ country: countryCode.optional().catch(undefined) }),
-  loaderDeps: ({ search }) => search,
+  validateSearch: z.object({
+    country: countryCode.optional().catch(undefined),
+    view: z.enum(["trending", "compare"]).optional().catch(undefined),
+    source: z.string().max(40).optional().catch(undefined),
+    /** Trend ids picked for Compare, comma-separated. */
+    pick: z.string().max(400).optional().catch(undefined),
+  }),
+  // Only the country changes what's loaded; the rest is view state.
+  loaderDeps: ({ search }) => ({ country: search.country }),
   // Trends are polled for target countries only: default to the first one.
   loader: ({ deps, context, location }) =>
     authed(() => api.trends(deps.country ?? context.targetCountries[0] ?? "US"), location.href),
@@ -321,10 +329,34 @@ const trendsRoute = createRoute({
   head: ({ loaderData }) =>
     pageTitle(loaderData ? `Trends in ${countryName(loaderData.country)}` : "Trends"),
   component: function Trends() {
+    const search = trendsRoute.useSearch();
+    const navigate = useNavigate();
+    const picked = (search.pick ?? "")
+      .split(",")
+      .filter((id) => z.uuid().safeParse(id).success)
+      .slice(0, COMPARE_MAX_TRENDS);
     return (
       <TrendsPage
         countries={trendsRoute.useRouteContext().targetCountries}
         data={trendsRoute.useLoaderData()}
+        onChange={(next) =>
+          void navigate({
+            to: "/trends",
+            search: (prev) => ({
+              ...prev,
+              ...(next.view ? { view: next.view === "trending" ? undefined : next.view } : {}),
+              ...(next.source ? { source: next.source === "all" ? undefined : next.source } : {}),
+              ...(next.picked
+                ? { pick: next.picked.length ? next.picked.join(",") : undefined }
+                : {}),
+            }),
+            replace: !next.view,
+            resetScroll: false,
+          })
+        }
+        picked={picked}
+        source={search.source ?? "all"}
+        view={search.view ?? "trending"}
       />
     );
   },

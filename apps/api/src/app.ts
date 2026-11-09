@@ -6,6 +6,7 @@ import type { Auth } from "./auth.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { benchmarkRoutes } from "./routes/benchmarks.ts";
 import { captionRoutes } from "./routes/captions.ts";
+import { compareRoutes } from "./routes/compare.ts";
 import { countryRoutes } from "./routes/countries.ts";
 import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
@@ -110,6 +111,7 @@ export function createApp({
   app.route("/", requestRoutes(db, requestForecast, forecastJobState));
   app.route("/", captionRoutes(db, requestForecast, forecastJobState));
   app.route("/", benchmarkRoutes(db));
+  app.route("/", compareRoutes(db, requestForecast, forecastJobState));
   app.route("/", countryRoutes(db, requestForecast, forecastJobState, undefined, trends));
   if (integrations) app.route("/", integrationRoutes(db, integrations));
   app.route("/", trendsRoutes(db, trends));

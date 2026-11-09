@@ -357,3 +357,58 @@ def country_fit(conn: psycopg.Connection[Any], forecast_id: str, country: str) -
         )
         r = cur.fetchone()
     return float(r[0]) if r and r[0] is not None else None
+
+
+@dataclass(frozen=True)
+class PickedTrend:
+    id: str
+    term: str
+    country: str
+    source: str
+    approx_traffic: int | None
+
+
+def trends_by_id(conn: psycopg.Connection[Any], ids: list[str]) -> list[PickedTrend]:
+    """Trends the user picked to compare against, live or not, in the order given."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """select id::text, term, country, source, approx_traffic from trends
+                where id = any(%s::uuid[])""",
+            (ids,),
+        )
+        found = {r[0]: PickedTrend(*r) for r in cur.fetchall()}
+    return [found[i] for i in ids if i in found]
+
+
+def forecast_flags(conn: psycopg.Connection[Any], forecast_id: str) -> tuple[float, bool]:
+    """A forecast's trend relevance and sensitive flag: what its numbers assumed."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "select trend_relevance, sensitive from forecasts where id = %s", (forecast_id,)
+        )
+        r = cur.fetchone()
+    if not r:
+        return 0.0, False
+    return float(r[0] or 0.0), bool(r[1])
+
+
+def save_comparison(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
+    with conn.cursor() as cur:
+        cur.execute(
+            """insert into trend_comparisons (post_id, user_id, content_hash, forecast_id,
+                   trend_ids, target_metric, base, combined, trends, basis, llm_mode)
+               values (%(post_id)s, %(user_id)s, %(content_hash)s, %(forecast_id)s,
+                   %(trend_ids)s::uuid[], %(target_metric)s, %(base)s, %(combined)s, %(trends)s,
+                   %(basis)s, %(llm_mode)s)
+               returning id::text""",
+            {
+                **row,
+                "base": json.dumps(row["base"]),
+                "combined": json.dumps(row["combined"]),
+                "trends": json.dumps(row["trends"]),
+            },
+        )
+        result = cur.fetchone()
+    if not result:
+        raise RuntimeError("comparison insert returned nothing")
+    return str(result[0])

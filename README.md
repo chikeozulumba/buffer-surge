@@ -95,6 +95,10 @@ Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending
 
 The X fixture (`packages/sources/src/fixtures/x-trends-ng.json`) is shaped from X's API reference; there was no key to record a live response.
 
+### Compare (Trends page)
+
+The Trends page lists live trends by source (Google Trends, X), each source in its own section, with a filter. **Compare** lets the user pick up to 5 trends (any country or source; kept in `?pick=`) and one of their forecast posts, and see how the post would do riding them. `POST /api/comparisons` queues a `forecast` job with reason `compare` (capped at 40 a day per user); `services/ml/surge_ml/compare.py` matches the post against each trend (embedding similarity → fit), flags them together and one by one, and scores each case like caption ideas: the channel's LightGBM model when it has one, otherwise built-in typical trend effects (`basis: "typical"`, said in the UI). Each lift is against the post's default forecast, which already used the live trends closest to it. Results are saved in `trend_comparisons`; `GET /api/comparisons` lists the latest 10. `GET /api/trends/lookup?ids=` returns picked trends from any country.
+
 ## Forecasts (`services/ml`, queues `forecast` and `train`)
 
 The Python service forecasts each post's cumulative target metric (`impressions`, else `views`, else `reach`, whichever the channel reports) for days 0–7 as P10/P50/P90. It writes one `forecasts` row per run.

@@ -1,5 +1,6 @@
 import { type Db, schema } from "@surge/db";
 import {
+  COMPARE_MAX_TRENDS,
   type CountryCode,
   countryCode,
   type KeywordInterestResponse,
@@ -7,11 +8,12 @@ import {
   keywordJobId,
   TREND_TTL_MS,
   TRENDS_POLL_EVERY_MS,
+  type TrendSummary,
   type TrendsKeywordPayload,
   type TrendsResponse,
 } from "@surge/shared";
 import { normalizeTerm } from "@surge/sources";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
@@ -39,6 +41,31 @@ export const cachedInterest = z.object({
   points: z.array(z.object({ ts: z.string(), value: z.number() })),
 });
 
+const MAX_PER_SOURCE = 50;
+
+function summary(r: typeof schema.trends.$inferSelect): TrendSummary {
+  return {
+    id: r.id,
+    source: r.source,
+    country: r.country as CountryCode,
+    term: r.term,
+    approxTraffic: r.approxTraffic,
+    startedAt: r.startedAt.toISOString(),
+    lastSeenAt: r.lastSeenAt.toISOString(),
+    expiresAt: r.expiresAt.toISOString(),
+    picture: r.picture,
+    pictureSource: r.pictureSource,
+    news: r.news,
+  };
+}
+
+const lookupQuery = z.object({
+  ids: z
+    .string()
+    .transform((s) => s.split(",").filter(Boolean))
+    .pipe(z.array(z.uuid()).min(1).max(COMPARE_MAX_TRENDS)),
+});
+
 export function trendsRoutes(db: Db, deps: TrendsDeps) {
   const app = new Hono<AppEnv>();
   const now = deps.now ?? (() => new Date());
@@ -58,15 +85,23 @@ export function trendsRoutes(db: Db, deps: TrendsDeps) {
     if (!country) return c.json({ error: "pick target countries first" }, 400);
     const at = now();
 
-    const [rows, [poll]] = await Promise.all([
+    const [all, [poll]] = await Promise.all([
       db
         .select()
         .from(schema.trends)
         .where(and(eq(schema.trends.country, country), gt(schema.trends.expiresAt, at)))
         .orderBy(sql`${schema.trends.approxTraffic} desc nulls last`, desc(schema.trends.startedAt))
-        .limit(50),
+        .limit(200),
       db.select().from(schema.trendPollState).where(eq(schema.trendPollState.country, country)),
     ]);
+
+    // Up to 50 per source, so one busy source doesn't crowd out the others.
+    const perSource = new Map<string, number>();
+    const rows = all.filter((r) => {
+      const n = (perSource.get(r.source) ?? 0) + 1;
+      perSource.set(r.source, n);
+      return n <= MAX_PER_SOURCE;
+    });
 
     const refreshedAt = poll?.lastSucceededAt ?? null;
     const failedSince = !!poll?.lastPolledAt && (!refreshedAt || poll.lastPolledAt > refreshedAt);
@@ -80,19 +115,22 @@ export function trendsRoutes(db: Db, deps: TrendsDeps) {
         ? new Date(nextFrom.getTime() + TRENDS_POLL_EVERY_MS).toISOString()
         : null,
       stale: failedSince || old,
-      trends: rows.map((r) => ({
-        id: r.id,
-        term: r.term,
-        approxTraffic: r.approxTraffic,
-        startedAt: r.startedAt.toISOString(),
-        lastSeenAt: r.lastSeenAt.toISOString(),
-        expiresAt: r.expiresAt.toISOString(),
-        picture: r.picture,
-        pictureSource: r.pictureSource,
-        news: r.news,
-      })),
+      trends: rows.map(summary),
     };
     return c.json(body);
+  });
+
+  // Trends by id, live or expired: the ones picked for Compare, from any country.
+  app.get("/trends/lookup", async (c) => {
+    const parsed = lookupQuery.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid ids" }, 400);
+    const rows = await db
+      .select()
+      .from(schema.trends)
+      .where(inArray(schema.trends.id, parsed.data.ids));
+    const byId = new Map(rows.map((r) => [r.id, summary(r)]));
+    const trends = parsed.data.ids.flatMap((id) => byId.get(id) ?? []);
+    return c.json({ trends });
   });
 
   // Keyword interest: from the 1-hour cache, else queue a fetch and ask the client to poll.

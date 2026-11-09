@@ -48,8 +48,19 @@ export const forecastPayload = z.object({
   /**
    * "captions": suggest caption rewrites for the post and score them (no forecast row).
    * "country": analyse the post for one country (`country`, `context`).
+   * "compare": score the post against chosen trends (`trendIds`; no forecast row).
    */
-  reason: z.enum(["new", "changed", "pre-publish-recheck", "user", "captions", "country"]),
+  reason: z.enum([
+    "new",
+    "changed",
+    "pre-publish-recheck",
+    "user",
+    "captions",
+    "country",
+    "compare",
+  ]),
+  /** For comparisons: the trends to score the post against. */
+  trendIds: z.array(z.uuid()).min(1).max(5).optional(),
   /** For country analyses: the ISO 3166-1 alpha-2 code. */
   country: z.string().length(2).optional(),
   /** For country analyses: the public facts and local time the API worked out. */

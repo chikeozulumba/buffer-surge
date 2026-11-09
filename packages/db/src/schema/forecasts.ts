@@ -229,3 +229,58 @@ export const benchmarks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.service, t.metric, t.contentType, t.daypart] })],
 );
+
+/** Mirrors comparisonTrend in packages/shared/src/compare.ts. */
+export type ComparisonTrendRow = {
+  trendId: string;
+  term: string;
+  source: string;
+  country: string;
+  approxTraffic: number | null;
+  similarity: number;
+  fit: number;
+  matched: boolean;
+  lift: number;
+  p50: number;
+};
+
+/**
+ * Compare: a post scored against trends the user picked on the Trends page,
+ * against its own default forecast. Made by the ML worker on request.
+ */
+export const trendComparisons = pgTable(
+  "trend_comparisons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** posts.content_hash it was made for: stale once the post changes. */
+    contentHash: text("content_hash").notNull(),
+    /** The default forecast it's compared against. */
+    forecastId: uuid("forecast_id").references(() => forecasts.id, { onDelete: "set null" }),
+    trendIds: uuid("trend_ids").array().notNull(),
+    targetMetric: text("target_metric").notNull(),
+    base: jsonb("base").$type<{ p10: number; p50: number; p90: number }>().notNull(),
+    combined: jsonb("combined")
+      .$type<{
+        p10: number;
+        p50: number;
+        p90: number;
+        lift: number;
+        fit: number;
+        sensitive: boolean;
+        sensitiveReason: string | null;
+      }>()
+      .notNull(),
+    trends: jsonb("trends").$type<ComparisonTrendRow[]>().notNull(),
+    /** "model" (LightGBM) or "typical" (built-in trend effects). */
+    basis: text("basis").notNull(),
+    llmMode: text("llm_mode").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("trend_comparisons_user_created_idx").on(t.userId, t.createdAt)],
+);

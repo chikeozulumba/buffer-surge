@@ -121,7 +121,10 @@ metricSnapshot.on("failed", (job, err) => {
 });
 
 // ── Trends (M3) ──────────────────────────────────────────────────────
-const vendor = createTrendVendor({ apiKey: env.TRENDS_VENDOR_API_KEY });
+const vendor = createTrendVendor({
+  dataForSeo: { login: env.DATAFORSEO_LOGIN, password: env.DATAFORSEO_PASSWORD },
+});
+console.log(`keyword interest: ${vendor.name}`);
 const trendsRssQueue = new Queue<TrendsRssPayload>(QUEUES.trendsRss, { connection });
 const trainQueue = new Queue<TrainPayload>(QUEUES.train, { connection });
 

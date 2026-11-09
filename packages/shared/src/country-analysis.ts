@@ -108,6 +108,25 @@ export const countryViewResponse = z.object({
   languages: z.array(countryLanguageItem),
   /** Political and crisis headlines from the country's media, last 48 hours (GDELT). */
   news: z.array(countryNewsItem),
+  /**
+   * Google search interest in the post's main topic there over the last 7 days
+   * (the keyword vendor). Pending while it's fetched; null without a topic.
+   */
+  searchInterest: z
+    .discriminatedUnion("status", [
+      z.object({ status: z.literal("pending"), term: z.string() }),
+      z.object({
+        status: z.literal("ready"),
+        term: z.string(),
+        vendor: z.string(),
+        /** Sample data from the fake vendor (no vendor login set). */
+        sample: z.boolean(),
+        /** Last 24 hours against the days before (+0.35 = 35% higher); null if too little data. */
+        change: z.number().nullable(),
+        points: z.array(z.object({ ts: z.iso.datetime({ offset: true }), value: z.number() })),
+      }),
+    ])
+    .nullable(),
   /** X trends are collected for this country (X API set up and the country supported). */
   xTrends: z.boolean(),
   analysis: countryAnalysis.nullable(),
@@ -136,5 +155,10 @@ export const countryContext = z.object({
   holidays: z.array(countryHoliday).default([]),
   languages: z.array(countryLanguageItem).default([]),
   news: z.array(countryNewsItem.pick({ title: true, category: true, domain: true })).default([]),
+  /** Real (not sample) search interest in the post's topic, when it was ready. */
+  searchInterest: z
+    .object({ term: z.string(), change: z.number().nullable(), vendor: z.string() })
+    .nullable()
+    .default(null),
 });
 export type CountryContext = z.infer<typeof countryContext>;

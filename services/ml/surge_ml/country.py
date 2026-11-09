@@ -105,6 +105,18 @@ def offline_note(
                 "watch",
             )
         )
+    if brief.search_interest and abs(brief.search_interest[1]) >= 0.2:
+        term, change = brief.search_interest
+        rising = change > 0
+        factors.append(
+            CountryFactor(
+                "trends",
+                "Searches rising" if rising else "Searches falling",
+                f"Google searches for “{term}” there are {'up' if rising else 'down'} "
+                f"{abs(change):.0%} in the last day against the week before.",
+                "helps" if rising else "watch",
+            )
+        )
     if brief.waking is not None and brief.local_time:
         factors.append(
             CountryFactor(
@@ -310,6 +322,11 @@ def analyze_country(
             for lang in context.languages
         ),
         news=tuple(f"[{n.category}] {n.title} ({n.domain})" for n in context.news),
+        search_interest=(
+            (context.search_interest.term, context.search_interest.change)
+            if context.search_interest and context.search_interest.change is not None
+            else None
+        ),
     )
     note = ctx.llm.country_note(brief)
     llm_mode = "live" if note is not None else "offline"

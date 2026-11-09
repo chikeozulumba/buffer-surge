@@ -7,16 +7,21 @@ import {
   type CountryViewResponse,
   countryCode,
   countryName,
+  interestChange,
+  keywordCacheKey,
+  keywordJobId,
   NEWS_SHOWN_MS,
   X_SOURCE,
 } from "@surge/shared";
 import { countryFacts } from "@surge/shared/country-facts";
 import { countryLanguages } from "@surge/shared/country-languages";
+import { normalizeTerm } from "@surge/sources";
 import { and, asc, count, desc, eq, gt, gte, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import type { ForecastJobState, RequestForecast } from "./requests.ts";
+import { cachedInterest, type TrendsDeps } from "./trends.ts";
 
 /** A country's IANA time zones (V8's Intl.Locale; not yet in TypeScript's lib). */
 function zonesOf(code: string): string[] {
@@ -179,11 +184,34 @@ export function countryStatus(
  * about the country (World Bank), and an analysis the ML worker writes on
  * request (live trends from Google and X, and a note on how it could land).
  */
+/**
+ * Search interest in `term` in a country: the cached series (written by the
+ * worker's trends-keyword job), or a queued fetch and "pending".
+ */
+async function searchInterestFor(
+  trends: TrendsDeps | null,
+  term: string | undefined,
+  code: string,
+  now: Date,
+): Promise<CountryViewResponse["searchInterest"]> {
+  if (!trends || !term) return null;
+  const normalized = normalizeTerm(term);
+  const hit = await trends.getCached(keywordCacheKey(code, normalized));
+  const cached = hit ? cachedInterest.safeParse(JSON.parse(hit)) : null;
+  if (cached?.success) {
+    const { vendor, sample, points } = cached.data;
+    return { status: "ready", term, vendor, sample, change: interestChange(points), points };
+  }
+  await trends.enqueueKeyword({ term, country: code }, keywordJobId(code, normalized, now));
+  return { status: "pending", term };
+}
+
 export function countryRoutes(
   db: Db,
   requestForecast: RequestForecast,
   jobState: ForecastJobState = async () => null,
   now = () => new Date(),
+  trends: TrendsDeps | null = null,
 ) {
   const app = new Hono<AppEnv>();
 
@@ -209,7 +237,11 @@ export function countryRoutes(
 
   const latestForecast = async (postId: string) => {
     const [f] = await db
-      .select({ id: schema.forecasts.id, countryScores: schema.forecasts.countryScores })
+      .select({
+        id: schema.forecasts.id,
+        countryScores: schema.forecasts.countryScores,
+        topics: schema.forecasts.topics,
+      })
       .from(schema.forecasts)
       .where(and(eq(schema.forecasts.postId, postId), eq(schema.forecasts.requestedBy, "system")))
       .orderBy(desc(schema.forecasts.createdAt))
@@ -251,6 +283,7 @@ export function countryRoutes(
       localTime: at ? countryLocalTime(at, p.code) : null,
       facts: countryFacts(p.code),
       ...(await countryContextFor(db, p.code, at, now())),
+      searchInterest: await searchInterestFor(trends, forecast?.topics[0], p.code, now()),
       xTrends: (x?.n ?? 0) > 0,
       analysis: row
         ? {
@@ -274,7 +307,8 @@ export function countryRoutes(
     if (!p) return c.json({ error: "not found" }, 404);
     const post = await ownPost(p.id, c.var.user.id);
     if (!post || post.deletedAt) return c.json({ error: "not found" }, 404);
-    if (!(await latestForecast(post.id))) {
+    const forecast = await latestForecast(post.id);
+    if (!forecast) {
       return c.json({ error: "This post doesn't have a forecast yet." }, 409);
     }
     // Live mode calls Haiku: cap analyses per user per day.
@@ -296,6 +330,7 @@ export function countryRoutes(
     const at = post.sentAt ?? post.dueAt;
     const local = at ? countryLocalTime(at, p.code) : null;
     const context = await countryContextFor(db, p.code, at, now());
+    const interest = await searchInterestFor(trends, forecast?.topics[0], p.code, now());
     const minute = Math.floor(now().getTime() / 60_000);
     const jobId = `country-${post.id}-${p.code}-m${minute}`;
     await requestForecast(
@@ -311,6 +346,11 @@ export function countryRoutes(
           holidays: context.holidays,
           languages: context.languages,
           news: context.news.map(({ title, category, domain }) => ({ title, category, domain })),
+          // Sample data never reaches the note.
+          searchInterest:
+            interest?.status === "ready" && !interest.sample
+              ? { term: interest.term, change: interest.change, vendor: interest.vendor }
+              : null,
         },
       },
       jobId,

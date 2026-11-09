@@ -4,6 +4,7 @@ import {
   countryCode,
   type KeywordInterestResponse,
   keywordCacheKey,
+  keywordJobId,
   TREND_TTL_MS,
   TRENDS_POLL_EVERY_MS,
   type TrendsKeywordPayload,
@@ -29,7 +30,7 @@ const keywordQuery = z.object({
   country: countryCode.optional(),
 });
 
-const cachedInterest = z.object({
+export const cachedInterest = z.object({
   term: z.string(),
   country: countryCode,
   vendor: z.string(),
@@ -109,10 +110,7 @@ export function trendsRoutes(db: Db, deps: TrendsDeps) {
       const body: KeywordInterestResponse = { status: "ready", ...cached.data };
       return c.json(body);
     }
-    // One job per term, country and hour, however many viewers ask.
-    const hour = Math.floor(now().getTime() / 3_600_000);
-    const id = `kw-${country}-${Buffer.from(normalizeTerm(term)).toString("base64url")}-h${hour}`;
-    await deps.enqueueKeyword({ term, country }, id);
+    await deps.enqueueKeyword({ term, country }, keywordJobId(country, normalizeTerm(term), now()));
     const body: KeywordInterestResponse = { status: "pending" };
     return c.json(body, 202);
   });

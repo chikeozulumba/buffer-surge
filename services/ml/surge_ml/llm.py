@@ -137,6 +137,8 @@ class CountryBrief:
     """Languages spoken: "English: 53%, official"."""
     news: tuple[str, ...] = ()
     """Recent political and crisis headlines: "[politics] Senate passes budget (punchng.com)"."""
+    search_interest: tuple[str, float] | None = None
+    """Google searches for the post's main topic: (term, change in the last day vs the week)."""
 
 
 @dataclass(frozen=True)
@@ -472,12 +474,20 @@ def country_prompt(b: CountryBrief) -> str:
     when = b.local_time or "not scheduled yet (a draft)"
     if b.waking is False:
         when += " (night-time for some or all of the country)"
+    searches = (
+        f"Google searches for “{b.search_interest[0]}” there: "
+        f"{b.search_interest[1]:+.0%} in the last day against the week before\n"
+        if b.search_interest
+        else ""
+    )
+    sensitive = f"Flagged sensitive: {b.sensitive_reason}\n" if b.sensitive_reason else ""
     return (
         f"Country: {b.country}\nPlatform: {b.service}\n<post>\n{b.text}\n</post>\n"
         f"Trend fit: {fit}\nPosts at (local time): {when}\n"
-        + (f"Flagged sensitive: {b.sensitive_reason}\n" if b.sensitive_reason else "")
-        + f"Live trends close to the post:\n{_lines(b.matched)}\n"
+        f"{sensitive}"
+        f"Live trends close to the post:\n{_lines(b.matched)}\n"
         f"Biggest live trends there now:\n{_lines(b.trending)}\n"
+        f"{searches}"
         f"Public holidays around the post's day (Nager.Date):\n{_lines(list(b.holidays))}\n"
         f"Languages spoken, share of people (Unicode CLDR):\n{_lines(list(b.languages))}\n"
         f"Political and crisis headlines from the country's media, last 48 hours (GDELT):\n"

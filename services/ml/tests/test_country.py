@@ -94,6 +94,18 @@ def test_offline_note_uses_holidays_headlines_and_languages():
     assert all(f.kind != "culture" for f in offline_note(b, {}, [], [("English", 98.0)]).factors)
 
 
+def test_rising_searches_help_and_small_moves_are_left_out():
+    note = offline_note(brief(search_interest=("knitwear", 0.5)), {}, [])
+    rising = next(f for f in note.factors if f.title == "Searches rising")
+    assert rising.effect == "helps" and "up 50%" in rising.detail
+    quiet = offline_note(brief(search_interest=("knitwear", 0.05)), {}, [])
+    assert all(not f.title.startswith("Searches") for f in quiet.factors)
+    seen: list[dict] = []
+    llm = LiveLlm(claude([fixture("anthropic_country.json")], seen), "k", openrouter({}, []))
+    llm.country_note(brief(search_interest=("knitwear", -0.3)))
+    assert "Google searches for “knitwear” there: -30%" in seen[0]["messages"][0]["content"]
+
+
 def test_political_words():
     assert political("Senate budget vote")
     assert not political("Super Eagles")

@@ -89,7 +89,7 @@ export function createApp({
   app.route("/", syncRoutes(db, requestSync));
   app.route("/", requestRoutes(db, requestForecast, forecastJobState));
   app.route("/", captionRoutes(db, requestForecast, forecastJobState));
-  app.route("/", countryRoutes(db, requestForecast, forecastJobState));
+  app.route("/", countryRoutes(db, requestForecast, forecastJobState, undefined, trends));
   app.route("/", trendsRoutes(db, trends));
 
   return app;

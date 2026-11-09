@@ -169,6 +169,19 @@ export function CountryAnalysis({
     });
   }, [load, analyse]);
 
+  // Search interest is fetched in the background: look again a few times.
+  const pendingInterest = view?.searchInterest?.status === "pending";
+  useEffect(() => {
+    if (!pendingInterest) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (tries > 4) clearInterval(timer);
+      else void load();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [pendingInterest, load]);
+
   // Follow the job until the analysis is saved or it fails.
   useEffect(() => {
     if (!waiting) return;
@@ -294,6 +307,8 @@ export function CountryAnalysis({
               </p>
             )}
           </section>
+
+          {view.searchInterest && <SearchInterest interest={view.searchInterest} name={name} />}
 
           {a && a.trends.length > 0 && (
             <section aria-label="Live trends">
@@ -422,5 +437,69 @@ function HolidayLine({ holidays }: { holidays: CountryViewResponse["holidays"] }
         ? `Public holiday that day: ${h.name}${regional}`
         : `Public holiday nearby: ${h.name}${regional}, ${holidayDay(h.date)}`}
     </p>
+  );
+}
+
+/** Google searches for the post's main topic there, over 7 days. */
+function SearchInterest({
+  interest,
+  name,
+}: {
+  interest: NonNullable<CountryViewResponse["searchInterest"]>;
+  name: string;
+}) {
+  if (interest.status === "pending") {
+    return (
+      <p className="inline-flex items-center gap-2 text-ink-3 text-sm" role="status">
+        <Spinner /> Checking Google searches for “{interest.term}” in {name}…
+      </p>
+    );
+  }
+  const { points, change, term, sample } = interest;
+  const w = 240;
+  const h = 48;
+  const max = Math.max(1, ...points.map((p) => p.value));
+  const line = points
+    .map(
+      (p, i) =>
+        `${((i / Math.max(points.length - 1, 1)) * w).toFixed(1)},${(h - (p.value / max) * (h - 4) - 2).toFixed(1)}`,
+    )
+    .join(" ");
+  const moved =
+    change === null
+      ? "too little data to say how it's moving"
+      : Math.abs(change) < 0.05
+        ? "steady over the last day"
+        : `${change > 0 ? "up" : "down"} ${Math.round(Math.abs(change) * 100)}% in the last day against the week before`;
+  return (
+    <section aria-label="Google searches">
+      <h4 className="font-bold font-display text-base text-pitch">Google searches</h4>
+      <p className="mb-2 text-ink-2 text-sm">
+        Searches for “{term}” in {name}: {moved}.
+      </p>
+      {points.length > 1 && (
+        <svg
+          aria-label={`Search interest in ${term} over the last 7 days`}
+          className="h-12 w-full max-w-[320px] text-chart-forecast"
+          preserveAspectRatio="none"
+          role="img"
+          viewBox={`0 0 ${w} ${h}`}
+        >
+          <polyline
+            fill="none"
+            points={line}
+            stroke="currentColor"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      )}
+      {sample && (
+        <p className="mt-1 text-ink-3 text-xs">
+          Sample data: real figures appear once a DataForSEO login is set up.
+        </p>
+      )}
+    </section>
   );
 }

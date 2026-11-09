@@ -41,6 +41,34 @@ export const KEYWORD_CACHE_TTL_S = 60 * 60;
 export const keywordCacheKey = (country: string, normalizedTerm: string) =>
   `surge:trends-keyword:${country.toUpperCase()}:${normalizedTerm}`;
 
+/** One keyword-interest job per term, country and hour, however many viewers ask. */
+export const keywordJobId = (country: string, normalizedTerm: string, now: Date) =>
+  `kw-${country.toUpperCase()}-${base64url(normalizedTerm)}-h${Math.floor(now.getTime() / 3_600_000)}`;
+
+/** UTF-8 base64url without padding (same as Node's Buffer "base64url"), browser-safe. */
+function base64url(text: string): string {
+  let bin = "";
+  for (const byte of new TextEncoder().encode(text)) bin += String.fromCharCode(byte);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * How search interest moved: the last 24 hours' average against the days
+ * before, as a ratio change (+0.35 = 35% higher). Null without enough points.
+ */
+export function interestChange(
+  points: readonly { ts: string | Date; value: number }[],
+): number | null {
+  if (points.length < 12) return null;
+  const end = new Date(points.at(-1)?.ts ?? 0).getTime();
+  const recent = points.filter((p) => end - new Date(p.ts).getTime() < 24 * 3_600_000);
+  const before = points.filter((p) => end - new Date(p.ts).getTime() >= 24 * 3_600_000);
+  if (!recent.length || !before.length) return null;
+  const avg = (xs: typeof points) => xs.reduce((t, p) => t + p.value, 0) / xs.length;
+  const b = avg(before);
+  return b < 1 ? null : Math.round((avg(recent) / b - 1) * 100) / 100;
+}
+
 // ── Internal API responses ─────────────────────────────────────────────
 
 const isoDate = z.iso.datetime({ offset: true });

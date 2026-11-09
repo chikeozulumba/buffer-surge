@@ -4,6 +4,8 @@ import {
   countryViewResponse,
   createCountryAnalysisResponse,
   type ForecastPayload,
+  keywordCacheKey,
+  type TrendsKeywordPayload,
 } from "@surge/shared";
 import { eq, inArray } from "drizzle-orm";
 import { setupServer } from "msw/node";
@@ -17,7 +19,15 @@ const OTHER = { ...BUFFER_ACCOUNT, id: "buf_cty_other", email: "other@countries-
 const server = setupServer();
 const queued: [ForecastPayload, string][] = [];
 const jobs = new Map<string, { state: string; result?: unknown }>();
+const cache = new Map<string, string>();
+const keywordJobs: [TrendsKeywordPayload, string][] = [];
 const { app, db, sql } = createTestApp({
+  trends: {
+    getCached: async (key) => cache.get(key) ?? null,
+    enqueueKeyword: async (payload, jobId) => {
+      keywordJobs.push([payload, jobId]);
+    },
+  },
   requestForecast: async (payload, jobId) => {
     queued.push([payload, jobId]);
   },
@@ -82,9 +92,9 @@ beforeAll(async () => {
     days: Array.from({ length: 8 }, (_, day) => ({ day, p10: 500, p50: 1000, p90: 2000 })),
     drivers: [],
     explanation: "",
-    topics: [],
     llmMode: "offline",
     countryScores: [{ country: "NG", fit: 0.4, term: "knitwear" }],
+    topics: ["knitwear", "autumn"],
   });
 });
 afterAll(async () => {
@@ -267,6 +277,51 @@ describe("country view", () => {
       await db.delete(schema.publicHolidays).where(eq(schema.publicHolidays.country, "SL"));
       await db.delete(schema.newsEvents).where(eq(schema.newsEvents.country, "SL"));
     }
+  });
+
+  it("shows search interest in the post's main topic, fetched through the keyword job", async () => {
+    cache.clear();
+    keywordJobs.length = 0;
+    let body = countryViewResponse.parse(await (await view(ids.scheduled, "GH")).json());
+    expect(body.searchInterest).toEqual({ status: "pending", term: "knitwear" });
+    expect(keywordJobs[0]?.[0]).toEqual({ term: "knitwear", country: "GH" });
+    expect(keywordJobs[0]?.[1]).toMatch(/^kw-GH-/);
+
+    // The worker caches 7 days of hourly points: flat, then 50% higher in the last day.
+    const end = Date.parse("2026-11-09T12:00:00Z");
+    const points = Array.from({ length: 168 }, (_, i) => ({
+      ts: new Date(end - (167 - i) * 3_600_000).toISOString(),
+      value: i >= 144 ? 60 : 40,
+    }));
+    const write = (sample: boolean, vendor: string) =>
+      cache.set(
+        keywordCacheKey("GH", "knitwear"),
+        JSON.stringify({
+          term: "knitwear",
+          country: "GH",
+          vendor,
+          sample,
+          fetchedAt: new Date().toISOString(),
+          points,
+        }),
+      );
+    write(false, "dataforseo");
+    body = countryViewResponse.parse(await (await view(ids.scheduled, "GH")).json());
+    expect(body.searchInterest).toMatchObject({
+      status: "ready",
+      vendor: "dataforseo",
+      change: 0.5,
+    });
+    await ask(ids.scheduled, "GH");
+    expect(queued.at(-1)?.[0].context?.searchInterest).toEqual({
+      term: "knitwear",
+      change: 0.5,
+      vendor: "dataforseo",
+    });
+    // Sample data is shown as such, and kept out of the note.
+    write(true, "fake");
+    await ask(ids.scheduled, "GH");
+    expect(queued.at(-1)?.[0].context?.searchInterest).toBeNull();
   });
 
   it("refuses posts without a forecast, other people's posts and unknown countries", async () => {

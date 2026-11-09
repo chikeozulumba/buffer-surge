@@ -50,6 +50,12 @@ class CountryNews(BaseModel):
     domain: str
 
 
+class SearchInterest(BaseModel):
+    term: str
+    change: float | None
+    vendor: str
+
+
 class CountryContext(BaseModel):
     """Public facts, local time, holidays, languages and news, worked out by the API."""
 
@@ -60,6 +66,7 @@ class CountryContext(BaseModel):
     holidays: list[CountryHoliday] = Field(default_factory=list)
     languages: list[CountryLanguage] = Field(default_factory=list)
     news: list[CountryNews] = Field(default_factory=list)
+    search_interest: SearchInterest | None = Field(default=None, alias="searchInterest")
 
 
 class ForecastPayload(BaseModel):

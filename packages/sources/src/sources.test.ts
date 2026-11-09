@@ -8,7 +8,16 @@ import {
   TrendsFeedError,
 } from "./google-trends-rss.ts";
 import { fetchHolidays, NAGER_URL, parseHolidays } from "./holidays.ts";
-import { createFakeTrendVendor, normalizeTerm } from "./trend-vendor.ts";
+import {
+  createDataForSeoVendor,
+  createFakeTrendVendor,
+  createTrendVendor,
+  DATAFORSEO_TRENDS_URL,
+  dataForSeoRange,
+  normalizeTerm,
+  parseDataForSeo,
+  TrendVendorError,
+} from "./trend-vendor.ts";
 import { fetchXTrends, parseXTrends, X_TRENDS_URL, XTrendsError } from "./x-trends.ts";
 
 // Recorded from the live feed (geo=US) on 2026-11-03.
@@ -204,5 +213,55 @@ describe("news (GDELT)", () => {
     );
     expect(url.searchParams.get("timespan")).toBe("48h");
     expect(gdeltCountry("Côte d’Ivoire")).toBe("cotedivoire");
+  });
+});
+
+describe("DataForSEO vendor", () => {
+  // Shaped from DataForSEO's API reference (no live key in tests).
+  const body = async () =>
+    JSON.parse(
+      await readFile(new URL("./fixtures/dataforseo-trends-explore.json", import.meta.url), "utf8"),
+    );
+
+  it("reads interest over time, leaving out missing points", async () => {
+    const points = parseDataForSeo(await body());
+    expect(points.map((p) => p.value)).toEqual([40, 55, 70, 100, 85]);
+    expect(points[0]?.ts.toISOString()).toBe("2026-11-09T08:00:00.000Z");
+  });
+
+  it("posts one task with the country's name, basic auth and a fitting range", async () => {
+    const f = vi.fn<typeof fetch>(async () => Response.json(await body()));
+    const vendor = createDataForSeoVendor({ login: "me@example.com", password: "pw", fetch: f });
+    const r = await vendor.keywordInterest('autumn "knitwear" (new)', "ng", { hours: 168 });
+    expect(r).toMatchObject({ vendor: "dataforseo", sample: false, country: "NG" });
+    const [url, init] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(DATAFORSEO_TRENDS_URL);
+    expect(new Headers(init.headers).get("authorization")).toBe(
+      `Basic ${Buffer.from("me@example.com:pw").toString("base64")}`,
+    );
+    expect(JSON.parse(String(init.body))).toEqual([
+      {
+        keywords: ["autumn knitwear new"],
+        location_name: "Nigeria",
+        time_range: "past_7_days",
+        item_types: ["google_trends_graph"],
+      },
+    ]);
+    expect(dataForSeoRange(3)).toBe("past_4_hours");
+    expect(dataForSeoRange(24 * 30)).toBe("past_30_days");
+  });
+
+  it("raises DataForSEO's own errors, and falls back to the fake without a login", async () => {
+    expect(() =>
+      parseDataForSeo({ status_code: 40100, status_message: "You are not authorized.", tasks: [] }),
+    ).toThrow("DataForSEO: You are not authorized.");
+    const task = { status_code: 40501, status_message: "Invalid Field: 'keywords'.", result: null };
+    expect(() =>
+      parseDataForSeo({ status_code: 20000, status_message: "Ok.", tasks: [task] }),
+    ).toThrow(TrendVendorError);
+    expect(createTrendVendor({}).name).toBe("fake");
+    expect(createTrendVendor({ dataForSeo: { login: "a", password: "b" } }).name).toBe(
+      "dataforseo",
+    );
   });
 });

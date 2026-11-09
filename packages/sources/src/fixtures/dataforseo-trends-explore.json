@@ -1,0 +1,93 @@
+{
+  "version": "0.1.20261101",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "1.9 sec.",
+  "cost": 0.009,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "11091234-1111-0000-0000-fixture00001",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "1.8 sec.",
+      "cost": 0.009,
+      "result_count": 1,
+      "path": ["v3", "keywords_data", "google_trends", "explore", "live"],
+      "data": {
+        "api": "keywords_data",
+        "function": "explore",
+        "se": "google_trends",
+        "keywords": ["knitwear"],
+        "location_name": "Nigeria",
+        "time_range": "past_7_days",
+        "item_types": ["google_trends_graph"]
+      },
+      "result": [
+        {
+          "keywords": ["knitwear"],
+          "type": "web",
+          "location_code": 2566,
+          "language_code": "en",
+          "check_url": "https://trends.google.com/trends/explore?q=knitwear&geo=NG&date=now%207-d",
+          "datetime": "2026-11-09 12:00:00 +00:00",
+          "items_count": 1,
+          "items": [
+            {
+              "position": 1,
+              "type": "google_trends_graph",
+              "title": "Interest over time",
+              "keywords": ["knitwear"],
+              "data": [
+                {
+                  "date_from": "2026-11-08",
+                  "date_to": "2026-11-08",
+                  "timestamp": 1794211200,
+                  "missing_data": false,
+                  "values": [40]
+                },
+                {
+                  "date_from": "2026-11-08",
+                  "date_to": "2026-11-08",
+                  "timestamp": 1794214800,
+                  "missing_data": false,
+                  "values": [55]
+                },
+                {
+                  "date_from": "2026-11-08",
+                  "date_to": "2026-11-08",
+                  "timestamp": 1794218400,
+                  "missing_data": true,
+                  "values": [null]
+                },
+                {
+                  "date_from": "2026-11-08",
+                  "date_to": "2026-11-08",
+                  "timestamp": 1794222000,
+                  "missing_data": false,
+                  "values": [70]
+                },
+                {
+                  "date_from": "2026-11-08",
+                  "date_to": "2026-11-08",
+                  "timestamp": 1794225600,
+                  "missing_data": false,
+                  "values": [100]
+                },
+                {
+                  "date_from": "2026-11-08",
+                  "date_to": "2026-11-08",
+                  "timestamp": 1794229200,
+                  "missing_data": false,
+                  "values": [85]
+                }
+              ],
+              "averages": [70]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

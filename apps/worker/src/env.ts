@@ -9,8 +9,10 @@ export const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must match the api's"),
   BUFFER_CLIENT_ID: z.string().min(1),
   BUFFER_CLIENT_SECRET: z.string().min(1),
-  // Paid keyword-interest vendor. Unset: the fake vendor's sample data.
-  TRENDS_VENDOR_API_KEY: z.string().optional(),
+  // DataForSEO (keyword interest from Google Trends; paid per request).
+  // Unset: the fake vendor's sample data.
+  DATAFORSEO_LOGIN: z.string().min(1).optional(),
+  DATAFORSEO_PASSWORD: z.string().min(1).optional(),
   // X API app Bearer token (paid, billed per read). Unset: no X trends.
   X_BEARER_TOKEN: z.string().min(1).optional(),
   // Nightly pg_dump target (a volume). Unset: no backups (local dev, tests).

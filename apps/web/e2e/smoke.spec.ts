@@ -734,46 +734,60 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await shot(page, "trends-sources");
   await page.getByRole("button", { name: "Compare with a post" }).click();
   await expect(page).toHaveURL(/view=compare/);
-  const picks = page.getByRole("region", { name: "Trends to compare" });
-  // The post list stays inside its card, however long a post is.
-  const postCard = page.getByRole("region", { name: "Post to compare" });
-  await expect(postCard.getByText(/^Long knitwear/)).toBeVisible();
-  const fits = await postCard.evaluate((el) => {
-    const card = el.getBoundingClientRect();
-    return [...el.querySelectorAll("label, fieldset")].every(
-      (n) => n.getBoundingClientRect().right <= card.right + 0.5,
+  // Coming with picked trends, the flow has begun: a Trends pill, a Post pill and Compare.
+  const flow = page.getByRole("region", { name: "New comparison" });
+  const trendsPill = flow.getByRole("button", { name: /^Trends/ });
+  await expect(trendsPill).toContainText("autumn knitwear +1");
+  const compareButton = flow.getByRole("button", { name: "Compare", exact: true });
+  await expect(compareButton).toBeDisabled();
+  // Past comparisons, as a table; a row opens its breakdown.
+  const comparisons = page.getByRole("table", { name: "Comparisons" });
+  await expect(comparisons.getByRole("columnheader", { name: "Vs its forecast" })).toBeVisible();
+  const row = comparisons.getByRole("button", { name: "autumn knitwear, #CosySeason" });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(comparisons.getByText("Matches, 90% fit")).toBeVisible();
+  await expect(comparisons.getByText("No real match, 25% fit")).toBeVisible();
+  await expect(comparisons.getByText("+12%").first()).toBeVisible();
+  // The Post pill: choose a post. A very long one stays inside the panel.
+  const postPill = flow.getByRole("button", { name: /^Post/ });
+  await postPill.click();
+  await expect(postPill).toHaveAttribute("aria-expanded", "true");
+  const chooser = page.getByRole("group", { name: "Post to compare" });
+  await expect(chooser.getByText(/^Long knitwear/)).toBeVisible();
+  const fits = await chooser.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return [...el.querySelectorAll("label")].every(
+      (n) => n.getBoundingClientRect().right <= box.right + 0.5,
     );
   });
   expect(fits).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-  await expect(picks).toContainText("autumn knitwear");
-  await expect(picks).toContainText("#CosySeason");
-  // Past comparisons open their result.
-  const recent = page.getByRole("region", { name: "Recent comparisons" });
-  await recent.getByRole("button", { name: /autumn knitwear, #CosySeason/ }).click();
-  const result = page.getByRole("region", { name: "Comparison result" });
-  await expect(result.getByText("+12% vs its forecast")).toBeVisible();
-  await expect(result.getByText("Matches, 90% fit")).toBeVisible();
-  await expect(result.getByText("No real match, 25% fit")).toBeVisible();
+  await shot(page, "compare-post");
+  await chooser.getByText("Autumn knitwear drops Friday #autumn").click();
+  await expect(postPill).toContainText("Autumn knitwear drops Friday");
+  await expect(page).toHaveURL(new RegExp(`post=${postId}`));
+  // The Trends pill: change the picks.
+  await trendsPill.click();
+  const trendChooser = page.getByRole("list", { name: "Picked trends" });
+  await trendChooser.getByRole("checkbox", { name: /#CosySeason/ }).click();
+  await expect(page).toHaveURL(new RegExp(`pick=${gTrend?.id}(&|$)`));
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(trendsPill).toContainText("autumn knitwear");
   await shot(page, "compare");
-  // A new comparison: the post is chosen, and the request is queued.
-  const compareButton = page.getByRole("button", { name: "Compare", exact: true });
-  await expect(compareButton).toBeDisabled();
-  await page
-    .getByRole("region", { name: "Post to compare" })
-    .getByText("Autumn knitwear drops Friday #autumn")
-    .click();
+  // Compare, inline: queued, and shown as a pending row.
   const queuedRequest = page.waitForResponse(
     (r) => r.url().endsWith("/api/comparisons") && r.request().method() === "POST",
   );
   await compareButton.click();
   expect((await queuedRequest).status()).toBe(202);
-  await expect(page.getByText("Scoring the post against them…")).toBeVisible();
-  // Removing a pick updates the URL.
-  await picks.getByRole("button", { name: "Remove #CosySeason" }).click();
-  await expect(page).toHaveURL(new RegExp(`pick=${gTrend?.id}(&|$)`));
+  await expect(comparisons.getByText("Scoring the post against them…")).toBeVisible();
+  // Cancel clears the flow; Begin comparison starts it again at the trends.
+  await flow.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).not.toHaveURL(/pick=|post=/);
+  await flow.getByRole("button", { name: "Begin comparison" }).click();
+  await expect(trendsPill).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(trendsPill).toHaveAttribute("aria-expanded", "false");
 
   // Not found: an unknown page, and a post that isn't this user's.
   await page.goto("/no-such-page");

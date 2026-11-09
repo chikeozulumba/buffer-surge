@@ -327,6 +327,8 @@ const trendsRoute = createRoute({
     source: z.string().max(40).optional().catch(undefined),
     /** Trend ids picked for Compare, comma-separated. */
     pick: z.string().max(400).optional().catch(undefined),
+    /** The post chosen for Compare. */
+    post: z.uuid().optional().catch(undefined),
   }),
   // Only the country changes what's loaded; the rest is view state.
   loaderDeps: ({ search }) => ({ country: search.country }),
@@ -357,12 +359,14 @@ const trendsRoute = createRoute({
               ...(next.picked
                 ? { pick: next.picked.length ? next.picked.join(",") : undefined }
                 : {}),
+              ...(next.post !== undefined ? { post: next.post ?? undefined } : {}),
             }),
             replace: !next.view,
             resetScroll: false,
           })
         }
         picked={picked}
+        postId={search.post ?? null}
         source={search.source ?? "all"}
         view={search.view ?? "trending"}
       />

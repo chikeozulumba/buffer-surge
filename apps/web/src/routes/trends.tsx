@@ -55,6 +55,7 @@ export function TrendsPage({
   view,
   source,
   picked,
+  postId,
   onChange,
 }: {
   data: TrendsResponse;
@@ -65,7 +66,14 @@ export function TrendsPage({
   source: string;
   /** Trend ids picked for Compare. */
   picked: readonly string[];
-  onChange: (next: { view?: TrendsView; source?: string; picked?: string[] }) => void;
+  /** The post chosen for Compare. */
+  postId: string | null;
+  onChange: (next: {
+    view?: TrendsView;
+    source?: string;
+    picked?: string[];
+    post?: string | null;
+  }) => void;
 }) {
   const navigate = useNavigate();
   const router = useRouter();
@@ -149,9 +157,20 @@ export function TrendsPage({
 
       {view === "compare" ? (
         <ComparePanel
-          onPickMore={() => onChange({ view: "trending" })}
-          onRemove={(id) => onChange({ picked: picked.filter((p) => p !== id) })}
+          countries={countries}
+          data={data}
+          onCountry={(country) =>
+            void navigate({
+              to: "/trends",
+              search: (prev) => ({ ...prev, country }),
+              replace: true,
+              resetScroll: false,
+            })
+          }
+          onPicked={(ids) => onChange({ picked: ids })}
+          onPost={(id) => onChange({ post: id })}
           picked={picked}
+          postId={postId}
         />
       ) : (
         <>

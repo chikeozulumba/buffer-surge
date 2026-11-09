@@ -10,8 +10,8 @@ import { alert, button, card, input } from "@surge/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BufferSignInButton } from "@/components/BufferSignIn";
-import { PostSummaryPanel } from "@/components/PostSummary";
-import { groupForecast, groupPosts, PostRow, rangeScale } from "@/components/posts";
+import { PostSummaryDialog } from "@/components/PostSummary";
+import { groupForecast, groupPosts, PostCard, rangeScale } from "@/components/posts";
 import { StateView } from "@/components/StateView";
 import { SyncButton } from "@/components/SyncButton";
 import { useTour } from "@/components/Tour";
@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 export type PostsSearch = {
   status?: PostStatusGroup | undefined;
   channel?: string | undefined;
-  /** The post shown in the summary panel (wide screens). */
+  /** The post whose summary is open in a modal. */
   post?: string | undefined;
 };
 
@@ -115,12 +115,21 @@ export function PostsPage({
   }
 
   const empty = EMPTY[search.status ?? "all"] ?? EMPTY.all;
-  // The summary panel shows the chosen post, else the first in the list.
-  // The same post on several channels shows as one row.
+  // The same post on several channels shows as one card.
   const groups = groupPosts(posts);
-  const selectedGroup = groups.find((g) => g.some((p) => p.id === search.post)) ?? groups[0] ?? [];
-  const selected = selectedGroup.find((p) => p.id === search.post) ?? selectedGroup[0];
-  // One scale for every range bar in the list.
+  // ?post=… opens that post's summary in a modal.
+  const openGroup = search.post
+    ? groups.find((g) => g.some((p) => p.id === search.post))
+    : undefined;
+  const open = openGroup?.find((p) => p.id === search.post);
+  const closeSummary = () =>
+    void navigate({
+      to: "/posts",
+      search: (prev: PostsSearch) => ({ ...prev, post: undefined }),
+      replace: true,
+      resetScroll: false,
+    });
+  // One scale for every range bar in the grid.
   const scale = rangeScale(groups.map((g) => ({ forecast: groupForecast(g) })));
   // The tour points at real rows, so it waits until there are some.
   useTour("posts", posts.length > 0);
@@ -201,21 +210,20 @@ export function PostsPage({
         {sync.status !== "reauth_required" && <SyncButton lastSucceededAt={sync.lastSucceededAt} />}
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-5 max-[1023px]:grid-cols-1">
-        <div className="min-w-0">
+      <div className="min-w-0">
+        {posts.length ? (
+          <ul
+            aria-label="Posts"
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-4"
+            data-tour="post-list"
+          >
+            {groups.map((g) => (
+              <PostCard group={g} key={g[0]?.id} scale={scale} />
+            ))}
+          </ul>
+        ) : (
           <div className={card({ flush: true })}>
-            {posts.length ? (
-              <ul aria-label="Posts" className="flex flex-col gap-0.5 p-2" data-tour="post-list">
-                {groups.map((g) => (
-                  <PostRow
-                    group={g}
-                    key={g[0]?.id}
-                    scale={scale}
-                    selectedId={selectedGroup === g ? selected?.id : undefined}
-                  />
-                ))}
-              </ul>
-            ) : sync.status === "reauth_required" ? (
+            {sync.status === "reauth_required" ? (
               <StateView
                 actions={<BufferSignInButton redirectTo="/posts" />}
                 art="reconnect"
@@ -253,30 +261,30 @@ export function PostsPage({
               </StateView>
             )}
           </div>
+        )}
 
-          {cursor && (
-            <div className="mt-5 flex justify-center">
-              <button
-                className={button({ variant: "secondary" })}
-                disabled={loadingMore}
-                onClick={loadMore}
-                type="button"
-              >
-                {loadingMore ? <Spinner /> : "Show more"}
-              </button>
-            </div>
-          )}
-        </div>
-        {selected && (
-          <div className="sticky top-6 max-[1023px]:hidden" data-tour="summary">
-            <PostSummaryPanel
-              channels={selectedGroup}
-              post={selected}
-              targetCountries={targetCountries}
-            />
+        {cursor && (
+          <div className="mt-5 flex justify-center">
+            <button
+              className={button({ variant: "secondary" })}
+              disabled={loadingMore}
+              onClick={loadMore}
+              type="button"
+            >
+              {loadingMore ? <Spinner /> : "Show more"}
+            </button>
           </div>
         )}
       </div>
+
+      {open && openGroup && (
+        <PostSummaryDialog
+          channels={openGroup}
+          onClose={closeSummary}
+          post={open}
+          targetCountries={targetCountries}
+        />
+      )}
     </>
   );
 }

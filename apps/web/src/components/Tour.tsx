@@ -27,22 +27,15 @@ export const TOURS: Record<TourId, Step[]> = {
       element: '[data-tour="post-list"]',
       title: "Your Buffer posts",
       description:
-        "Drafts, scheduled and sent posts from every channel you've connected, each with a 7-day forecast. Forecast only reads Buffer; it never changes a post.",
-      side: "right",
+        "Drafts, scheduled and sent posts from every channel you've connected. Open a card for its summary. Forecast only reads Buffer; it never changes a post.",
+      side: "top",
     },
     {
       element: '[data-tour="post-list"] [aria-label^="Forecast:"]',
-      title: "The forecast range",
+      title: "The 7-day forecast",
       description:
-        "The bar is the likely reach over the first 7 days: the dot is the most likely total, the band is the range it should land in about 8 times out of 10.",
+        "The big number is the most likely total for the first 7 days; the smaller one is the most it's likely to reach. The bar compares the range across your posts.",
       side: "bottom",
-    },
-    {
-      element: '[data-tour="summary"]',
-      title: "The selected post",
-      description:
-        "Its forecast, the channels it goes out on, and how well it fits what's trending in your countries right now.",
-      side: "left",
     },
     {
       element: '[data-tour="filters"]',

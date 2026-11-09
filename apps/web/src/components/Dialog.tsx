@@ -11,15 +11,21 @@ export function Dialog({
   onClose,
   title,
   description,
+  leading,
   children,
   footer,
+  closeOnBackdrop = false,
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
+  /** Before the title, e.g. an avatar. */
+  leading?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Close on a click outside the dialog (for views with nothing to lose). */
+  closeOnBackdrop?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -30,6 +36,7 @@ export function Dialog({
     if (!open && d.open) d.close();
   }, [open]);
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click mirrors Escape, which onCancel handles.
     <dialog
       aria-labelledby={titleId}
       className="m-auto w-[min(520px,calc(100vw-32px))] rounded-dialog bg-paper p-0 text-ink shadow-[0_24px_64px_-12px_rgb(15_23_42/0.35)] backdrop:bg-pitch/40 open:animate-menu-in motion-reduce:open:animate-none"
@@ -37,12 +44,17 @@ export function Dialog({
         e.preventDefault();
         onClose();
       }}
+      onClick={(e) => {
+        // The backdrop is the <dialog> itself; the content fills it edge to edge.
+        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
+      }}
       onClose={onClose}
       ref={ref}
     >
       {open && (
         <div className="flex flex-col gap-5 p-6">
           <div className="flex items-start gap-3">
+            {leading}
             <div className="min-w-0 flex-1">
               <h2 className="font-bold font-display text-xl text-pitch" id={titleId}>
                 {title}

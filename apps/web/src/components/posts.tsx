@@ -1,9 +1,7 @@
 import type { ChannelSummary, PostSummary } from "@surge/shared/posts";
 import { pill, type Tone } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { compact, metricName, postTime, postWhen, serviceName } from "@/lib/format";
-import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { MediaStack } from "./MediaStack";
 import { ServiceIcon } from "./ServiceIcon";
@@ -120,6 +118,35 @@ export function scalePosition(value: number, { lo, hi }: RangeScale): number {
   return Math.min(1, Math.max(0, (Math.log10(value + 1) - l) / (h - l)));
 }
 
+/** The likely range as a band on a shared scale, the median as a dot. */
+function RangeTrack({
+  forecast,
+  scale,
+  className,
+}: {
+  forecast: NonNullable<PostSummary["forecast"]>;
+  scale: RangeScale | null;
+  className?: string;
+}) {
+  // On its own (no shared scale), the band spans the track and the dot shows the skew.
+  const s = scale ?? { lo: forecast.p10, hi: forecast.p90 };
+  const at = (v: number) => scalePosition(v, s) * 100;
+  const a = at(forecast.p10);
+  const b = at(forecast.p90);
+  return (
+    <div className={cn("relative h-1.5 rounded-full bg-fill", className)}>
+      <span
+        className="absolute inset-y-0 rounded-full bg-chart-forecast/35"
+        style={{ left: `${a}%`, width: `${Math.max(b - a, 2)}%` }}
+      />
+      <span
+        className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-forecast ring-2 ring-paper"
+        style={{ left: `${at(forecast.p50)}%` }}
+      />
+    </div>
+  );
+}
+
 /** The post's day-7 forecast: the median, and its likely range as a bar on the list's scale. */
 export function RangeBar({
   forecast,
@@ -128,9 +155,6 @@ export function RangeBar({
   forecast: NonNullable<PostSummary["forecast"]>;
   scale: RangeScale;
 }) {
-  const a = scalePosition(forecast.p10, scale) * 100;
-  const b = scalePosition(forecast.p90, scale) * 100;
-  const m = scalePosition(forecast.p50, scale) * 100;
   return (
     <div
       aria-label={`Forecast: about ${compact(forecast.p50)} ${metricName(forecast.metric)} in 7 days, likely ${compact(forecast.p10)} to ${compact(forecast.p90)}`}
@@ -140,21 +164,41 @@ export function RangeBar({
         <span className="font-bold text-base text-pitch tabular-nums">{compact(forecast.p50)}</span>
         {metricName(forecast.metric)}
       </p>
-      <div className="relative mt-1.5 h-1.5 rounded-full bg-fill">
-        <span
-          className="absolute inset-y-0 rounded-full bg-chart-forecast/35"
-          style={{ left: `${a}%`, width: `${Math.max(b - a, 2)}%` }}
-        />
-        <span
-          className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-forecast ring-2 ring-paper"
-          style={{ left: `${m}%` }}
-        />
-      </div>
+      <RangeTrack className="mt-1.5" forecast={forecast} scale={scale} />
     </div>
   );
 }
 
-function ForecastCell({
+/**
+ * The post's 7-day forecast on a card: the most likely total, big, over the
+ * most it's likely to reach, small ("900 / 1.4k"), with the range as a bar on
+ * the grid's shared scale.
+ */
+export function ForecastFigure({
+  forecast,
+  scale,
+}: {
+  forecast: NonNullable<PostSummary["forecast"]>;
+  scale: RangeScale | null;
+}) {
+  return (
+    <div
+      aria-label={`Forecast: about ${compact(forecast.p50)} ${metricName(forecast.metric)} in 7 days, up to ${compact(forecast.p90)}`}
+      role="img"
+    >
+      <p className="flex items-baseline font-display text-pitch tabular-nums leading-none">
+        <span className="font-bold text-[28px] tracking-tight">{compact(forecast.p50)}</span>
+        <span className="ml-1 font-semibold text-base text-ink-3">/{compact(forecast.p90)}</span>
+      </p>
+      <p className="mt-1.5 text-ink-3 text-xs">
+        {metricName(forecast.metric)} in 7 days, most likely / up to
+      </p>
+      <RangeTrack className="mt-2.5" forecast={forecast} scale={scale} />
+    </div>
+  );
+}
+
+function CardForecast({
   group,
   scale,
 }: {
@@ -163,169 +207,103 @@ function ForecastCell({
 }) {
   const forecast = groupForecast(group);
   const post = group[0];
-  if (forecast && scale) {
+  if (forecast) {
     return (
       <>
-        <RangeBar forecast={forecast} scale={scale} />
+        <ForecastFigure forecast={forecast} scale={scale} />
         {group.length > 1 && (
-          <p className="mt-1 text-ink-3 text-xs">across {group.length} channels</p>
+          <p className="mt-1.5 text-ink-3 text-xs">across {group.length} channels</p>
         )}
       </>
     );
   }
   const live = post?.statusGroup === "draft" || post?.statusGroup === "scheduled";
-  return <p className="text-ink-3 text-xs">{live ? "Forecasting…" : "No forecast"}</p>;
+  return <p className="text-ink-3 text-sm">{live ? "Forecasting…" : "No forecast"}</p>;
 }
 
-/** Overlapping avatars for a multi-channel post (platforms are named in the meta line). */
+/** Overlapping avatars for a multi-channel post. */
 function AvatarStack({ group }: { group: readonly PostSummary[] }) {
   const shown = group.slice(0, 3);
   return (
-    <span className="flex min-w-9 flex-none flex-col items-start pt-1">
-      <span className="flex">
-        {shown.map((p, i) => (
-          <span
-            className={cn("rounded-full shadow-[0_0_0_2px_var(--color-paper)]", i > 0 && "-ml-2.5")}
-            key={p.id}
-          >
-            <ChannelAvatar channel={p.channel} size={28} />
-          </span>
-        ))}
-      </span>
-      {group.length > 3 && <span className="mt-1 text-ink-3 text-xs">+{group.length - 3}</span>}
+    <span className="flex flex-none">
+      {shown.map((p, i) => (
+        <span
+          className={cn("rounded-full shadow-[0_0_0_2px_var(--color-paper)]", i > 0 && "-ml-2.5")}
+          key={p.id}
+        >
+          <ChannelAvatar channel={p.channel} size={28} />
+        </span>
+      ))}
     </span>
   );
 }
 
 /** Each channel with its platform icon: "[ig] ada.studio  [in] Ada Studio". */
 function ChannelList({ group }: { group: readonly PostSummary[] }) {
-  const shown = group.slice(0, 3);
+  const shown = group.slice(0, 2);
   return (
     <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
       {shown.map((p) => (
-        <span className="inline-flex min-w-0 items-center gap-1 text-ink-2" key={p.id}>
+        <span className="inline-flex min-w-0 items-center gap-1" key={p.id}>
           <span className="text-ink-3" title={serviceName(p.service)}>
             <ServiceIcon service={p.service} size={12} />
           </span>
           <span className="truncate">{channelLabel(p.channel)}</span>
         </span>
       ))}
-      {group.length > 3 && <span className="text-ink-3">+{group.length - 3} more</span>}
+      {group.length > 2 && <span className="text-ink-3">+{group.length - 2} more</span>}
     </span>
   );
 }
 
 /**
- * One post in the list: a single post, or the same post on several channels.
- * On wide screens the row selects it for the summary panel; on narrow ones it
- * opens the post's page. Selection and hover are fills, not borders.
+ * One post in the grid: a single post, or the same post on several channels.
+ * The whole card opens the post's summary (?post=…); the media stack sits
+ * above the card's link so it stays its own button. Hover is a fill, not a border.
  */
-export function PostRow({
+export function PostCard({
   group,
-  selectedId,
   scale = null,
 }: {
   group: readonly PostSummary[];
-  selectedId?: string | undefined;
   scale?: RangeScale | null;
 }) {
-  const selectedPost = group.find((p) => p.id === selectedId);
-  const post = selectedPost ?? group[0];
+  const post = group[0];
   if (!post) return null;
   const multi = group.length > 1;
   const when = postWhen(post);
   const sameStatus = group.every((p) => p.status === post.status);
-  const status = sameStatus ? <StatusPill status={post.status} /> : <StatusPill status="mixed" />;
   return (
-    // The fill (hover, selected) is on the item, so the media below the link shares it.
-    <li
-      className={cn(
-        "group rounded-tile transition-colors has-[a:hover]:bg-fill/70",
-        selectedPost && "bg-highlight has-[a:hover]:bg-highlight",
-      )}
-    >
-      <PostLink
-        className="grid grid-cols-[auto_minmax(0,1fr)_150px_150px] items-start gap-x-4 rounded-tile px-4 py-3.5 text-ink no-underline hover:no-underline max-[760px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[640px]:grid-cols-[auto_minmax(0,1fr)]"
-        id={post.id}
-        selected={!!selectedPost}
-      >
+    <li className="group relative flex flex-col gap-3 rounded-card border border-line bg-paper p-4 transition-colors has-[a:hover]:bg-fill/60 has-[a:focus-visible]:shadow-[var(--shadow-focus)]">
+      <div className="flex items-center gap-3">
         {multi ? <AvatarStack group={group} /> : <ChannelAvatar badge channel={post.channel} />}
-        <div className="min-w-0">
-          <p className="line-clamp-2 whitespace-pre-line break-words text-base">
-            {post.text.trim() || <span className="text-ink-3">No text</span>}
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="truncate font-semibold">
+            {multi ? <ChannelList group={group} /> : channelLabel(post.channel)}
           </p>
-          <p className="mt-1 flex min-w-0 gap-3 text-sm">
-            {multi ? (
-              <ChannelList group={group} />
-            ) : (
-              <span className="truncate text-ink-2">{channelLabel(post.channel)}</span>
-            )}
-          </p>
-          {/* Narrow: the forecast moves under the text. */}
-          <div className="mt-2.5 hidden max-w-[220px] max-[760px]:block">
-            <ForecastCell group={group} scale={scale} />
-          </div>
-          {/* Phones: status and time too. */}
-          <div className="mt-2 hidden items-center gap-2 text-ink-2 text-sm max-[640px]:flex">
-            {status}
-            <span>
-              {when.label} {postTime(when.at)}
-            </span>
-          </div>
-        </div>
-        <div className="pt-0.5 max-[760px]:hidden">
-          <ForecastCell group={group} scale={scale} />
-        </div>
-        <div className="flex flex-col items-end gap-1.5 max-[640px]:hidden">
-          {status}
-          <span className="whitespace-nowrap text-ink-2 text-sm tabular-nums">
+          <p className="truncate text-ink-3 text-xs tabular-nums">
             {when.label} {postTime(when.at)}
-          </span>
+          </p>
         </div>
-      </PostLink>
-      {/* Outside the link: the stack is its own button. Lined up with the text column. */}
+        <StatusPill status={sameStatus ? post.status : "mixed"} />
+      </div>
+      <Link
+        className="line-clamp-3 whitespace-pre-line break-words text-ink text-sm no-underline outline-none after:absolute after:inset-0 after:rounded-card hover:no-underline"
+        replace={false}
+        resetScroll={false}
+        search={(prev: Record<string, unknown>) => ({ ...prev, post: post.id })}
+        to="/posts"
+      >
+        {post.text.trim() || <span className="text-ink-3">No text</span>}
+      </Link>
       {post.media.length > 0 && (
-        <div className="-mt-1.5 pr-4 pb-3.5 pl-[68px]">
+        <div className="relative z-10 self-start">
           <MediaStack media={post.media} total={post.assetCount} />
         </div>
       )}
+      <div className="mt-auto pt-1">
+        <CardForecast group={group} scale={scale} />
+      </div>
     </li>
-  );
-}
-
-/**
- * Wide screens: select the post for the summary panel (?post=…, same page).
- * Narrow screens, where there's no panel: open the post's page.
- */
-function PostLink({
-  id,
-  selected,
-  className,
-  children,
-}: {
-  id: string;
-  selected: boolean;
-  className: string;
-  children: ReactNode;
-}) {
-  const wide = useMediaQuery("(min-width: 1024px)");
-  if (!wide) {
-    return (
-      <Link className={className} params={{ id }} to="/posts/$id">
-        {children}
-      </Link>
-    );
-  }
-  return (
-    <Link
-      aria-current={selected ? "true" : undefined}
-      className={className}
-      replace
-      resetScroll={false}
-      search={(prev: Record<string, unknown>) => ({ ...prev, post: id })}
-      to="/posts"
-    >
-      {children}
-    </Link>
   );
 }

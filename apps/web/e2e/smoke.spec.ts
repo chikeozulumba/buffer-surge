@@ -308,7 +308,7 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   expect(prefs?.targetCountries).toEqual(["GB", "NG"]);
   const postId = await seedForecast(user?.id ?? "");
 
-  // Posts: the list on the left, the selected post's summary on the right.
+  // Posts: a grid of cards; a card opens the post's summary in a modal.
   await page.reload();
   // First visit with posts: the onboarding tour starts on its own.
   const popover = page.locator(".driver-popover.forecast-tour");
@@ -317,7 +317,7 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(popover.getByText(/^1 of \d$/)).toBeVisible();
   await shot(page, "tour-posts");
   await popover.getByRole("button", { name: "Next" }).click();
-  await expect(popover.getByText("The forecast range")).toBeVisible();
+  await expect(popover.getByText("The 7-day forecast")).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";
   });
@@ -336,10 +336,24 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
       return p?.toursSeen;
     })
     .toEqual(["posts"]);
-  const summary = page.getByRole("complementary", { name: "Post summary" });
+  // The card: the most likely 7-day total, big, over the most it's likely to reach.
+  const card = page.getByRole("listitem").filter({ hasText: "Autumn knitwear" });
+  await expect(card.getByRole("img", { name: /^Forecast: about 3\.2K/ })).toBeVisible();
+  await card.getByRole("link").click();
+  const summaryDialog = page.getByRole("dialog", { name: "smoke.studio" });
+  const summary = summaryDialog.getByRole("region", { name: "Post summary" });
   await expect(summary.getByText("3.2k")).toBeVisible();
   await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
   await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
+  await shot(page, "post-summary");
+  // The way into the full forecast is at the bottom of the modal.
+  await expect(summaryDialog.getByRole("link", { name: "Open full forecast" })).toHaveAttribute(
+    "href",
+    `/posts/${postId}`,
+  );
+  await summaryDialog.getByRole("button", { name: "Close" }).click();
+  await expect(summaryDialog).toBeHidden();
+  await expect(page).not.toHaveURL(/post=/);
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   // Not clicked here: it would queue a real buffer-sync job with the fixture tokens.
   await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
@@ -355,9 +369,11 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
     "aria-expanded",
     "true",
   );
+  await shot(page, "posts");
   await tour.getByRole("link").click();
   await expect(page.getByRole("navigation", { name: "Channels for this post" })).toBeVisible();
-  await shot(page, "posts");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";
   });

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -7,6 +8,7 @@ import {
   instagramAudience,
   instagramAuthorizeUrl,
   instagramExchangeCode,
+  parseSignedRequest,
   toShares,
   YOUTUBE_CHANNELS_URL,
   YOUTUBE_SCOPES,
@@ -377,5 +379,39 @@ describe("audience insights", () => {
     expect(err).toBeInstanceOf(AudienceError);
     expect((err as AudienceError).reauth).toBe(true);
     expect(toShares(new Map())).toEqual([]);
+  });
+});
+
+describe("Meta signed requests", () => {
+  const sign = (payload: object, secret: string) => {
+    const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    const sig = createHmac("sha256", secret).update(body).digest("base64url");
+    return `${sig}.${body}`;
+  };
+
+  it("reads the user from a request signed with the app secret", () => {
+    const req = sign(
+      { algorithm: "HMAC-SHA256", issued_at: 1794211200, user_id: "17841400000000000" },
+      "s3cret",
+    );
+    expect(parseSignedRequest(req, "s3cret")).toEqual({
+      userId: "17841400000000000",
+      issuedAt: 1794211200,
+    });
+  });
+
+  it("rejects other secrets, tampering, other algorithms and junk", () => {
+    const req = sign({ algorithm: "HMAC-SHA256", user_id: "1" }, "s3cret");
+    expect(parseSignedRequest(req, "other")).toBeNull();
+    const [sig] = req.split(".");
+    const forged = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: "2" })).toString(
+      "base64url",
+    );
+    expect(parseSignedRequest(`${sig}.${forged}`, "s3cret")).toBeNull();
+    expect(
+      parseSignedRequest(sign({ algorithm: "none", user_id: "1" }, "s3cret"), "s3cret"),
+    ).toBeNull();
+    expect(parseSignedRequest("not-a-signed-request", "s3cret")).toBeNull();
+    expect(parseSignedRequest("a.b.c", "s3cret")).toBeNull();
   });
 });

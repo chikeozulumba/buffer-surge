@@ -147,6 +147,8 @@ export function integrationRoutes(
       const enc = (v: string) => symmetricEncrypt({ key: secret, data: v });
       const values = {
         externalId: profile.id,
+        scopedUserId:
+          "userId" in tokens && typeof tokens.userId === "string" ? tokens.userId : null,
         accountName: profile.name,
         accessToken: await enc(tokens.accessToken),
         refreshToken: tokens.refreshToken ? await enc(tokens.refreshToken) : null,

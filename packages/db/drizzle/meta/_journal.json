@@ -113,6 +113,13 @@
       "when": 1794221987349,
       "tag": "0015_benchmarks",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794226223299,
+      "tag": "0016_data_deletion",
+      "breakpoints": true
     }
   ]
 }

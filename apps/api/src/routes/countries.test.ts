@@ -134,9 +134,12 @@ describe("country view", () => {
       fit: 0.4,
       term: "knitwear",
       localTime: { label: "Tue 14:00", waking: true },
-      xTrends: false,
       analysis: null,
     });
+    // X doesn't publish trends for Sierra Leone (a real X poll may have run for Nigeria).
+    expect(countryViewResponse.parse(await (await view(ids.scheduled, "SL")).json()).xTrends).toBe(
+      false,
+    );
     const keys = body.facts.map((f) => f.key);
     expect(keys).toContain("population");
     expect(keys).toContain("internetPct");

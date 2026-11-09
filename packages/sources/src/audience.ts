@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 // Audience insights, read-only, with each user's own OAuth grant.
@@ -456,3 +457,42 @@ export async function youtubeAudience(
     genders: toShares(genders),
   };
 }
+
+// ── Meta signed requests (deauthorize and data deletion callbacks) ────
+
+/**
+ * Verify and read a Meta `signed_request` ("<signature>.<payload>", both
+ * base64url): the signature is HMAC-SHA256 of the payload with the app
+ * secret. Returns the user id it names, or null if it doesn't verify.
+ * https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback
+ */
+export function parseSignedRequest(
+  signedRequest: string,
+  appSecret: string,
+): { userId: string; issuedAt: number | null } | null {
+  const [sig, payload, extra] = signedRequest.split(".");
+  if (!sig || !payload || extra !== undefined) return null;
+  const expected = createHmac("sha256", appSecret).update(payload).digest();
+  let given: Buffer;
+  try {
+    given = Buffer.from(sig, "base64url");
+  } catch {
+    return null;
+  }
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  const r = signedPayload.safeParse(data);
+  if (!r.success || r.data.algorithm.toUpperCase() !== "HMAC-SHA256") return null;
+  return { userId: String(r.data.user_id), issuedAt: r.data.issued_at ?? null };
+}
+
+const signedPayload = z.object({
+  algorithm: z.string(),
+  user_id: z.union([z.string().min(1), z.number()]),
+  issued_at: z.number().optional(),
+});

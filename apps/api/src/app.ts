@@ -9,6 +9,7 @@ import { countryRoutes } from "./routes/countries.ts";
 import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { integrationRoutes } from "./routes/integrations.ts";
+import { metaCallbackRoutes } from "./routes/meta-callbacks.ts";
 import { postsRoutes } from "./routes/posts.ts";
 import { preferencesRoutes, type RefreshForecasts } from "./routes/preferences.ts";
 import { type ForecastJobState, type RequestForecast, requestRoutes } from "./routes/requests.ts";
@@ -64,6 +65,15 @@ export function createApp({
   app.get("/health", (c) => c.json({ ok: true }));
 
   app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw));
+
+  // Meta's deauthorize and data deletion callbacks: signed by Meta, so no session.
+  const instagram = integrations?.apps.instagram;
+  if (integrations && instagram) {
+    app.route(
+      "/",
+      metaCallbackRoutes(db, { appSecret: instagram.clientSecret, baseUrl: integrations.baseUrl }),
+    );
+  }
 
   // Every other /api/* route requires a session; handlers scope queries to c.var.user.id.
   app.use("*", async (c, next) => {

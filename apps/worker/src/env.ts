@@ -11,6 +11,8 @@ export const envSchema = z.object({
   BUFFER_CLIENT_SECRET: z.string().min(1),
   // Paid keyword-interest vendor. Unset: the fake vendor's sample data.
   TRENDS_VENDOR_API_KEY: z.string().optional(),
+  // X API app Bearer token (paid, billed per read). Unset: no X trends.
+  X_BEARER_TOKEN: z.string().min(1).optional(),
   // Nightly pg_dump target (a volume). Unset: no backups (local dev, tests).
   BACKUP_DIR: z.string().optional(),
 });

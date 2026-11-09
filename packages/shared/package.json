@@ -10,7 +10,9 @@
     "./forecasts": "./src/forecasts.ts",
     "./exports": "./src/exports.ts",
     "./preferences": "./src/preferences.ts",
-    "./countries": "./src/countries.ts"
+    "./countries": "./src/countries.ts",
+    "./country-analysis": "./src/country-analysis.ts",
+    "./country-facts": "./src/country-facts.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

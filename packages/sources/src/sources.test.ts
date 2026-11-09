@@ -7,6 +7,7 @@ import {
   TrendsFeedError,
 } from "./google-trends-rss.ts";
 import { createFakeTrendVendor, normalizeTerm } from "./trend-vendor.ts";
+import { fetchXTrends, parseXTrends, X_TRENDS_URL, XTrendsError } from "./x-trends.ts";
 
 // Recorded from the live feed (geo=US) on 2026-11-03.
 const fixture = () => readFile(new URL("./fixtures/trending-now-us.xml", import.meta.url), "utf8");
@@ -104,5 +105,39 @@ describe("fake trend vendor", () => {
 
   it("normalizes terms", () => {
     expect(normalizeTerm("  Green  Bay\tPackers ")).toBe("green bay packers");
+  });
+});
+
+describe("X trends", () => {
+  // Shaped from X's API reference (no live key in tests); one entry is invalid on purpose.
+  const body = async () =>
+    JSON.parse(await readFile(new URL("./fixtures/x-trends-ng.json", import.meta.url), "utf8"));
+
+  it("parses trends, keeping post counts and dropping invalid entries", async () => {
+    expect(parseXTrends(await body())).toEqual([
+      { name: "#AutumnKnitwear", postCount: 18200 },
+      { name: "Super Eagles", postCount: 96400 },
+      { name: "Lagos traffic", postCount: null },
+      { name: "Fuel price", postCount: 41250 },
+    ]);
+  });
+
+  it("calls the WOEID endpoint with the bearer token and asks for both fields", async () => {
+    const f = vi.fn(async () => Response.json(await body()));
+    const trends = await fetchXTrends(23424908, { bearerToken: "tok", max: 80, fetch: f });
+    expect(trends).toHaveLength(4);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      `${X_TRENDS_URL}/23424908?max_trends=50&trend.fields=trend_name%2Ctweet_count`,
+    );
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer tok");
+  });
+
+  it("reports errors without the token", async () => {
+    const f = vi.fn(async () => Response.json({ title: "Unauthorized" }, { status: 401 }));
+    const err = await fetchXTrends(1, { bearerToken: "secret-token", fetch: f }).catch((e) => e);
+    expect(err).toBeInstanceOf(XTrendsError);
+    expect(err.message).toBe("X trends responded 401: Unauthorized");
+    expect(err.message).not.toContain("secret-token");
   });
 });

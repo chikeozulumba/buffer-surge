@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { postTime, postWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { CountryAnalysis } from "./CountryAnalysis";
 import { Dialog } from "./Dialog";
 import { ChannelAvatar, ForecastFigure, StatusPill } from "./posts";
 import { ServiceIcon } from "./ServiceIcon";
@@ -128,6 +129,16 @@ export function PostSummaryDialog({
   onClose: () => void;
 }) {
   const { data, failed } = usePostForecast(post.id);
+  // A country opened from the trend-fit grid: its analysis replaces the summary.
+  const [country, setCountry] = useState<CountryCode | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different post starts on its summary
+  useEffect(() => setCountry(null), [post.id]);
+  const backToSummary = () => {
+    const code = country;
+    setCountry(null);
+    // Focus returns to the country the user came from.
+    requestAnimationFrame(() => document.getElementById(`fit-${code}`)?.focus());
+  };
   const forecast = data?.forecast ?? null;
   const when = postWhen(post);
   const d7 = forecast?.days.at(-1);
@@ -157,79 +168,94 @@ export function PostSummaryDialog({
       open
       title={post.channel.displayName || post.channel.name}
     >
-      <section aria-label="Post summary" className="flex flex-col gap-5">
-        {channels.length > 1 && (
-          <nav aria-label="Channels for this post" className="flex flex-wrap gap-1.5">
-            {channels.map((c) => (
-              <Link
-                aria-current={c.id === post.id ? "true" : undefined}
-                className="inline-flex items-center gap-1.5 rounded-full bg-fill px-2.5 py-1 text-ink-2 text-xs no-underline hover:bg-fill-hover hover:no-underline aria-[current=true]:bg-highlight aria-[current=true]:font-semibold aria-[current=true]:text-pitch"
-                key={c.id}
-                replace
-                resetScroll={false}
-                search={(prev: Record<string, unknown>) => ({ ...prev, post: c.id })}
-                to="/posts"
-              >
-                <ServiceIcon service={c.service} size={12} />
-                {c.channel.displayName || c.channel.name}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <p className="line-clamp-6 whitespace-pre-line break-words text-sm">
-          {post.text.trim() || <span className="text-ink-3">No text</span>}
-        </p>
-
-        <section className="rounded-tile bg-fill px-4 py-3.5">
-          <h3 className={cn(cardTitle, "mb-2 text-base")}>7-day forecast</h3>
-          {failed ? (
-            <p className="text-ink-3 text-sm">Couldn't load the forecast.</p>
-          ) : !data ? (
-            <Spinner />
-          ) : forecast && d7 ? (
-            <ForecastFigure
-              forecast={{ p10: d7.p10, p50: d7.p50, p90: d7.p90, metric: forecast.targetMetric }}
-              scale={null}
-            />
-          ) : (
-            <p className="text-ink-3 text-sm">
-              {data.pending ? "Forecast on its way." : "No forecast for this post."}
-            </p>
+      {country ? (
+        <CountryAnalysis country={country} onBack={backToSummary} postId={post.id} />
+      ) : (
+        <section aria-label="Post summary" className="flex flex-col gap-5">
+          {channels.length > 1 && (
+            <nav aria-label="Channels for this post" className="flex flex-wrap gap-1.5">
+              {channels.map((c) => (
+                <Link
+                  aria-current={c.id === post.id ? "true" : undefined}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-fill px-2.5 py-1 text-ink-2 text-xs no-underline hover:bg-fill-hover hover:no-underline aria-[current=true]:bg-highlight aria-[current=true]:font-semibold aria-[current=true]:text-pitch"
+                  key={c.id}
+                  replace
+                  resetScroll={false}
+                  search={(prev: Record<string, unknown>) => ({ ...prev, post: c.id })}
+                  to="/posts"
+                >
+                  <ServiceIcon service={c.service} size={12} />
+                  {c.channel.displayName || c.channel.name}
+                </Link>
+              ))}
+            </nav>
           )}
-        </section>
-
-        <section>
-          <h3 className={cn(cardTitle, "mb-1 text-base")}>Trend fit by country</h3>
-          <p className="mb-3 text-ink-3 text-xs">
-            How closely this post matches what's trending in each of your countries right now.
-            Buffer doesn't report results by country.
+          <p className="line-clamp-6 whitespace-pre-line break-words text-sm">
+            {post.text.trim() || <span className="text-ink-3">No text</span>}
           </p>
-          {forecast && !hasScores && <UpdateForecast postId={post.id} />}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-2 gap-y-4">
-            {targetCountries.map((code) => {
-              const s = scores.get(code);
-              const name = countryName(code);
-              return (
-                <li className="flex flex-col items-center text-center" key={code}>
-                  <FitDoughnut fit={forecast && s ? s.fit : null} label={name} />
-                  <span className="mt-1 font-semibold text-sm">{name}</span>
-                  <span className="line-clamp-2 text-ink-3 text-xs">
-                    {!forecast
-                      ? "Waiting for a forecast"
-                      : !hasScores
-                        ? "Not in this forecast"
-                        : s?.term
-                          ? `“${s.term}”`
-                          : s
-                            ? "No matching trend"
-                            : "No trends yet"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+
+          <section className="rounded-tile bg-fill px-4 py-3.5">
+            <h3 className={cn(cardTitle, "mb-2 text-base")}>7-day forecast</h3>
+            {failed ? (
+              <p className="text-ink-3 text-sm">Couldn't load the forecast.</p>
+            ) : !data ? (
+              <Spinner />
+            ) : forecast && d7 ? (
+              <ForecastFigure
+                forecast={{ p10: d7.p10, p50: d7.p50, p90: d7.p90, metric: forecast.targetMetric }}
+                scale={null}
+              />
+            ) : (
+              <p className="text-ink-3 text-sm">
+                {data.pending ? "Forecast on its way." : "No forecast for this post."}
+              </p>
+            )}
+          </section>
+
+          <section>
+            <h3 className={cn(cardTitle, "mb-1 text-base")}>Trend fit by country</h3>
+            <p className="mb-3 text-ink-3 text-xs">
+              How closely this post matches what's trending in each of your countries right now.
+              Open a country for trends, timing and context there.
+            </p>
+            {forecast && !hasScores && <UpdateForecast postId={post.id} />}
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-2 gap-y-4">
+              {targetCountries.map((code) => {
+                const s = scores.get(code);
+                const name = countryName(code);
+                return (
+                  <li key={code}>
+                    <button
+                      aria-label={`${name}: see how this post could land there`}
+                      className="flex w-full flex-col items-center rounded-tile px-2 py-2.5 text-center transition-colors hover:bg-fill focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none"
+                      id={`fit-${code}`}
+                      onClick={() => setCountry(code)}
+                      type="button"
+                    >
+                      <FitDoughnut fit={forecast && s ? s.fit : null} label={name} />
+                      <span className="mt-1 font-semibold text-sm">{name}</span>
+                      <span className="line-clamp-2 text-ink-3 text-xs">
+                        {!forecast
+                          ? "Waiting for a forecast"
+                          : !hasScores
+                            ? "Not in this forecast"
+                            : s?.term
+                              ? `“${s.term}”`
+                              : s
+                                ? "No matching trend"
+                                : "No trends yet"}
+                      </span>
+                      <span className="mt-1.5 font-semibold text-primary text-xs">
+                        See analysis
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         </section>
-      </section>
+      )}
     </Dialog>
   );
 }

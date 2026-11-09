@@ -85,6 +85,13 @@
       "when": 1794022013504,
       "tag": "0011_tours_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794215434220,
+      "tag": "0012_country_analyses",
+      "breakpoints": true
     }
   ]
 }

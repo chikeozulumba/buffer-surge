@@ -34,9 +34,11 @@ import {
   reconcileBufferSync,
   reconcileTraining,
   reconcileTrends,
+  reconcileXTrends,
 } from "./schedule.ts";
 import { syncDecision } from "./sync-cadence.ts";
 import { keywordInterestJob, pollTrendingNow } from "./trends.ts";
+import { pollXTrends } from "./x-trends.ts";
 
 const env = loadEnv();
 
@@ -145,6 +147,24 @@ trendsKeyword.on("failed", (job, err) => {
   reportFinal(QUEUES.trendsKeyword, job, err);
 });
 
+// X trends: only with X_BEARER_TOKEN (paid API). Polled every 3 hours per
+// targeted country X supports; one request at a time.
+const xTrendsQueue = new Queue<TrendsRssPayload>(QUEUES.xTrends, { connection });
+const xToken = env.X_BEARER_TOKEN;
+const xTrends = xToken
+  ? new Worker<TrendsRssPayload>(
+      QUEUES.xTrends,
+      async (job) =>
+        pollXTrends({ db, bearerToken: xToken }, trendsRssPayload.parse(job.data).country),
+      { connection, concurrency: 1 },
+    )
+  : null;
+xTrends?.on("completed", (job, r) => console.log(`x-trends ${job.data.country}: ${r.items}`));
+xTrends?.on("failed", (job, err) => {
+  console.error(`x-trends ${job?.data.country ?? "?"} failed: ${err.message}`);
+  reportFinal(QUEUES.xTrends, job, err);
+});
+
 // ── Database backups ─────────────────────────────────────────────────
 // Nightly pg_dump to the backup volume (BACKUP_DIR); off when it isn't set.
 const backupQueue = new Queue<Record<string, never>>(QUEUES.dbBackup, { connection });
@@ -171,6 +191,17 @@ async function reconcile() {
     console.error("trends reconcile failed", err);
   }
   try {
+    if (xToken) await reconcileXTrends(db, xTrendsQueue);
+    else {
+      // Token removed: stop scheduling polls nothing would run.
+      for (const sch of await xTrendsQueue.getJobSchedulers()) {
+        await xTrendsQueue.removeJobScheduler(sch.key);
+      }
+    }
+  } catch (err) {
+    console.error("x-trends reconcile failed", err);
+  }
+  try {
     await reconcileTraining(trainQueue);
   } catch (err) {
     console.error("training schedule failed", err);
@@ -189,7 +220,15 @@ async function reconcile() {
 let lastCounts = "";
 async function logQueueCounts() {
   try {
-    const queues = [syncQueue, forecastQueue, metricQueue, trendsRssQueue, trainQueue, backupQueue];
+    const queues = [
+      syncQueue,
+      forecastQueue,
+      metricQueue,
+      trendsRssQueue,
+      xTrendsQueue,
+      trainQueue,
+      backupQueue,
+    ];
     const parts = await Promise.all(
       queues.map(async (q) => {
         const c = await q.getJobCounts("wait", "active", "delayed", "completed", "failed");
@@ -228,6 +267,8 @@ const closables: { close: () => Promise<void> }[] = [
   forecastQueue,
   metricQueue,
   trendsRssQueue,
+  xTrendsQueue,
+  ...(xTrends ? [xTrends] : []),
   trainQueue,
 ];
 

@@ -83,6 +83,16 @@ Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including sin
 
 Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending-now-us.xml`), served by MSW.
 
+### X trends (`x-trends`)
+
+- **Source:** X API v2 `GET /2/trends/by/woeid/:woeid` (`packages/sources/src/x-trends.ts`), with an app Bearer token (`X_BEARER_TOKEN` on the worker). Off without it: no schedulers, no requests.
+- **Countries:** the users' target countries that X publishes trends for (`X_WOEIDS` in `packages/shared/src/trends.ts`, about 60).
+- **Polling:** every 3 hours per country (`x-trends-XX`), 30 trends each, one request at a time. X bills per trend read, so this keeps it to about 240 reads a day per country.
+- **Storage:** beside Google's in `trends` (`source = "x"`, post count in `approx_traffic`, live for 4 h after the last poll that saw it) and `trend_series`. X doesn't say when a trend started, so its first sighting stands in.
+- **Forecasts:** X is a forecast source like Google Trends and channel history, on by default. A forecast lists X as used only when there were live X trends to match.
+
+The X fixture (`packages/sources/src/fixtures/x-trends-ng.json`) is shaped from X's API reference; there was no key to record a live response.
+
 ## Forecasts (`services/ml`, queues `forecast` and `train`)
 
 The Python service forecasts each post's cumulative target metric (`impressions`, else `views`, else `reach`, whichever the channel reports) for days 0–7 as P10/P50/P90. It writes one `forecasts` row per run.
@@ -139,6 +149,16 @@ On an unsent post with a forecast, **Suggest captions** queues a `forecast` job 
 - **Scoring:** every caption, the original included, goes through embedding → trend fit in the user's countries → sensitive and trend flags → features. The score is the LightGBM day-7 median when the channel has a model; before that, a mild built-in estimate of typical content effects (the baselines ignore text), which the page says. A rewrite's lift is applied to the default forecast's day-7 P10/P50/P90. Rewrites forecast to do worse are dropped, unless they steer clear of a sensitive moment. Each comes with what changed ("5 hashtags instead of 9").
 - **Using one:** Surge never edits posts, so **Copy caption** puts it on the clipboard to paste into Buffer; the forecast updates after the change syncs.
 - **Cost:** live mode makes one Haiku call per request plus a Jev flags call for each caption scored (up to four), so requests are capped at 20 per user per day.
+
+## Country analysis (release 2)
+
+In a post's summary on `/posts`, each target country under **Trend fit by country** opens its own analysis in the same modal.
+
+- **What's shown:** the trend fit; when the post goes out there (local time across the country's time zones, and whether that's night-time anywhere); a note on how it could land, as factors (trends, timing, demographics, socio-economic, politics, culture), each marked helps, hurts or watch; the country's live trends from Google and X, closest to the post first; and public facts about the country.
+- **Country facts:** World Bank World Development Indicators (CC BY 4.0): population, share of women, age bands, urbanisation, internet use, GDP per person, unemployment, youth unemployment and the Gini index, each with its year. They're a snapshot in `packages/shared/src/country-facts.data.ts`; refresh it about once a year with `node packages/shared/scripts/country-facts.ts`. They describe the country, not the post's audience: Buffer doesn't report results by country or demographic, and the page says so.
+- **The analysis:** opening a country without one queues a `forecast` job with `reason: "country"` (`POST /api/posts/:id/countries/:code`, followed at `…/requests/:jobId`), carrying the facts and local time the API worked out. The ML worker (`services/ml/surge_ml/country.py`) scores the country's live trends against the post, then writes the note: Claude Haiku 5.5 with structured output in live mode, built-in rules otherwise. Saved to `country_analyses`; `GET /api/posts/:id/countries/:code` returns the latest, marked out of date when the post changes or after 24 hours.
+- **Guardrails:** the note uses only the data given. It never describes the race, ethnicity, religion or political views of people or of the post's audience, and for politics it names only live political topics in the trends and headlines that the post could collide with.
+- **Cost:** one Haiku call per analysis, capped at 30 per user per day.
 
 ### Release 1 acceptance criteria
 

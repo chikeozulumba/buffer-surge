@@ -1,0 +1,18 @@
+{
+  "id": "msg_01CountryFixture",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"summary\": \"It ties into a live knitwear trend in the UK, and goes out mid-morning. Little in the news there clashes with it.\", \"factors\": [{\"kind\": \"trends\", \"title\": \"Matches a live trend\", \"detail\": \"\\u201cautumn knitwear\\u201d is trending on Google in the UK now.\", \"effect\": \"helps\"}, {\"kind\": \"timing\", \"title\": \"Mid-morning slot\", \"detail\": \"It goes out at 10:00 local time, when people are awake.\", \"effect\": \"helps\"}, {\"kind\": \"politics\", \"title\": \"No political collision\", \"detail\": \"None of the live trends or headlines are political topics this post touches.\", \"effect\": \"watch\"}]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 520,
+    "output_tokens": 140
+  }
+}

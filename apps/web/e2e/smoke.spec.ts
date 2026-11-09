@@ -346,6 +346,50 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(summary.getByRole("img", { name: "United Kingdom: 60% trend fit" })).toBeVisible();
   await expect(summary.getByRole("img", { name: "Nigeria: 20% trend fit" })).toBeVisible();
   await shot(page, "post-summary");
+  // Each country opens its own analysis. Nigeria's is already made (seeded here).
+  await db.insert(schema.countryAnalyses).values({
+    postId,
+    userId: user?.id ?? "",
+    country: "NG",
+    contentHash: "e2e",
+    summary: "It goes out in the daytime in Nigeria, but nothing trending there is close to it.",
+    factors: [
+      {
+        kind: "timing",
+        title: "Daytime there",
+        detail: "It goes out while most people there are awake.",
+        effect: "helps",
+      },
+      {
+        kind: "politics",
+        title: "Politics in the news",
+        detail:
+          "“Senate budget vote” is trending there. Check the post doesn't read as taking a side.",
+        effect: "watch",
+      },
+    ],
+    trends: [
+      { term: "Super Eagles", source: "x", volume: 96400, similarity: 0.12, matched: false },
+      { term: "senate budget", source: "google", volume: 2000, similarity: 0.05, matched: false },
+    ],
+    llmMode: "offline",
+  });
+  await summaryDialog.getByRole("button", { name: /^Nigeria: see how/ }).click();
+  const nigeria = summaryDialog.getByRole("region", { name: "Nigeria analysis" });
+  await expect(nigeria.getByText("Politics in the news")).toBeVisible();
+  await expect(nigeria.getByText("96.4K posts")).toBeVisible();
+  await expect(nigeria.getByRole("region", { name: "Nigeria at a glance" })).toContainText(
+    "Use the internet",
+  );
+  await shot(page, "country-analysis");
+  await nigeria.getByRole("button", { name: "All countries" }).click();
+  await expect(summaryDialog.getByRole("button", { name: /^Nigeria: see how/ })).toBeFocused();
+  // No analysis yet for the UK: opening it asks for one.
+  await summaryDialog.getByRole("button", { name: /^United Kingdom: see how/ }).click();
+  await expect(
+    summaryDialog.getByRole("status").filter({ hasText: "Reading the trends in United Kingdom" }),
+  ).toBeVisible();
+  await summaryDialog.getByRole("button", { name: "All countries" }).click();
   // The way into the full forecast is at the bottom of the modal.
   await expect(summaryDialog.getByRole("link", { name: "Open full forecast" })).toHaveAttribute(
     "href",
@@ -425,7 +469,10 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   const dialog = page.getByRole("dialog", { name: "New forecast" });
   await dialog.getByText("30 days").click();
   await expect(dialog.getByText(/later days extend its curve/)).toBeVisible();
-  await expect(dialog.getByRole("checkbox", { name: /X \(Twitter\) trends/ })).toBeDisabled();
+  // X trends are a source like the others, on by default.
+  const xSource = dialog.getByRole("checkbox", { name: /X \(Twitter\) trends/ });
+  await expect(xSource).toBeEnabled();
+  await expect(xSource).toBeChecked();
   await shot(page, "new-forecast");
   await dialog.getByRole("button", { name: "Cancel" }).click(); // generating would queue a real job
   // Caption ideas: scored rewrites, copied for pasting into Buffer.

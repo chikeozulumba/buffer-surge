@@ -18,13 +18,33 @@ class Queues:
 
 
 Source = Literal["google_trends", "channel_history", "x"]
-DEFAULT_SOURCES: tuple[Source, ...] = ("google_trends", "channel_history")
+DEFAULT_SOURCES: tuple[Source, ...] = ("google_trends", "channel_history", "x")
+
+
+class CountryFact(BaseModel):
+    key: str
+    label: str
+    value: float
+    year: int
+    format: Literal["count", "percent", "usd", "index"]
+
+
+class CountryContext(BaseModel):
+    """Public facts and local time for a country analysis, worked out by the API."""
+
+    name: str
+    facts: list[CountryFact] = Field(default_factory=list)
+    local_time: str | None = Field(default=None, alias="localTime")
+    waking: bool | None = None
 
 
 class ForecastPayload(BaseModel):
     post_id: str = Field(alias="postId", min_length=1)
     # "captions": suggest and score caption rewrites (see surge_ml/captions.py).
-    reason: Literal["new", "changed", "pre-publish-recheck", "user", "captions"]
+    # "country": analyse the post for one country (see surge_ml/country.py).
+    reason: Literal["new", "changed", "pre-publish-recheck", "user", "captions", "country"]
+    country: str | None = Field(default=None, min_length=2, max_length=2)
+    context: CountryContext | None = None
     # The due time a pre-publish re-check was queued for (stale if the post moved).
     due_at: datetime | None = Field(default=None, alias="dueAt")
     # The lead a re-check was queued with (stale if the user changed it).

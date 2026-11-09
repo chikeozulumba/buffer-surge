@@ -6,6 +6,9 @@ import {
   TRENDS_POLL_EVERY_MS,
   type TrainPayload,
   type TrendsRssPayload,
+  X_SOURCE,
+  X_TRENDS_POLL_EVERY_MS,
+  X_WOEIDS,
 } from "@surge/shared";
 import type { Queue } from "bullmq";
 import { eq, sql } from "drizzle-orm";
@@ -150,6 +153,57 @@ export async function reconcileTrends(
         "poll",
         { country: code },
         { ...trendsJobOptions, jobId: `trends-rss-${code}-h${hour}` },
+      );
+      polledNow++;
+    }
+  }
+  return { countries: codes.size, polledNow };
+}
+
+/**
+ * X trends (only with X_BEARER_TOKEN): one scheduler per targeted country X
+ * publishes trends for, every 3 hours, plus an immediate poll where the last
+ * one is older than that. Countries nobody targets lose their scheduler.
+ */
+export async function reconcileXTrends(
+  db: Db,
+  queue: Queue<TrendsRssPayload>,
+  now: () => Date = () => new Date(),
+) {
+  const targeted = await db
+    .select({ code: sql<string>`distinct unnest(${schema.userPreferences.targetCountries})` })
+    .from(schema.userPreferences);
+  const codes = new Set(targeted.map((t) => t.code).filter((c) => X_WOEIDS[c] !== undefined));
+  for (const s of await queue.getJobSchedulers()) {
+    const code = s.key.replace(/^x-trends-/, "");
+    if (s.key.startsWith("x-trends-") && !codes.has(code)) await queue.removeJobScheduler(s.key);
+  }
+  const last = new Map(
+    (
+      await db
+        .select({
+          country: schema.trends.country,
+          at: sql<string>`max(${schema.trends.lastSeenAt})`,
+        })
+        .from(schema.trends)
+        .where(eq(schema.trends.source, X_SOURCE))
+        .groupBy(schema.trends.country)
+    ).map((r) => [r.country, new Date(r.at).getTime()]),
+  );
+  const slot = Math.floor(now().getTime() / X_TRENDS_POLL_EVERY_MS);
+  let polledNow = 0;
+  for (const code of codes) {
+    await queue.upsertJobScheduler(
+      `x-trends-${code}`,
+      { every: X_TRENDS_POLL_EVERY_MS },
+      { name: "poll", data: { country: code }, opts: trendsJobOptions },
+    );
+    const at = last.get(code);
+    if (at === undefined || now().getTime() - at >= X_TRENDS_POLL_EVERY_MS) {
+      await queue.add(
+        "poll",
+        { country: code },
+        { ...trendsJobOptions, jobId: `x-trends-${code}-s${slot}` },
       );
       polledNow++;
     }

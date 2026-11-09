@@ -81,3 +81,82 @@ export const keywordInterestResponse = z.discriminatedUnion("status", [
   }),
 ]);
 export type KeywordInterestResponse = z.infer<typeof keywordInterestResponse>;
+
+/**
+ * X (Twitter) trends: `GET /2/trends/by/woeid/:woeid` needs a paid X API app
+ * (X_BEARER_TOKEN). Polled every 3 hours, and only for countries users target,
+ * to keep reads (billed per trend) down.
+ */
+export const X_TRENDS_POLL_EVERY_MS = 3 * 60 * 60 * 1000;
+/** Trends per poll (the API allows 1–50). */
+export const X_TRENDS_PER_POLL = 30;
+/** How long an X trend stays live after the poll that last saw it. */
+export const X_TREND_TTL_MS = 4 * 60 * 60 * 1000;
+/** The `source` of X trends in the trends table and trend_series. */
+export const X_SOURCE = "x";
+
+/** Yahoo WOEIDs of the countries X publishes trends for. */
+export const X_WOEIDS: Readonly<Record<string, number>> = {
+  AE: 23424738,
+  AR: 23424747,
+  AT: 23424750,
+  AU: 23424748,
+  BE: 23424757,
+  BH: 23424753,
+  BR: 23424768,
+  BY: 23424765,
+  CA: 23424775,
+  CH: 23424957,
+  CL: 23424782,
+  CO: 23424787,
+  DE: 23424829,
+  DK: 23424796,
+  DO: 23424800,
+  DZ: 23424740,
+  EC: 23424801,
+  EG: 23424802,
+  ES: 23424950,
+  FR: 23424819,
+  GB: 23424975,
+  GH: 23424824,
+  GR: 23424833,
+  GT: 23424834,
+  ID: 23424846,
+  IE: 23424803,
+  IL: 23424852,
+  IN: 23424848,
+  IT: 23424853,
+  JO: 23424860,
+  JP: 23424856,
+  KE: 23424863,
+  KR: 23424868,
+  KW: 23424870,
+  LB: 23424873,
+  LV: 23424874,
+  MX: 23424900,
+  MY: 23424901,
+  NG: 23424908,
+  NL: 23424909,
+  NO: 23424910,
+  NZ: 23424916,
+  OM: 23424898,
+  PA: 23424924,
+  PE: 23424919,
+  PH: 23424934,
+  PK: 23424922,
+  PL: 23424923,
+  PR: 23424935,
+  PT: 23424925,
+  QA: 23424930,
+  RU: 23424936,
+  SA: 23424938,
+  SE: 23424954,
+  SG: 23424948,
+  TH: 23424960,
+  TR: 23424969,
+  UA: 23424976,
+  US: 23424977,
+  VE: 23424982,
+  VN: 23424984,
+  ZA: 23424942,
+};

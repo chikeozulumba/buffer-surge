@@ -1,0 +1,104 @@
+import { z } from "zod";
+
+/** Country analyses per user per day (live mode calls Haiku). */
+export const COUNTRY_ANALYSES_PER_DAY = 30;
+/** Trends move: an analysis older than this is shown as out of date. */
+export const COUNTRY_ANALYSIS_FRESH_MS = 24 * 3600 * 1000;
+
+export const countryFact = z.object({
+  key: z.string(),
+  label: z.string(),
+  value: z.number(),
+  year: z.number().int(),
+  format: z.enum(["count", "percent", "usd", "index"]),
+});
+export type CountryFact = z.infer<typeof countryFact>;
+
+/** A live trend in the country, scored against the post. */
+export const countryTrend = z.object({
+  term: z.string(),
+  /** "google": Google Trends searches; "x": posts on X. */
+  source: z.enum(["google", "x"]),
+  /** Approximate searches (Google) or post count (X); null when not reported. */
+  volume: z.number().nullable(),
+  /** Cosine similarity to the post, 0–1. */
+  similarity: z.number(),
+  matched: z.boolean(),
+});
+export type CountryTrend = z.infer<typeof countryTrend>;
+
+export const COUNTRY_FACTOR_KINDS = [
+  "trends",
+  "timing",
+  "demographics",
+  "socio-economic",
+  "politics",
+  "culture",
+] as const;
+
+export const countryFactor = z.object({
+  kind: z.enum(COUNTRY_FACTOR_KINDS),
+  title: z.string(),
+  detail: z.string(),
+  /** How it bears on this post: in its favour, against it, or one to keep an eye on. */
+  effect: z.enum(["helps", "hurts", "watch"]),
+});
+export type CountryFactor = z.infer<typeof countryFactor>;
+
+export const countryAnalysis = z.object({
+  id: z.string(),
+  createdAt: z.iso.datetime({ offset: true }),
+  summary: z.string(),
+  factors: z.array(countryFactor),
+  trends: z.array(countryTrend),
+  llmMode: z.enum(["live", "offline"]),
+  /** Made for an earlier version of the post, or over a day ago (trends have moved). */
+  stale: z.boolean(),
+});
+export type CountryAnalysis = z.infer<typeof countryAnalysis>;
+
+export const countryLocalTime = z.object({
+  /** "Tue 14:00", or "Tue 09:00–12:00" across several time zones. */
+  label: z.string(),
+  zones: z.number().int().positive(),
+  /** Every zone's local hour falls in 07:00–22:59. */
+  waking: z.boolean(),
+});
+export type CountryLocalTime = z.infer<typeof countryLocalTime>;
+
+export const countryViewResponse = z.object({
+  country: z.string().length(2),
+  name: z.string(),
+  /** The forecast's trend fit for this country, 0–1; null without a forecast. */
+  fit: z.number().nullable(),
+  term: z.string().nullable(),
+  /** When the post goes (or went) out, in the country's time; null for drafts. */
+  localTime: countryLocalTime.nullable(),
+  facts: z.array(countryFact),
+  /** X trends are collected for this country (X API set up and the country supported). */
+  xTrends: z.boolean(),
+  analysis: countryAnalysis.nullable(),
+});
+export type CountryViewResponse = z.infer<typeof countryViewResponse>;
+
+export const createCountryAnalysisResponse = z.object({
+  status: z.literal("queued"),
+  jobId: z.string(),
+});
+
+export const countryAnalysisRequestStatus = z.object({
+  state: z.enum(["queued", "running", "done", "skipped", "failed", "unknown"]),
+  analysisId: z.string().nullable(),
+  message: z.string().nullable(),
+});
+export type CountryAnalysisRequestStatus = z.infer<typeof countryAnalysisRequestStatus>;
+
+/** What the ML worker gets with a "country" job: the facts and local time the API worked out. */
+export const countryContext = z.object({
+  name: z.string(),
+  facts: z.array(countryFact),
+  localTime: z.string().nullable(),
+  /** Every zone's local hour is 07:00–22:59; null for drafts. */
+  waking: z.boolean().nullable(),
+});
+export type CountryContext = z.infer<typeof countryContext>;

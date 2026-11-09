@@ -154,3 +154,53 @@ export const captionVariants = pgTable(
   },
   (t) => [index("caption_variants_post_created_idx").on(t.postId, t.createdAt)],
 );
+
+/** Mirrors countryFactor in packages/shared/src/country-analysis.ts. */
+export type CountryFactor = {
+  kind: "trends" | "timing" | "demographics" | "socio-economic" | "politics" | "culture";
+  title: string;
+  detail: string;
+  effect: "helps" | "hurts" | "watch";
+};
+/** Mirrors countryTrend in packages/shared/src/country-analysis.ts. */
+export type CountryTrend = {
+  term: string;
+  source: "google" | "x";
+  volume: number | null;
+  similarity: number;
+  matched: boolean;
+};
+
+/**
+ * One post's analysis for one country: the live trends closest to it (Google
+ * and X) and a written note on how it could land there. Made on demand by the
+ * ML worker; the public country facts it used come from the API.
+ */
+export const countryAnalyses = pgTable(
+  "country_analyses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** ISO 3166-1 alpha-2. */
+    country: text("country").notNull(),
+    /** posts.content_hash the analysis was made for: stale once the post changes. */
+    contentHash: text("content_hash").notNull(),
+    forecastId: uuid("forecast_id").references(() => forecasts.id, { onDelete: "set null" }),
+    summary: text("summary").notNull(),
+    factors: jsonb("factors").$type<CountryFactor[]>().notNull(),
+    trends: jsonb("trends").$type<CountryTrend[]>().notNull(),
+    /** "live" when Haiku wrote the note, "offline" for the rule-based one. */
+    llmMode: text("llm_mode").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("country_analyses_post_country_created_idx").on(t.postId, t.country, t.createdAt),
+    index("country_analyses_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);
+export type CountryAnalysisRow = typeof countryAnalyses.$inferSelect;

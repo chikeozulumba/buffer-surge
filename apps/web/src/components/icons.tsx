@@ -2,6 +2,7 @@
 import {
   Alert02Icon,
   AlertCircleIcon,
+  ArrowLeft01Icon,
   ChartIncreaseIcon,
   CheckmarkCircle02Icon,
   Clock01Icon,
@@ -40,3 +41,4 @@ export const IconWarning = (p: IconProps) => <Icon icon={Alert02Icon} size={18} 
 export const IconClock = (p: IconProps) => <Icon icon={Clock01Icon} size={16} {...p} />;
 export const IconCheck = (p: IconProps) => <Icon icon={CheckmarkCircle02Icon} size={16} {...p} />;
 export const IconTour = (p: IconProps) => <Icon icon={HelpCircleIcon} {...p} />;
+export const IconBack = (p: IconProps) => <Icon icon={ArrowLeft01Icon} size={16} {...p} />;

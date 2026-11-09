@@ -19,7 +19,10 @@ export const forecastHorizon = z.union(
   ],
 );
 
-/** What a forecast can draw on. X needs the paid X API (release 2), so it's not available yet. */
+/**
+ * What a forecast can draw on. X trends need the paid X API (X_BEARER_TOKEN on
+ * the worker); without it there are none, and forecasts don't list X as used.
+ */
 export const FORECAST_SOURCES = [
   {
     id: "google_trends",
@@ -36,13 +39,13 @@ export const FORECAST_SOURCES = [
   {
     id: "x",
     name: "X (Twitter) trends",
-    description: "Needs X API access, which isn't set up yet",
-    available: false,
+    description: "What's trending on X in your target countries",
+    available: true,
   },
 ] as const;
 export type ForecastSourceId = (typeof FORECAST_SOURCES)[number]["id"];
 export const forecastSource = z.enum(["google_trends", "channel_history", "x"]);
-export const DEFAULT_SOURCES: ForecastSourceId[] = ["google_trends", "channel_history"];
+export const DEFAULT_SOURCES: ForecastSourceId[] = ["google_trends", "channel_history", "x"];
 
 export const createForecastRequest = z.object({
   horizonDays: forecastHorizon,
@@ -51,7 +54,7 @@ export const createForecastRequest = z.object({
     .refine((s) => new Set(s).size === s.length, "Each source once")
     .refine(
       (s) => s.every((id) => FORECAST_SOURCES.find((f) => f.id === id)?.available),
-      "X trends aren't available yet",
+      "That source isn't available",
     ),
 });
 export type CreateForecastRequest = z.infer<typeof createForecastRequest>;

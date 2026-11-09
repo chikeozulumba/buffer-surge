@@ -5,6 +5,11 @@ import {
 } from "@surge/shared/captions";
 import type { CountryCode } from "@surge/shared/countries";
 import {
+  countryAnalysisRequestStatus,
+  countryViewResponse,
+  createCountryAnalysisResponse,
+} from "@surge/shared/country-analysis";
+import {
   type CreateForecastRequest,
   createForecastResponse,
   forecastRequestStatus,
@@ -114,6 +119,24 @@ export const api = {
     getJson(
       `/api/posts/${encodeURIComponent(postId)}/captions/requests/${encodeURIComponent(jobId)}`,
       captionsRequestStatus,
+    ),
+  /** One country for a post: trend fit, local time, public facts and the latest analysis. */
+  countryView: (postId: string, country: string) =>
+    getJson(
+      `/api/posts/${encodeURIComponent(postId)}/countries/${encodeURIComponent(country)}`,
+      countryViewResponse,
+    ),
+  /** Ask for a country analysis; it's written in the background. */
+  createCountryAnalysis: (postId: string, country: string) =>
+    postJson(
+      `/api/posts/${encodeURIComponent(postId)}/countries/${encodeURIComponent(country)}`,
+      {},
+      createCountryAnalysisResponse,
+    ),
+  countryAnalysisRequest: (postId: string, country: string, jobId: string) =>
+    getJson(
+      `/api/posts/${encodeURIComponent(postId)}/countries/${encodeURIComponent(country)}/requests/${encodeURIComponent(jobId)}`,
+      countryAnalysisRequestStatus,
     ),
   saveRecheck: (body: RecheckSettings) =>
     putJson("/api/preferences/recheck", body, preferencesResponse),

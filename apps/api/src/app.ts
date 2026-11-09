@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { Auth } from "./auth.ts";
 import { captionRoutes } from "./routes/captions.ts";
+import { countryRoutes } from "./routes/countries.ts";
 import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { postsRoutes } from "./routes/posts.ts";
@@ -88,6 +89,7 @@ export function createApp({
   app.route("/", syncRoutes(db, requestSync));
   app.route("/", requestRoutes(db, requestForecast, forecastJobState));
   app.route("/", captionRoutes(db, requestForecast, forecastJobState));
+  app.route("/", countryRoutes(db, requestForecast, forecastJobState));
   app.route("/", trendsRoutes(db, trends));
 
   return app;

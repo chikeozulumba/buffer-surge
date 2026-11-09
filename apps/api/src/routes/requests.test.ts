@@ -86,7 +86,6 @@ describe("POST /api/posts/:id/forecasts", () => {
 
   it("rejects timelines and sources it can't do", async () => {
     expect((await ask({ horizonDays: 10, sources: [] })).status).toBe(400);
-    expect((await ask({ horizonDays: 7, sources: ["x"] })).status).toBe(400); // X isn't available yet
     expect(
       (await ask({ horizonDays: 7, sources: ["google_trends", "google_trends"] })).status,
     ).toBe(400);

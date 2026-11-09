@@ -161,20 +161,32 @@ class TrendRow:
     id: str
     term: str
     country: str
+    source: str = "google_rss"
 
 
 def live_trends(
-    conn: psycopg.Connection[Any], countries: list[str] | None, now: datetime
+    conn: psycopg.Connection[Any],
+    countries: list[str] | None,
+    now: datetime,
+    *,
+    google: bool = True,
+    x: bool = True,
 ) -> list[TrendRow]:
+    """Live trends, from Google Trends (and test sources) and/or X."""
     with conn.cursor() as cur:
-        if countries:
-            cur.execute(
-                """select id::text, term, country from trends
-                    where expires_at > %s and country = any(%s)""",
-                (now, countries),
-            )
-        else:
-            cur.execute("select id::text, term, country from trends where expires_at > %s", (now,))
+        cur.execute(
+            """select id::text, term, country, source from trends
+                where expires_at > %(now)s and first_seen_at <= %(now)s
+                  and (%(any)s or country = any(%(countries)s))
+                  and ((source <> 'x' and %(google)s) or (source = 'x' and %(x)s))""",
+            {
+                "now": now,
+                "any": not countries,
+                "countries": countries or [],
+                "google": google,
+                "x": x,
+            },
+        )
         return [TrendRow(*r) for r in cur.fetchall()]
 
 
@@ -291,3 +303,57 @@ def save_captions(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
     if not result:
         raise RuntimeError("caption insert returned nothing")
     return str(result[0])
+
+
+@dataclass(frozen=True)
+class CountryTrendRow:
+    term: str
+    source: str
+    """The trends table's source: "google_rss", "x", or a test source."""
+    volume: int | None
+    headline: str | None
+    """The first news headline Google attached, if any."""
+
+
+def country_trends(
+    conn: psycopg.Connection[Any], country: str, now: datetime
+) -> list[CountryTrendRow]:
+    """Every live trend in one country, from every source, biggest first."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """select term, source, approx_traffic, news -> 0 ->> 'title'
+                 from trends
+                where country = %s and expires_at > %s and first_seen_at <= %s
+                order by approx_traffic desc nulls last, last_seen_at desc""",
+            (country, now, now),
+        )
+        return [CountryTrendRow(*r) for r in cur.fetchall()]
+
+
+def save_country_analysis(conn: psycopg.Connection[Any], row: dict[str, Any]) -> str:
+    with conn.cursor() as cur:
+        cur.execute(
+            """insert into country_analyses (post_id, user_id, country, content_hash, forecast_id,
+                   summary, factors, trends, llm_mode)
+               values (%(post_id)s, %(user_id)s, %(country)s, %(content_hash)s, %(forecast_id)s,
+                   %(summary)s, %(factors)s, %(trends)s, %(llm_mode)s)
+               returning id::text""",
+            {**row, "factors": json.dumps(row["factors"]), "trends": json.dumps(row["trends"])},
+        )
+        result = cur.fetchone()
+    if not result:
+        raise RuntimeError("country analysis insert returned nothing")
+    return str(result[0])
+
+
+def country_fit(conn: psycopg.Connection[Any], forecast_id: str, country: str) -> float | None:
+    """The forecast's trend fit for one country, 0–1, if it scored that country."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """select (s ->> 'fit')::float from forecasts f,
+                      jsonb_array_elements(f.country_scores) s
+                where f.id = %s and s ->> 'country' = %s""",
+            (forecast_id, country),
+        )
+        r = cur.fetchone()
+    return float(r[0]) if r and r[0] is not None else None

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countryContext } from "./country-analysis.ts";
 
 /** BullMQ queue names. Mirrored in services/ml/surge_ml/queues.py. */
 export const QUEUES = {
@@ -41,8 +42,15 @@ export type TrendsKeywordPayload = z.infer<typeof trendsKeywordPayload>;
 
 export const forecastPayload = z.object({
   postId: z.string().min(1),
-  /** "captions": suggest caption rewrites for the post and score them (no forecast row). */
-  reason: z.enum(["new", "changed", "pre-publish-recheck", "user", "captions"]),
+  /**
+   * "captions": suggest caption rewrites for the post and score them (no forecast row).
+   * "country": analyse the post for one country (`country`, `context`).
+   */
+  reason: z.enum(["new", "changed", "pre-publish-recheck", "user", "captions", "country"]),
+  /** For country analyses: the ISO 3166-1 alpha-2 code. */
+  country: z.string().length(2).optional(),
+  /** For country analyses: the public facts and local time the API worked out. */
+  context: countryContext.optional(),
   /** For pre-publish re-checks: the due time it was queued for (stale if the post moved). */
   dueAt: z.iso.datetime({ offset: true }).optional(),
   /** For pre-publish re-checks: the lead it was queued with (stale if the user changed it). */

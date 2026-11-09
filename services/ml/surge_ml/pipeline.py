@@ -169,7 +169,7 @@ def forecast_post(
         ):
             # Rescheduled, sent early, back to draft, or the lead changed: a new one is queued.
             return {"postId": post_id, "status": "skipped", "reason": "stale"}
-    use = set(sources if sources is not None else ["google_trends", "channel_history"])
+    use = set(sources if sources is not None else ["google_trends", "channel_history", "x"])
     now: datetime = ctx.now()
     at = post.sent_at or post.due_at or now
 
@@ -187,7 +187,10 @@ def forecast_post(
     # countries (else the channel's, by timezone) feed the flags and features;
     # every country gets a fit score for the map and the per-country view.
     countries = post.target_countries or trend_countries(post.timezone)
-    live_trends = data.live_trends(conn, None, now) if "google_trends" in use else []
+    live_trends = data.live_trends(conn, None, now, google="google_trends" in use, x="x" in use)
+    if not any(t.source == "x" for t in live_trends):
+        # No X trends (no X API, or none live): don't claim X was used.
+        use.discard("x")
     trend_vecs = ctx.trend_vectors([t.term for t in live_trends])
     scored = sorted(
         (

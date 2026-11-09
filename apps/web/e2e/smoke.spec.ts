@@ -793,6 +793,15 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(page.getByText("You're sharing anonymised results")).toBeVisible();
   await expect(shareResults).toBeChecked();
   await shot(page, "settings");
+  // Integrations: Buffer (and Instagram or YouTube, once set up), on its own tab.
+  await expect(page.getByRole("region", { name: "Your audience" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Integrations" }).click();
+  await expect(page).toHaveURL(/\/settings\/integrations$/);
+  await expect(page).toHaveTitle("Integrations · forecast");
+  await expect(page.getByRole("region", { name: "Buffer" })).toContainText("read-only access");
+  // The old address still works.
+  await page.goto("/connect");
+  await expect(page).toHaveURL(/\/settings\/integrations$/);
   await db.delete(schema.benchmarks).where(eq(schema.benchmarks.service, "instagram"));
   await page.goto("/exports");
   await expect(page).toHaveTitle("Exports · forecast");

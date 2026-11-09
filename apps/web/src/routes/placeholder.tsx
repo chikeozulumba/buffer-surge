@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/ui";
 
-// Settings and its sections: Account (/settings) and Buffer connection
-// (/connect), as underline tabs.
+// Settings and its sections: Account (/settings) and Integrations
+// (/settings/integrations), as tabs.
 export function SettingsPage({
   description,
   children,
@@ -19,8 +19,8 @@ export function SettingsPage({
         <Link activeOptions={{ exact: true }} className={tab} to="/settings">
           Account
         </Link>
-        <Link className={tab} to="/connect">
-          Buffer connection
+        <Link className={tab} to="/settings/integrations">
+          Integrations
         </Link>
       </nav>
       <div className={card()}>

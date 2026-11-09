@@ -108,7 +108,9 @@ describe("audience integrations", () => {
         headers: { cookie: `${cookie}; ${stateCookie}` },
       },
     );
-    expect(done.headers.get("location")).toBe(`${TEST_ORIGIN}/settings?connected=instagram`);
+    expect(done.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/settings/integrations?connected=instagram`,
+    );
     const [row] = await db
       .select()
       .from(schema.audienceConnections)
@@ -150,13 +152,15 @@ describe("audience integrations", () => {
       headers: { cookie },
     });
     expect(forged.headers.get("location")).toBe(
-      `${TEST_ORIGIN}/settings?integration=youtube&error=state`,
+      `${TEST_ORIGIN}/settings/integrations?integration=youtube&error=state`,
     );
 
     const done = await app.request(`/api/integrations/youtube/callback?code=c0de&state=${state}`, {
       headers: { cookie: `${cookie}; ${stateCookie}` },
     });
-    expect(done.headers.get("location")).toBe(`${TEST_ORIGIN}/settings?connected=youtube`);
+    expect(done.headers.get("location")).toBe(
+      `${TEST_ORIGIN}/settings/integrations?connected=youtube`,
+    );
     expect(calls.find((c) => c.url === GOOGLE_TOKEN_URL)?.body).toContain("code=c0de");
 
     const [row] = await db

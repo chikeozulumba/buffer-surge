@@ -71,7 +71,7 @@ export function integrationRoutes(
     now = () => new Date(),
   }: {
     apps: AudienceApps;
-    /** The public web origin (BETTER_AUTH_URL): redirect URIs and where users land after. */
+    /** The public web origin (BETTER_AUTH_URL): redirect URIs, and users land back on Settings → Integrations. */
     baseUrl: string;
     /** BETTER_AUTH_SECRET: signs the OAuth state cookie and encrypts tokens. */
     secret: string;
@@ -84,7 +84,7 @@ export function integrationRoutes(
   const origin = baseUrl.replace(/\/$/, "");
   const redirectUri = (p: AudiencePlatform) => `${origin}/api/integrations/${p}/callback`;
   const cookieName = (p: AudiencePlatform) => `forecast_oauth_${p}`;
-  const back = (query: string) => `${origin}/settings?${query}`;
+  const back = (query: string) => `${origin}/settings/integrations?${query}`;
 
   app.get("/integrations", async (c) => {
     const rows = await db

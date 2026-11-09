@@ -29,6 +29,7 @@ import { loadPosts, PostsPage } from "./routes/posts";
 import {
   AudienceCard,
   BenchmarksCard,
+  BufferConnectionCard,
   DeleteAccountCard,
   TargetCountriesCard,
 } from "./routes/settings";
@@ -131,16 +132,23 @@ const indexRoute = createRoute({
   },
 });
 
+// The old address of the Integrations tab.
 const connectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/connect",
-  head: () => pageTitle("Buffer connection"),
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/integrations" });
+  },
+});
+const integrationsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/settings/integrations",
+  head: () => pageTitle("Integrations"),
   component: () => (
-    <SettingsPage
-      description={
-        "Connected through Sign in with Buffer, with read-only access to your account and posts."
-      }
-    />
+    <SettingsPage description="The accounts Forecast reads from. Every connection is read-only: Forecast can't post, edit or delete anything.">
+      <BufferConnectionCard />
+      <AudienceCard />
+    </SettingsPage>
   ),
 });
 // Loaders: a 401 means the session ended mid-visit, so go back to sign-in.
@@ -380,7 +388,6 @@ const settingsRoute = createRoute({
     return (
       <SettingsPage description="Your name and email come from your Buffer account.">
         <TargetCountriesCard initial={targetCountries} />
-        <AudienceCard />
         <BenchmarksCard />
         <DeleteAccountCard />
       </SettingsPage>
@@ -395,6 +402,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     indexRoute,
     connectRoute,
+    integrationsRoute,
     postsRoute,
     postRoute,
     trendsRoute,

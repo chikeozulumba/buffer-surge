@@ -65,6 +65,20 @@ export function TargetCountriesCard({ initial }: { initial: CountryCode[] }) {
   );
 }
 
+/** Settings → Integrations: Buffer, connected at sign-in. */
+export function BufferConnectionCard() {
+  return (
+    <section aria-label="Buffer" className={cn(card(), "mt-5")}>
+      <h2 className={cn(cardTitle, "mb-1")}>Buffer</h2>
+      <p className="max-w-[60ch] text-ink-2 text-sm">
+        Connected through Sign in with Buffer, with read-only access to your account and posts. To
+        disconnect, remove Forecast from your Buffer account's connected apps, or delete your
+        Forecast account in Account.
+      </p>
+    </section>
+  );
+}
+
 const ERRORS: Record<string, string> = {
   denied: "You didn't give Forecast access, so nothing was connected.",
   state: "The connection link expired. Try connecting again.",
@@ -99,7 +113,9 @@ export function AudienceCard() {
         description: ERRORS[q.get("error") ?? ""] ?? "Try again in a moment.",
       });
     }
-    if (connected.success || failed.success) window.history.replaceState(null, "", "/settings");
+    if (connected.success || failed.success) {
+      window.history.replaceState(null, "", "/settings/integrations");
+    }
   }, []);
 
   async function disconnect(platform: AudiencePlatform) {

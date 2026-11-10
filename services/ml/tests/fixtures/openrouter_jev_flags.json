@@ -1,17 +1,42 @@
 {
-  "id": "gen-1793760000-jevFixture",
-  "object": "chat.completion",
-  "created": 1793760000,
-  "model": "typesafe/jev-1.13",
-  "choices": [
-    {
-      "index": 0,
-      "finish_reason": "stop",
-      "message": {
-        "role": "assistant",
-        "content": "{\"sensitive\": true, \"sensitive_reason\": \"Upbeat sale post during flood coverage\", \"trend_relevance\": 0.72}"
-      }
+  "model": "typesafe/jev-1.13-20260917",
+  "answers": {
+    "sensitive": {
+      "type": "noul",
+      "noul": 0.61
+    },
+    "sensitive_kind": {
+      "type": "choice",
+      "choice": "disaster",
+      "probabilities": {
+        "tragedy": 0,
+        "disaster": 0.57,
+        "conflict": 0,
+        "loss": 0,
+        "none": 0.43
+      },
+      "confidence": 0.46
+    },
+    "trend_relevance": {
+      "type": "score",
+      "score": 0.01,
+      "legend": {
+        "0": "Unrelated to every listed trend",
+        "1": "Shares a loose theme with one of them",
+        "2": "Related to one of them",
+        "3": "Closely related to one of them",
+        "4": "Directly about one of them"
+      },
+      "probabilities": {
+        "0": 1,
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0
+      },
+      "confidence": 1
     }
-  ],
-  "usage": { "prompt_tokens": 210, "completion_tokens": 31, "total_tokens": 241 }
+  },
+  "id": "gen-dec-1794269111-oiPY3HYsgMIdaUx2B8r1",
+  "provider": "TypeSafe"
 }

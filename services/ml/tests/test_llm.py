@@ -100,24 +100,41 @@ def test_live_explanation_reads_text_blocks_only():
     assert "2.4k" in seen[0]["messages"][0]["content"]
 
 
-def test_jev_flags_via_openrouter():
+def test_jev_flags_via_openrouter_decisions():
     seen: list[dict] = []
     llm = LiveLlm(claude([], []), "or-key", openrouter(fixture("openrouter_jev_flags.json"), seen))
     trends = [TrendCandidate("leeds floods", "GB", 0.41)]
     flags, live = llm.flags(POST, ["knitwear"], trends)
     assert live is True
+    # Recorded: a sale post next to flood coverage reads as sensitive, and isn't about the trend.
     assert flags.sensitive is True
-    assert flags.trend_relevance == 0.72
-    assert seen[0]["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert flags.sensitive_reason == "Touches a disaster in the news"
+    assert flags.trend_relevance == 0.003  # score 0.01 of 4 levels
+    assert seen[0]["url"] == "https://openrouter.ai/api/alpha/decisions"
     assert seen[0]["auth"] == "Bearer or-key"
-    assert seen[0]["body"]["model"] == JEV == "typesafe/jev-1.13"
-    assert "leeds floods (GB)" in seen[0]["body"]["messages"][1]["content"]
+    body = seen[0]["body"]
+    assert body["model"] == JEV == "typesafe/jev-1.13"
+    assert body["state"]["current_trends"] == ["leeds floods (GB)"]
+    assert body["questions"]["sensitive"]["type"] == "noul"
+    assert body["questions"]["trend_relevance"]["type"] == "score"
 
 
 def test_jev_bad_answers_fall_back_to_offline_flags():
     trends = [TrendCandidate("knitwear", "GB", 0.5)]
-    bad = {"choices": [{"message": {"content": "I think it's fine!"}}]}
-    for client in (openrouter(bad, []), openrouter("upstream down", [], status=502)):
+    wrong_type = {
+        "answers": {
+            "sensitive": {"type": "choice", "choice": "yes"},
+            "sensitive_kind": {"type": "choice", "choice": "none"},
+            "trend_relevance": {"type": "score", "score": 2},
+        }
+    }
+    missing = {"answers": {"sensitive": {"type": "noul", "noul": 0.1}}}
+    for client in (
+        openrouter(wrong_type, []),
+        openrouter(missing, []),
+        openrouter({"error": {"message": "nope"}}, [], status=400),
+        openrouter("upstream down", [], status=502),
+    ):
         flags, live = LiveLlm(claude([], []), "k", client).flags(POST, [], trends)
         assert live is False
         assert flags == offline_flags(POST, trends)

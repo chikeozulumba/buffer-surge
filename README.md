@@ -71,6 +71,7 @@ Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including sin
 - **Reading:** during each `buffer-sync`, if an organization has posts sent in the last 8 days, one extra allow-listed read (`SentPostMetrics`: sent posts, most recently due first, stopping at the 8-day cutoff) refreshes `posts.metrics`, `metrics_updated_at` (Buffer's) and `metrics_synced_at` (Surge's). This read is best-effort: if it fails, the post sync still finishes.
 - **Scheduling:** when the sync sees a post sent inside the window, it adds one delayed `metric-snapshot` job per remaining day (`{postId, day}`), then records `posts.snapshots_scheduled_for = sent_at`. A day whose capture time passed more than an hour ago is skipped rather than recorded late. Job ids include `sent_at`, so a re-sent post gets a fresh set.
 - **Snapshot:** the job copies the post's latest metrics into `post_metrics_daily` (upsert, so re-running a day overwrites it). It makes no Buffer call. `synced_at` and `buffer_updated_at` on each row say how fresh the numbers were, so the models can drop stale ones.
+- **Older posts (backfill):** once a day per connection (`buffer_sync_state.metrics_backfilled_at`), the sync reads up to 4 pages (200 posts) of `SentPostMetrics` per organization, back 180 days, and stores each post's latest totals in `posts.metrics`. The sync result logs `metricsBackfill: {read, withMetrics}`. The ML worker treats a post's latest total as its day-7 result once it's over 8 days old (with the typical curve's shape for days 0–6), for channel history, training and the accuracy page, so a channel gets its own baseline without waiting for new posts to finish a week. It costs at most 4 extra Buffer reads per organization a day.
 
 ## Trends (`trends-rss`, `trends-keyword`)
 
@@ -106,7 +107,7 @@ The Python service forecasts each post's cumulative target metric (`impressions`
 **Pipeline** (`surge_ml/pipeline.py`):
 1. Topics (Claude Haiku 5.5, structured JSON).
 2. Embeddings (BGE-M3, stored in `post_topics.embedding`, `vector(1024)` with an HNSW cosine index), and matching against live trends: the channel's own country (from its timezone) feeds the flags and features, and the best match in every polled country feeds the map (`country_matches`).
-3. Sensitive-moment and trend-relevance flags (Jev on OpenRouter).
+3. Sensitive-moment and trend-relevance flags: Jev on OpenRouter's Decisions API (`/api/alpha/decisions`), as typed questions (sensitive yes/no, what kind of moment, trend relevance on a 5-level score).
 4. Features.
 5. A model chosen by the cold-start rules.
 6. Monotonic fix (P10 ≤ P50 ≤ P90, each non-decreasing over days).
@@ -114,13 +115,15 @@ The Python service forecasts each post's cumulative target metric (`impressions`
 8. Explanation (Haiku 5.5).
 
 **Cold-start rules:**
-- **LightGBM** when a promoted model exists and the channel has ≥ 5 posts with full 8-day metrics.
+- **LightGBM** when a promoted model exists and the channel has ≥ 1 post with a result (a full 8-day curve, or a settled total).
 - **Channel baseline** (the channel's own recent P10/P50/P90) from 3 such posts.
-- **Service prior** otherwise: Surge-wide data for the platform once it has 20 posts, else built-in defaults. Labelled as a first estimate.
+- **Service prior** otherwise: Surge-wide data for the platform once it has 20 posts, else built-in defaults. With one or two results, it's moved a third or two thirds of the way (in log terms) toward the channel's own.
+- **Typical adjustments** (`surge_ml/typical.py`): the two baselines don't read the post, so they're adjusted for its caption (hashtags, a question, a link, length, emoji, trend fit, sensitivity), media (video, image) and time of day (the channel's own timing once it has 8 posts, else a typical curve), capped at ±30%. Each effect is listed as a driver. Caption ideas and Compare use the same rules.
+- The app says what each forecast rests on: "Typical estimate, not yet from this channel's results", "From this channel's results, adjusted for this post" or "From the forecasting model".
 
 **Models** (`surge_ml/models.py`): 24 LightGBM quantile models (8 days × P10/P50/P90). They predict log1p of the target relative to the channel's baseline curve, and are calibrated toward 80% P10–P90 coverage with split-conformal widening on the newest 20% of training data. Model files live in `MODEL_DIR/<version>/`, and `MODEL_DIR/current` names the one in use. Every forecast records `model_version`, or `baseline-v1` when it came from the cold-start rules.
 
-**Training and release gate:** `train` runs weekly (Sunday 02:00 UTC, scheduled by the Node worker) once there are ≥ 200 posts with full 8-day metrics. It backtests on a time split, and promotes the new model only if it **beats the naive baseline on pinball loss** with **P10–P90 coverage between 70% and 90%**. These are the defaults agreed for M5 while the product spec's gates aren't in the repo.
+**Training and release gate:** `train` runs weekly (Sunday 02:00 UTC, scheduled by the Node worker) once there are ≥ 60 posts with results across all accounts (at least 15 held out). It backtests on a time split, and promotes the new model only if it **beats the naive baseline on pinball loss** with **P10–P90 coverage between 70% and 90%**. These are the defaults agreed for M5 while the product spec's gates aren't in the repo.
 
 **Backtest:**
 
@@ -200,6 +203,10 @@ The product spec isn't in the repo, so M6 is accepted against these (each has a 
 5. Every scheduled post is re-checked 30 minutes before it goes out, at its current due time only, and the page shows what changed. (`buffer-sync.test.ts`, `schedule.test.ts`, `test_pipeline.py`, `forecasts.test.ts`)
 6. Sent posts compare actuals from metric snapshots with the forecast made before sending. (`forecasts.test.ts`, `forecasts.test.ts` in `packages/shared`)
 7. No paid API is called in tests or by default.
+
+## Forecast accuracy (`/accuracy`)
+
+`GET /api/accuracy` compares each sent post's forecast, the last one made before it went out (forecasts made after posting don't count), with its day-7 result over the last 180 days: the typical error (median |actual − P50| / P50), the share inside P10–P90 (aim about 80%), the bias, each by basis, and the latest 50 posts. The page is linked from Posts.
 
 ## Buffer API budget and sync cadence
 

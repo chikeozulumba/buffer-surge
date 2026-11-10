@@ -293,3 +293,11 @@ export function recommend(f: ForecastView, post: { statusGroup: string }): Recom
     reason: contentReason || "Its time is already one of the best; the content is the lever left.",
   };
 }
+
+/**
+ * When the forecasting rules last changed. The worker re-forecasts every
+ * unsent post whose latest default forecast is older (once per value), so
+ * changes reach posts nobody edits. Bump it with any change that moves the
+ * numbers.
+ */
+export const FORECAST_RULES_SINCE = "2026-11-10T01:30:00Z";

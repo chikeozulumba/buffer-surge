@@ -19,6 +19,7 @@ import {
   metricSnapshotEnqueuer,
   recheckEnqueuer,
   reconcileBufferSync,
+  reconcileForecastRules,
   reconcileTraining,
 } from "./schedule.ts";
 import { cleanup, createConnection, createTestDb } from "./test-utils.ts";
@@ -82,6 +83,93 @@ describe("forecastEnqueuer", () => {
       ]),
     );
     expect(jobs.filter((j) => j.data.postId === postId)).toHaveLength(2);
+  });
+});
+
+describe("reconcileForecastRules", () => {
+  it("re-forecasts unsent posts whose forecast predates the rules, once", async () => {
+    const { userId } = await createConnection(db);
+    const [channel] = await db
+      .insert(schema.bufferChannels)
+      .values({
+        userId,
+        bufferChannelId: randomUUID(),
+        organizationId: "o",
+        name: "s",
+        service: "instagram",
+      })
+      .returning();
+    const post = async (status: string, sentAt: Date | null = null) => {
+      const [p] = await db
+        .insert(schema.posts)
+        .values({
+          userId,
+          channelId: channel?.id ?? "",
+          bufferPostId: randomUUID(),
+          organizationId: "o",
+          status,
+          service: "instagram",
+          text: status,
+          contentHash: "h",
+          sentAt,
+          bufferCreatedAt: new Date(),
+          bufferUpdatedAt: new Date(),
+        })
+        .returning();
+      return p?.id ?? "";
+    };
+    const forecast = (postId: string, createdAt: Date) => ({
+      postId,
+      userId,
+      contentHash: "h",
+      reason: "new",
+      modelVersion: "baseline-v1",
+      method: "service-prior",
+      targetMetric: "impressions",
+      days: [],
+      drivers: [],
+      explanation: "",
+      topics: [],
+      llmMode: "offline",
+      createdAt,
+    });
+    const since = "2099-01-01T00:00:00Z"; // after every forecast in the test database
+    const old = new Date("2026-11-01T00:00:00Z");
+    const stale = await post("scheduled");
+    const draft = await post("draft");
+    const sent = await post("sent", old);
+    const unforecast = await post("draft");
+    await db
+      .insert(schema.forecasts)
+      .values([forecast(stale, old), forecast(draft, old), forecast(sent, old)]);
+    void unforecast;
+
+    const first = await reconcileForecastRules(db, forecastQueue, since);
+    expect(first).toBeGreaterThanOrEqual(2);
+    const ids = (await forecastQueue.getJobs(["waiting", "delayed", "prioritized"])).map(
+      (j) => j.id,
+    );
+    expect(ids).toEqual(
+      expect.arrayContaining([`rules-20990101000000-${stale}`, `rules-20990101000000-${draft}`]),
+    );
+    expect(ids).not.toContain(`rules-20990101000000-${sent}`);
+    expect(ids).not.toContain(`rules-20990101000000-${unforecast}`);
+    // Running again adds nothing new for these posts.
+    await reconcileForecastRules(db, forecastQueue, since);
+    const again = (await forecastQueue.getJobs(["waiting", "delayed", "prioritized"])).filter(
+      (j) => j.data.postId === stale,
+    );
+    expect(again).toHaveLength(1);
+    expect(again[0]?.data).toEqual({ postId: stale, reason: "changed" });
+    // A newer forecast takes the post out.
+    await db.insert(schema.forecasts).values(forecast(stale, new Date("2099-02-01T00:00:00Z")));
+    await forecastQueue.obliterate({ force: true });
+    await reconcileForecastRules(db, forecastQueue, since);
+    const after = (await forecastQueue.getJobs(["waiting", "delayed", "prioritized"])).map(
+      (j) => j.data.postId,
+    );
+    expect(after).not.toContain(stale);
+    expect(after).toContain(draft);
   });
 });
 

@@ -42,6 +42,7 @@ import {
   reconcileBenchmarks,
   reconcileBufferSync,
   reconcileCountryContext,
+  reconcileForecastRules,
   reconcileTraining,
   reconcileTrends,
   reconcileXTrends,
@@ -290,6 +291,12 @@ async function reconcile() {
     await reconcileCountryContext(db, contextQueue);
   } catch (err) {
     console.error("country-context reconcile failed", err);
+  }
+  try {
+    const queued = await reconcileForecastRules(db, forecastQueue);
+    if (queued) console.log(`forecast rules: re-forecasting ${queued} unsent post(s)`);
+  } catch (err) {
+    console.error("forecast rules reconcile failed", err);
   }
   try {
     await reconcileTraining(trainQueue);

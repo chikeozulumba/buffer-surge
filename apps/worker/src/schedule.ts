@@ -5,10 +5,12 @@ import {
   BENCHMARKS_CRON,
   type BufferSyncPayload,
   type CountryContextPayload,
+  FORECAST_RULES_SINCE,
   type ForecastPayload,
   HOLIDAYS_REFRESH_EVERY_MS,
   type MetricSnapshotPayload,
   NEWS_REFRESH_EVERY_MS,
+  POST_STATUS_GROUPS,
   TRENDS_POLL_EVERY_MS,
   type TrainPayload,
   type TrendsRssPayload,
@@ -17,7 +19,7 @@ import {
   X_WOEIDS,
 } from "@surge/shared";
 import type { Queue } from "bullmq";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { ForecastJob, RecheckJob } from "./buffer-sync.ts";
 import type { MetricSnapshotJob } from "./metric-snapshot.ts";
 
@@ -389,4 +391,67 @@ export async function reconcileBenchmarks(queue: Queue<Record<string, never>>) {
       },
     },
   );
+}
+
+/** Posts re-forecast per tick when the rules change (the rest follow on later ticks). */
+const RULES_REFRESH_BATCH = 200;
+
+/**
+ * Re-forecast unsent posts whose latest default forecast predates
+ * FORECAST_RULES_SINCE, so a change to the forecasting rules reaches posts
+ * nobody edits. One job per post per rules date (the job id), and a post
+ * drops out once it has a newer forecast.
+ */
+export async function reconcileForecastRules(
+  db: Db,
+  queue: Queue<ForecastPayload>,
+  since: string = FORECAST_RULES_SINCE,
+): Promise<number> {
+  const p = schema.posts;
+  const f = schema.forecasts;
+  const at = new Date(since);
+  const stale = await db
+    .select({ id: p.id })
+    .from(p)
+    .where(
+      and(
+        inArray(p.status, [...POST_STATUS_GROUPS.draft, ...POST_STATUS_GROUPS.scheduled]),
+        isNull(p.deletedAt),
+        isNull(p.sentAt),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(f)
+            .where(and(eq(f.postId, p.id), eq(f.requestedBy, "system"))),
+        ),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(f)
+            .where(
+              and(
+                eq(f.postId, p.id),
+                eq(f.requestedBy, "system"),
+                sql`${f.createdAt} >= ${at.toISOString()}::timestamptz`,
+              ),
+            ),
+        ),
+      ),
+    )
+    .limit(RULES_REFRESH_BATCH);
+  if (!stale.length) return 0;
+  await queue.addBulk(
+    stale.map(({ id }) => ({
+      name: "forecast",
+      data: { postId: id, reason: "changed" as const },
+      opts: {
+        jobId: `rules-${since.replace(/[^0-9]/g, "")}-${id}`,
+        attempts: 3,
+        backoff: { type: "exponential", delay: 30_000 },
+        removeOnComplete: { age: 7 * 24 * 3600 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    })),
+  );
+  return stale.length;
 }

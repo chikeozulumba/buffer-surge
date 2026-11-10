@@ -1,4 +1,5 @@
 export * from "./account.ts";
+export * from "./accuracy.ts";
 export * from "./audience.ts";
 export * from "./benchmarks.ts";
 export * from "./captions.ts";

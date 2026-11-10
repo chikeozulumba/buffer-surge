@@ -1,3 +1,4 @@
+import { accuracyResponse } from "@surge/shared/accuracy";
 import { type AudiencePlatform, integrationsResponse } from "@surge/shared/audience";
 import { benchmarkResponse } from "@surge/shared/benchmarks";
 import {
@@ -201,6 +202,7 @@ export const api = {
   postForecast: (id: string) =>
     getJson(`/api/posts/${encodeURIComponent(id)}/forecast`, postForecastResponse),
   channels: () => getJson("/api/channels", channelsResponse),
+  accuracy: () => getJson("/api/accuracy", accuracyResponse),
   syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
   trends: (country: CountryCode) =>
     getJson(`/api/trends?country=${encodeURIComponent(country)}`, trendsResponse),

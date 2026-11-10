@@ -21,6 +21,7 @@ import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
 import { pageTitle, postTitle } from "@/lib/page-title";
 import { clearPreferences, getPreferences } from "@/lib/preferences";
+import { AccuracyPage } from "./routes/accuracy";
 import { ExportsPage } from "./routes/exports";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
@@ -373,6 +374,16 @@ const trendsRoute = createRoute({
     );
   },
 });
+const accuracyRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/accuracy",
+  loader: ({ location }) => authed(() => api.accuracy(), location.href),
+  errorComponent: LoadError,
+  head: () => pageTitle("Forecast accuracy"),
+  component: function Accuracy() {
+    return <AccuracyPage data={accuracyRoute.useLoaderData()} />;
+  },
+});
 const exportsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/exports",
@@ -411,6 +422,7 @@ const routeTree = rootRoute.addChildren([
     postRoute,
     trendsRoute,
     exportsRoute,
+    accuracyRoute,
     settingsRoute,
   ]),
 ]);

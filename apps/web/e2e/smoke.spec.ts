@@ -797,6 +797,13 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.goto("/posts/00000000-0000-4000-8000-000000000000");
   await expect(page.getByRole("heading", { name: "This post isn't in Forecast" })).toBeVisible();
   await shot(page, "post-404");
+  // Forecast accuracy, from the Posts page.
+  await page.goto("/posts");
+  await page.getByRole("link", { name: "Forecast accuracy" }).click();
+  await expect(page).toHaveURL(/\/accuracy$/);
+  await expect(page.getByRole("heading", { name: "Forecast accuracy" })).toBeVisible();
+  await expect(page.getByText(/No results to compare yet|Posts compared/).first()).toBeVisible();
+  await shot(page, "accuracy");
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Target countries" })).toBeVisible();
   // Benchmarks are opt-in: off until switched on.

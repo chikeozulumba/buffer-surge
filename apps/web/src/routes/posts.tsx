@@ -137,7 +137,15 @@ export function PostsPage({
 
   return (
     <>
-      <PageHeader description={<SyncLine sync={sync} />} title="Posts" />
+      <PageHeader
+        actions={
+          <Link className={button({ size: "sm", variant: "secondary" })} to="/accuracy">
+            Forecast accuracy
+          </Link>
+        }
+        description={<SyncLine sync={sync} />}
+        title="Posts"
+      />
 
       {sync.status === "reauth_required" && (
         <div className={cn(alert("warn"), "mb-5 flex flex-wrap items-center gap-x-4 gap-y-3")}>

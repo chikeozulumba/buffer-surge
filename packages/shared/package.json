@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./account": "./src/account.ts",
+    "./accuracy": "./src/accuracy.ts",
     "./posts": "./src/posts.ts",
     "./trends": "./src/trends.ts",
     "./captions": "./src/captions.ts",

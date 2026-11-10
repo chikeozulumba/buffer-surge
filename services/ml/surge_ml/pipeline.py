@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import psycopg
 
 from surge_ml import data
@@ -40,6 +41,7 @@ from surge_ml.models import (
     monotonic,
 )
 from surge_ml.slots import best_slots
+from surge_ml.typical import as_multiplier, post_adjustment
 
 log = logging.getLogger("surge_ml.pipeline")
 
@@ -250,10 +252,43 @@ def forecast_post(
         method, version = "service-prior", BASELINE_VERSION
         priors = bundle.priors if bundle else ctx.priors(conn)
         logq = monotonic(priors.for_service(post.service))
-        drivers = [Driver("history", f"New channel: based on typical {service} posts", 0.0)]
+        if stats.n:
+            # One or two results: move the typical estimate toward this channel's own.
+            w = stats.n / MIN_HISTORY_FOR_CHANNEL_BASELINE
+            shift = w * (np.asarray(stats.log_median) - logq[:, 1])
+            logq = monotonic(logq + shift[:, None])
+            drivers = [
+                Driver(
+                    "history",
+                    f"New channel: typical {service} posts, moved toward its first "
+                    f"{stats.n} {'result' if stats.n == 1 else 'results'}",
+                    0.0,
+                )
+            ]
+        else:
+            drivers = [Driver("history", f"New channel: based on typical {service} posts", 0.0)]
+    if method != "lightgbm":
+        # The baselines don't look at the post: adjust them for its content, media and
+        # timing with the typical effects, and show each as a driver.
+        adjustment, effects = post_adjustment(
+            features,
+            post.service,
+            PostInput(post.service, post.text, post.asset_types, at, post.timezone),
+            history,
+        )
+        logq = monotonic(logq + adjustment)
+        drivers += [
+            Driver(e.feature, e.label, as_multiplier(e.log_effect))
+            for e in effects
+            if e.feature != "sensitive"
+        ]
     if flags.sensitive and method != "lightgbm":
         drivers.append(
-            Driver("sensitive", flags.sensitive_reason or "Touches a sensitive moment", 0.0)
+            Driver(
+                "sensitive",
+                flags.sensitive_reason or "Touches a sensitive moment",
+                as_multiplier(-0.15),
+            )
         )
 
     slots: list[dict[str, Any]] = []

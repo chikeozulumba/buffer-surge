@@ -37,6 +37,13 @@ from surge_ml.pipeline import (
     trend_fit,
 )
 from surge_ml.text import HASHTAG, URL, hashtags, mentions, normalize, urls, words
+from surge_ml.typical import (  # noqa: F401  (re-exported for callers and tests)
+    DEFAULT_HASHTAG_RANGE,
+    HASHTAG_RANGE,
+    LINK_PENALTY,
+    SOFT_LENGTH,
+    typical_content,
+)
 
 log = logging.getLogger("surge_ml.captions")
 
@@ -53,55 +60,9 @@ CAPTION_LIMITS = {
 }
 DEFAULT_LIMIT = 2200
 
-# Past this many characters, a caption reads as long on the platform (feeds truncate it).
-SOFT_LENGTH = {
-    "twitter": 200,
-    "threads": 300,
-    "linkedin": 1300,
-    "instagram": 600,
-    "facebook": 300,
-    "tiktok": 300,
-}
-# Hashtag counts that tend to do best, per platform.
-HASHTAG_RANGE = {"instagram": (3, 5), "tiktok": (3, 5)}
-DEFAULT_HASHTAG_RANGE = (1, 2)
-# Platforms where a link in the caption tends to cut reach.
-LINK_PENALTY = frozenset({"linkedin", "facebook", "twitter", "threads"})
-
 
 def limit_for(service: str) -> int:
     return CAPTION_LIMITS.get(service, DEFAULT_LIMIT)
-
-
-# ── Typical content effects (no model yet) ───────────────────────────────
-
-
-def typical_content(f: dict[str, float], service: str) -> float:
-    """A mild log-scale estimate of how a caption's content moves reach, from
-    patterns common across platforms. Only differences between captions matter."""
-    s = 0.0
-    tags = f["hashtag_count"]
-    low, high = HASHTAG_RANGE.get(service, DEFAULT_HASHTAG_RANGE)
-    if tags == 0 and service in HASHTAG_RANGE:
-        s -= 0.03
-    elif tags > high:
-        s -= min(0.03 * (tags - high), 0.15)
-    if f["is_question"]:
-        s += 0.04
-    if f["url_count"] and service in LINK_PENALTY:
-        s -= 0.06
-    soft = SOFT_LENGTH.get(service, 600)
-    over = f["text_len"] - soft
-    if over > 0:
-        s -= min(0.02 + 0.05 * over / soft, 0.08)
-    if 1 <= f["emoji_count"] <= 3:
-        s += 0.01
-    elif f["emoji_count"] > 6:
-        s -= 0.03
-    s += 0.12 * f["trend_relevance"]
-    if f["sensitive"]:
-        s -= 0.15
-    return s
 
 
 # ── What changed ─────────────────────────────────────────────────────────

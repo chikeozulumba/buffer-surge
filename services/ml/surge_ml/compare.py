@@ -16,12 +16,12 @@ from typing import Any
 import psycopg
 
 from surge_ml import data
-from surge_ml.captions import typical_content
 from surge_ml.embeddings import cosine
 from surge_ml.features import PostInput, build_features, channel_stats
 from surge_ml.llm import TrendCandidate
 from surge_ml.models import MIN_HISTORY_FOR_MODEL
 from surge_ml.pipeline import MATCH_THRESHOLD, PipelineContext, trend_fit
+from surge_ml.typical import typical_content
 
 log = logging.getLogger("surge_ml.compare")
 

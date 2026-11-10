@@ -413,3 +413,41 @@ def test_older_posts_known_only_by_their_totals_give_a_channel_baseline(
     d7 = f["days"][-1]
     assert d7["p10"] <= 2200 <= d7["p90"]
     assert 1800 < d7["p50"] < 2600
+
+
+def test_baseline_forecasts_differ_by_post_content_media_and_time(world: World, tmp_path: Path):
+    channel = world.channel(service="linkedin")
+    plain = world.post(
+        channel,
+        text="Our autumn report is out https://report.example #retail #data #autumn #report #uk",
+        at=NOW.replace(hour=2) + timedelta(days=1),
+    )
+    better = world.post(
+        channel,
+        text="Our autumn report is out. What surprised you?",
+        at=NOW.replace(hour=10) + timedelta(days=1),
+        assets='[{"mimeType": "video/mp4"}]',
+    )
+    for p in (plain, better):
+        forecast_post(world.conn, ctx(tmp_path), p, "new")
+    a, b = world.forecast(plain), world.forecast(better)
+    assert a["method"] == b["method"] == "service-prior"
+    assert b["days"][-1]["p50"] > a["days"][-1]["p50"]
+    labels_a = {d["label"]: d["effect"] for d in a["drivers"]}
+    labels_b = {d["label"]: d["effect"] for d in b["drivers"]}
+    assert labels_a["A link in the caption"] < 0
+    assert labels_a["5 hashtags (more than 2)"] < 0
+    assert labels_b["Asks a question"] > 0 and labels_b["A video"] > 0
+    assert any(k.startswith("Posting at 10:00") for k in labels_b)
+
+
+def test_one_result_moves_the_typical_estimate_toward_the_channel(world: World, tmp_path: Path):
+    channel = world.channel()
+    world.post(channel, text="Older", status="sent", at=NOW - timedelta(days=20), total=20000.0)
+    post = world.post(channel, text="Next post")
+    forecast_post(world.conn, ctx(tmp_path), post, "new")
+    f = world.forecast(post)
+    assert f["method"] == "service-prior"
+    assert "moved toward its first 1 result" in f["drivers"][0]["label"]
+    # A third of the way (in log terms) from the typical 900 toward 20k.
+    assert 1500 < f["days"][-1]["p50"] < 3500

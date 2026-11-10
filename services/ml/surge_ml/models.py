@@ -29,7 +29,10 @@ COVERAGE = 0.8  # P10–P90 should hold 80% of actuals
 GATE_COVERAGE = (0.70, 0.90)
 
 # Cold-start rules.
-MIN_HISTORY_FOR_MODEL = 5  # channel posts with full 8-day curves before LightGBM is used
+# Channel posts with results before a promoted model is used. The model is trained across
+# every channel (its features include the channel's own history), and the release gate
+# backtests it on posts with any amount of history, so one result is enough to scale it.
+MIN_HISTORY_FOR_MODEL = 1
 MIN_HISTORY_FOR_CHANNEL_BASELINE = 3
 MIN_SERVICE_POSTS = 20  # posts across Surge before a service's own prior replaces the default
 

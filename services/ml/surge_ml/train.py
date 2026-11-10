@@ -20,7 +20,10 @@ from surge_ml.storage import prune_models
 
 log = logging.getLogger("surge_ml.train")
 
-MIN_TRAINING_POSTS = 200
+# Posts with results across every account before a model is trained. The newest quarter
+# is held out for the backtest, so the gate always sees at least MIN_TEST_POSTS.
+MIN_TRAINING_POSTS = 60
+MIN_TEST_POSTS = 15
 
 
 def train_and_maybe_promote(raw: list[RawPost], model_dir: Path) -> dict[str, Any]:
@@ -29,6 +32,8 @@ def train_and_maybe_promote(raw: list[RawPost], model_dir: Path) -> dict[str, An
         return {"status": "skipped", "reason": "not_enough_data", "examples": len(examples)}
 
     _, report = backtest(examples)
+    if report.n_test < MIN_TEST_POSTS:
+        return {"status": "skipped", "reason": "not_enough_data", "examples": len(examples)}
     version = f"lgbm-{datetime.now(UTC):%Y%m%d%H%M%S}"
     result: dict[str, Any] = {"version": version, "backtest": asdict(report)}
     if not report.passes_gate:

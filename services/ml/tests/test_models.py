@@ -97,3 +97,18 @@ def test_backtest_cli_prints_error_vs_naive(capsys):
     out = capsys.readouterr().out
     assert "LightGBM" in out and "naive" in out
     assert "release gate: PASS" in out
+
+
+def test_training_starts_from_60_posts_behind_the_same_gate(tmp_path):
+    from surge_ml.train import MIN_TRAINING_POSTS, train_and_maybe_promote
+
+    assert MIN_TRAINING_POSTS == 60
+    few = generate(channels=4, posts_per_channel=10)  # 40 posts: too few to train
+    assert train_and_maybe_promote(few, tmp_path)["reason"] == "not_enough_data"
+    enough = generate(channels=4, posts_per_channel=20)  # 80 posts
+    result = train_and_maybe_promote(enough, tmp_path)
+    assert result["status"] in ("promoted", "rejected")
+    assert result["backtest"]["n_test"] >= 15
+    # Promoted only with the gate passed on the held-out quarter.
+    if result["status"] == "promoted":
+        assert result["backtest"]["model_pinball"] < result["backtest"]["naive_pinball"]

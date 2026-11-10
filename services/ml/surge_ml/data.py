@@ -3,7 +3,7 @@
 import json
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 from surge_ml.dataset import RawPost
 from surge_ml.embeddings import Vector, to_pgvector
-from surge_ml.features import DAYS, HistoryPost, PostInput, choose_target
+from surge_ml.features import DAYS, DEFAULT_CURVE, HistoryPost, PostInput, choose_target
 
 
 @dataclass(frozen=True)
@@ -89,10 +89,35 @@ def _full(series: list[float | None] | None) -> list[float] | None:
     return [float(v) for v in series if v is not None]
 
 
+# A sent post's latest total counts as its day-7 result once it's this old.
+SETTLED_AFTER = timedelta(days=DAYS)
+
+
+def _totals(metrics: list[dict[str, Any]] | None) -> dict[str, float]:
+    """A post's latest metric totals (posts.metrics), by name."""
+    out: dict[str, float] = {}
+    for m in metrics or []:
+        name, value = m.get("name"), m.get("value")
+        if isinstance(name, str) and isinstance(value, int | float):
+            out[name] = float(value)
+    return out
+
+
+def settled_curve(total: float) -> list[float]:
+    """Days 0–7 for a post known only by its settled total: the typical curve's shape.
+    The total was read after day 7, so it can run a little above the true day 7."""
+    return [round(total * f, 3) for f in DEFAULT_CURVE]
+
+
 def channel_history(
     conn: psycopg.Connection[Any], channel_id: str, before: datetime
 ) -> tuple[list[HistoryPost], str]:
-    """The channel's posts sent before `before`, with their target curves, and the target metric."""
+    """The channel's posts sent before `before`, with their target curves, and the target metric.
+
+    A post's curve comes from its daily snapshots when all eight days were
+    taken; otherwise, once it's over 8 days old, from its latest total (read
+    from Buffer, including for posts sent before Forecast followed them).
+    """
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """select m.post_id::text, p.sent_at, m.day, m.metric, m.value
@@ -101,14 +126,26 @@ def channel_history(
             (channel_id, before),
         )
         rows = cur.fetchall()
+        cur.execute(
+            """select id::text as post_id, sent_at, metrics from posts
+                where channel_id = %s and status = 'sent' and sent_at < %s
+                  and deleted_at is null and metrics is not null""",
+            (channel_id, before - SETTLED_AFTER),
+        )
+        settled = {r["post_id"]: (r["sent_at"], _totals(r["metrics"])) for r in cur.fetchall()}
     curves, names = _curves(rows)
+    for _, totals in settled.values():
+        names.update(totals)
     target = choose_target(names)
     sent = {r["post_id"]: r["sent_at"] for r in rows}
-    history = [
-        HistoryPost(sent[pid], curve)
-        for pid, metrics in curves.items()
-        if (curve := _full(metrics.get(target))) is not None
-    ]
+    history: list[HistoryPost] = []
+    for pid in set(curves) | set(settled):
+        curve = _full(curves.get(pid, {}).get(target))
+        if curve is None and pid in settled and target in settled[pid][1]:
+            curve = settled_curve(settled[pid][1][target])
+        if curve is not None:
+            history.append(HistoryPost(sent.get(pid) or settled[pid][0], curve))
+    history.sort(key=lambda h: h.at)
     return history, target
 
 
@@ -117,7 +154,7 @@ def load_training_posts(conn: psycopg.Connection[Any]) -> list[RawPost]:
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """select p.id::text as post_id, p.channel_id::text, p.service, c.timezone, p.text,
-                      p.assets, p.sent_at,
+                      p.assets, p.sent_at, p.metrics,
                       f.trend_relevance, f.sensitive
                  from posts p
                  join buffer_channels c on c.id = p.channel_id
@@ -126,7 +163,8 @@ def load_training_posts(conn: psycopg.Connection[Any]) -> list[RawPost]:
                     where post_id = p.id order by created_at desc limit 1
                  ) f on true
                 where p.status = 'sent' and p.sent_at is not null and p.deleted_at is null
-                  and exists (select 1 from post_metrics_daily m where m.post_id = p.id)"""
+                  and (exists (select 1 from post_metrics_daily m where m.post_id = p.id)
+                       or (p.metrics is not null and p.sent_at < now() - interval '8 days'))"""
         )
         posts = cur.fetchall()
         cur.execute("select post_id::text, day, metric, value from post_metrics_daily")
@@ -136,7 +174,17 @@ def load_training_posts(conn: psycopg.Connection[Any]) -> list[RawPost]:
     channel_metrics: dict[str, set[str]] = defaultdict(set)
     for p in posts:
         channel_metrics[p["channel_id"]].update(curves.get(p["post_id"], {}).keys())
+        channel_metrics[p["channel_id"]].update(_totals(p["metrics"]))
     targets = {ch: choose_target(names) for ch, names in channel_metrics.items()}
+
+    def curve_for(p: dict[str, Any]) -> list[float] | None:
+        target = targets[p["channel_id"]]
+        full = _full(curves.get(p["post_id"], {}).get(target))
+        if full is not None:
+            return full
+        total = _totals(p["metrics"]).get(target)
+        settled = p["sent_at"] < datetime.now(p["sent_at"].tzinfo) - SETTLED_AFTER
+        return settled_curve(total) if total is not None and settled else None
 
     return [
         RawPost(
@@ -148,7 +196,7 @@ def load_training_posts(conn: psycopg.Connection[Any]) -> list[RawPost]:
                 at=p["sent_at"],
                 timezone=p["timezone"],
             ),
-            curve=_full(curves.get(p["post_id"], {}).get(targets[p["channel_id"]])),
+            curve=curve_for(p),
             trend_relevance=float(p["trend_relevance"] or 0.0),
             sensitive=bool(p["sensitive"]),
         )

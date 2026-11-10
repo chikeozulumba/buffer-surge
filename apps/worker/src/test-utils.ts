@@ -21,7 +21,14 @@ export async function createConnection(
     accessToken = "at-0",
     refreshToken = "rt-0",
     expiresAt = new Date(Date.now() + 3600_000),
-  }: { accessToken?: string; refreshToken?: string; expiresAt?: Date | null } = {},
+    metricsBackfilledAt = new Date(),
+  }: {
+    accessToken?: string;
+    refreshToken?: string;
+    expiresAt?: Date | null;
+    /** When older posts' results were last read; null makes the next sync read them. */
+    metricsBackfilledAt?: Date | null;
+  } = {},
 ) {
   const userId = randomUUID();
   const accountId = randomUUID().replaceAll("-", "");
@@ -41,6 +48,9 @@ export async function createConnection(
     scope: "account:read posts:read offline_access",
     updatedAt: new Date(),
   });
+  if (metricsBackfilledAt) {
+    await db.insert(schema.bufferSyncState).values({ accountId, userId, metricsBackfilledAt });
+  }
   return { userId, accountId };
 }
 

@@ -1,5 +1,6 @@
 """The forecast pipeline end to end against Postgres, offline LLM and hash embeddings."""
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -54,6 +55,7 @@ class World:
         at: datetime = NOW + timedelta(days=1),
         assets: str = "[]",
         curve: list[float] | None = None,
+        total: float | None = None,
     ) -> str:
         sent = at if status == "sent" else None
         with self.conn.cursor() as cur:
@@ -81,6 +83,24 @@ class World:
             row = cur.fetchone()
             assert row
             post_id = str(row[0])
+            if total is not None:
+                # Only the latest total, as the daily backfill reads it from Buffer.
+                cur.execute(
+                    """update posts set metrics = %s::jsonb where id = %s""",
+                    (
+                        json.dumps(
+                            [
+                                {
+                                    "name": "impressions",
+                                    "type": "impressions",
+                                    "unit": "count",
+                                    "value": total,
+                                }
+                            ]
+                        ),
+                        post_id,
+                    ),
+                )
             for day, value in enumerate(curve or []):
                 cur.execute(
                     """insert into post_metrics_daily (post_id, user_id, day, metric, type, unit,
@@ -369,3 +389,27 @@ def test_pre_publish_checks_follow_the_users_settings(world: World, tmp_path: Pa
         world.conn, ctx(tmp_path), post, "pre-publish-recheck", due, lead_minutes=60
     )
     assert off["reason"] == "disabled"
+
+
+def test_older_posts_known_only_by_their_totals_give_a_channel_baseline(
+    world: World, tmp_path: Path
+):
+    channel = world.channel()
+    for i, total in enumerate([2000.0, 2400.0, 2200.0]):
+        world.post(
+            channel,
+            text=f"Older post {i}",
+            status="sent",
+            at=NOW - timedelta(days=20 + i),
+            total=total,
+        )
+    # Sent 3 days ago: not settled yet, so it doesn't count.
+    world.post(channel, text="Recent", status="sent", at=NOW - timedelta(days=3), total=99999.0)
+    post = world.post(channel, text="Autumn knitwear drops Friday #autumn")
+    forecast_post(world.conn, ctx(tmp_path), post, "new")
+    f = world.forecast(post)
+    assert f["method"] == "channel-baseline"
+    assert f["target_metric"] == "impressions"
+    d7 = f["days"][-1]
+    assert d7["p10"] <= 2200 <= d7["p90"]
+    assert 1800 < d7["p50"] < 2600

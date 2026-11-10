@@ -19,7 +19,7 @@ import numpy as np
 import numpy.typing as npt
 import shap
 
-from surge_ml.features import DAYS, FEATURES, SERVICES, ChannelStats, vector
+from surge_ml.features import DAYS, DEFAULT_CURVE, FEATURES, SERVICES, ChannelStats, vector
 
 QUANTILES = (0.1, 0.5, 0.9)
 COVERAGE = 0.8  # P10–P90 should hold 80% of actuals
@@ -46,7 +46,6 @@ DEFAULT_D7 = {
     "tiktok": 1500.0,
     "threads": 300.0,
 }
-DEFAULT_CURVE = (0.42, 0.63, 0.74, 0.82, 0.88, 0.92, 0.96, 1.0)
 DEFAULT_BAND = (0.35, 2.6)  # P10 and P90 as multiples of the median
 
 

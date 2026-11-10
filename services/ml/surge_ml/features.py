@@ -17,6 +17,10 @@ TARGET_PRIORITY = ("impressions", "views", "reach")
 SERVICES = ("instagram", "facebook", "linkedin", "twitter", "tiktok", "threads")
 
 
+# The share of its day-7 total a typical post has by each day (cumulative).
+DEFAULT_CURVE = (0.42, 0.63, 0.74, 0.82, 0.88, 0.92, 0.96, 1.0)
+
+
 def choose_target(metric_names: set[str]) -> str:
     for name in TARGET_PRIORITY:
         if name in metric_names:

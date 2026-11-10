@@ -199,6 +199,8 @@ export const bufferSyncState = pgTable("buffer_sync_state", {
   postsSeen: integer("posts_seen").default(0).notNull(),
   /** When organizations and channels were last read (they're re-read every 6 hours). */
   structureSyncedAt: timestamp("structure_synced_at", { withTimezone: true }),
+  /** When older sent posts' results were last read (once a day; see buffer-sync). */
+  metricsBackfilledAt: timestamp("metrics_backfilled_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .$onUpdate(() => new Date())

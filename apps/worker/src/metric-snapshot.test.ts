@@ -112,6 +112,29 @@ describe("buffer-sync and metrics", () => {
     );
   });
 
+  it("reads older sent posts' results once a day", async () => {
+    const { userId, accountId } = await createConnection(db, { metricsBackfilledAt: null });
+    const old = buffer.state.posts.find((p) => p.id === "p_old");
+    if (old) old.metrics = SENT_METRICS;
+    const metricReads = () =>
+      buffer.state.graphql.filter((g) => g.query.startsWith("query SentPostMetrics")).length;
+
+    const first = await syncBufferConnection(deps(), accountId);
+    expect(first).toMatchObject({ status: "ok", metricsBackfill: { read: 2, withMetrics: 2 } });
+    expect((await postId(userId, "p_old")).metrics).toEqual(SENT_METRICS);
+    const [state] = await db
+      .select()
+      .from(schema.bufferSyncState)
+      .where(eq(schema.bufferSyncState.accountId, accountId));
+    expect(state?.metricsBackfilledAt?.getTime()).toBe(FIXTURE_NOW.getTime());
+
+    // Within the day: no second backfill read.
+    const reads = metricReads();
+    const again = await syncBufferConnection(deps(), accountId);
+    expect(again).toMatchObject({ status: "ok", metricsBackfill: null });
+    expect(metricReads() - reads).toBeLessThanOrEqual(1); // at most the 8-day window's own read
+  });
+
   it("keeps syncing posts when the metrics read fails", async () => {
     const { userId, accountId } = await createConnection(db);
     buffer.state.metricsFail = true;

@@ -31,6 +31,16 @@ export const STRUCTURE_TTL_MS = 6 * 60 * 60 * 1000;
 /** Pages of sent-post metrics read per organization per sync. */
 const MAX_METRICS_PAGES = 4;
 
+/**
+ * Older sent posts' results: once a day, up to this many pages (50 posts
+ * each) of sent posts per organization, back to METRICS_BACKFILL_MAX_AGE.
+ * Their latest totals stand in for day 7 in the ML worker, so a channel
+ * gets its own baseline without waiting for new posts to finish a week.
+ */
+export const METRICS_BACKFILL_PAGES = 4;
+export const METRICS_BACKFILL_EVERY_MS = 24 * 60 * 60 * 1000;
+export const METRICS_BACKFILL_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+
 /** Sent posts older than this are imported but not forecast: their 7-day window is over. */
 const FORECAST_SENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -65,6 +75,8 @@ export type SyncResult =
       rechecksScheduled: number;
       /** Organizations and channels were re-read this time. */
       structureRefreshed: boolean;
+      /** Older sent posts read for their results, when the daily backfill ran. */
+      metricsBackfill: { read: number; withMetrics: number } | null;
     };
 
 // ── Post snapshots and diffs ───────────────────────────────────────────
@@ -212,11 +224,13 @@ export async function syncBufferConnection(deps: SyncDeps, accountId: string): P
           conn.userId,
           now,
           state?.structureSyncedAt ?? null,
+          state?.metricsBackfilledAt ?? null,
         );
         await db
           .update(schema.bufferSyncState)
           .set({
             ...(result.structureRefreshed ? { structureSyncedAt: now() } : {}),
+            ...(result.metricsBackfill ? { metricsBackfilledAt: now() } : {}),
             status: "ok",
             lastSucceededAt: now(),
             lastError: null,
@@ -252,6 +266,7 @@ async function runSync(
   userId: string,
   now: () => Date,
   structureSyncedAt: Date | null,
+  metricsBackfilledAt: Date | null = null,
 ): Promise<Extract<SyncResult, { status: "ok" }>> {
   const { db, tokens } = deps;
   const maxPages = deps.maxPagesPerOrg ?? MAX_PAGES_PER_ORG;
@@ -272,6 +287,10 @@ async function runSync(
     }
   }
 
+  const backfillDue =
+    !metricsBackfilledAt ||
+    now().getTime() - metricsBackfilledAt.getTime() >= METRICS_BACKFILL_EVERY_MS;
+  const backfill = { read: 0, withMetrics: 0 };
   const totals = {
     channels: 0,
     postsSeen: 0,
@@ -343,6 +362,58 @@ async function runSync(
       console.warn(`buffer-sync: post metrics for org ${organizationId} failed: ${String(err)}`);
     }
     return updated;
+  }
+
+  /**
+   * Results of older sent posts (past the snapshot window), read newest
+   * first. Best-effort, like syncSentMetrics.
+   */
+  async function backfillMetrics(
+    organizationId: string,
+  ): Promise<{ read: number; withMetrics: number }> {
+    const syncedAt = now();
+    const oldest = syncedAt.getTime() - METRICS_BACKFILL_MAX_AGE_MS;
+    const p = schema.posts;
+    let read = 0;
+    let withMetrics = 0;
+    let after: string | null | undefined;
+    try {
+      for (let page = 0; page < METRICS_BACKFILL_PAGES; page++) {
+        const { posts } = await buffer("sentPostMetrics", { organizationId, after });
+        let tooOld = false;
+        for (const { node } of posts.edges) {
+          if (node.sentAt && Date.parse(node.sentAt) < oldest) {
+            tooOld = true;
+            continue;
+          }
+          read++;
+          if (!node.metrics?.length) continue;
+          withMetrics++;
+          await db
+            .update(p)
+            .set({
+              metrics: node.metrics.map(({ name, type, unit, value }) => ({
+                name,
+                type,
+                unit,
+                value,
+              })),
+              metricsUpdatedAt: toDate(node.metricsUpdatedAt),
+              metricsSyncedAt: syncedAt,
+            })
+            .where(and(eq(p.userId, userId), eq(p.bufferPostId, node.id)));
+        }
+        after = posts.pageInfo.endCursor;
+        if (tooOld || !posts.pageInfo.hasNextPage || !after) break;
+      }
+    } catch (err) {
+      if (err instanceof BufferReauthRequiredError) throw err;
+      if (err instanceof BufferApiError && (err.isRateLimited || err.isUnauthorized)) throw err;
+      console.warn(
+        `buffer-sync: metrics backfill for org ${organizationId} failed: ${String(err)}`,
+      );
+    }
+    return { read, withMetrics };
   }
   const forecasts: ForecastJob[] = [];
 
@@ -575,6 +646,11 @@ async function runSync(
     });
 
     totals.metricsUpdated += await syncSentMetrics(org.id);
+    if (backfillDue) {
+      const b = await backfillMetrics(org.id);
+      backfill.read += b.read;
+      backfill.withMetrics += b.withMetrics;
+    }
   }
 
   // After commit, so the ML worker never sees a post id that isn't there yet.
@@ -656,5 +732,6 @@ async function runSync(
     snapshotsScheduled,
     rechecksScheduled: rechecks.length,
     structureRefreshed,
+    metricsBackfill: backfillDue ? backfill : null,
   };
 }

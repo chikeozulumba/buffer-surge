@@ -1,0 +1,1 @@
+ALTER TABLE "buffer_sync_state" ADD COLUMN "metrics_backfilled_at" timestamp with time zone;

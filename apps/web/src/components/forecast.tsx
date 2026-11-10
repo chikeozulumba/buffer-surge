@@ -140,8 +140,8 @@ const SLOT_BASIS = {
 
 const METHOD_TEXT: Record<ForecastView["method"], string> = {
   lightgbm: "Trained model",
-  "channel-baseline": "This channel's recent posts",
-  "service-prior": "First estimate from typical posts",
+  "channel-baseline": "This channel's results, adjusted for this post",
+  "service-prior": "Typical estimate, not yet from this channel's results",
 };
 
 export function ForecastMeta({ forecast }: { forecast: ForecastView }) {

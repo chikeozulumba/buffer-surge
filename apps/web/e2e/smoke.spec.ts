@@ -355,6 +355,8 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   // The card: the most likely 7-day total, big, over the most it's likely to reach.
   const card = page.getByRole("listitem").filter({ hasText: "Autumn knitwear" });
   await expect(card.getByRole("img", { name: /^Forecast: about 3\.2K/ })).toBeVisible();
+  // What the number rests on, on every card.
+  await expect(card.getByText("From this channel's results, adjusted for this post")).toBeVisible();
   await card.getByRole("link").click();
   const summaryDialog = page.getByRole("dialog", { name: "smoke.studio" });
   const summary = summaryDialog.getByRole("region", { name: "Post summary" });

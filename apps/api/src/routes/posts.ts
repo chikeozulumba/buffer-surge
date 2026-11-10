@@ -1,6 +1,7 @@
 import { type Db, schema } from "@surge/db";
 import {
   type ChannelSummary,
+  forecastMethod,
   POST_STATUS_GROUPS,
   type PostDetail,
   type PostSummary,
@@ -32,7 +33,7 @@ function decodeCursor(raw: string) {
   }
 }
 
-type Day7 = { p10: number; p50: number; p90: number; metric: string };
+type Day7 = { p10: number; p50: number; p90: number; metric: string; method: string };
 
 /** The post's latest default forecast, day 7 only (the list's range bar). The user's own
  * forecasts can have other timelines (a 3-day one has no day 7), so they're left out. */
@@ -41,7 +42,8 @@ const latestDay7 = sql<Day7 | null>`(
     'p10', (f.days -> 7 ->> 'p10')::float8,
     'p50', (f.days -> 7 ->> 'p50')::float8,
     'p90', (f.days -> 7 ->> 'p90')::float8,
-    'metric', f.target_metric)
+    'metric', f.target_metric,
+    'method', f.method)
   from forecasts f
   where f.post_id = ${posts.id} and f.requested_by = 'system'
   order by f.created_at desc limit 1)`;
@@ -99,7 +101,17 @@ function toSummary(r: SummaryRow): PostSummary {
     sentAt: r.sentAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
-    forecast: r.forecast,
+    forecast: r.forecast
+      ? {
+          p10: r.forecast.p10,
+          p50: r.forecast.p50,
+          p90: r.forecast.p90,
+          metric: r.forecast.metric,
+          ...(forecastMethod.safeParse(r.forecast.method).success
+            ? { method: forecastMethod.parse(r.forecast.method) }
+            : {}),
+        }
+      : null,
   };
 }
 

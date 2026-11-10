@@ -644,7 +644,7 @@ export function ForecastsSection({
           )}
           <p className="text-ink-3 text-xs">
             {selected.method === "service-prior"
-              ? "First estimate from typical posts"
+              ? "A typical estimate for the platform, adjusted for this post, until Forecast has this channel's results"
               : `Based on ${selected.sources.map((id) => SOURCE_NAME.get(id) ?? id).join(" and ")}`}
             {selected.horizonDays > MODEL_HORIZON_DAYS &&
               `; days ${MODEL_HORIZON_DAYS + 1}–${selected.horizonDays} extend the model's curve`}

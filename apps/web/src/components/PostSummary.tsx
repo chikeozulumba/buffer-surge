@@ -133,6 +133,7 @@ export function PostSummaryDialog({
                     p50: d7.p50,
                     p90: d7.p90,
                     metric: forecast.targetMetric,
+                    method: forecast.method,
                   }}
                   scale={null}
                 />

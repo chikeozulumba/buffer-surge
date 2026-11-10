@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { forecastMethod } from "./forecasts.ts";
 
 /**
  * How Surge groups Buffer's PostStatus values. Buffer statuses are stored
@@ -53,7 +54,14 @@ export const postSummary = z.object({
   updatedAt: isoDate,
   /** The latest forecast's day-7 range, for the list's range bars. Null until forecast. */
   forecast: z
-    .object({ p10: z.number(), p50: z.number(), p90: z.number(), metric: z.string() })
+    .object({
+      p10: z.number(),
+      p50: z.number(),
+      p90: z.number(),
+      metric: z.string(),
+      /** What it rests on: "service-prior" is a typical estimate, not yet this channel's. */
+      method: forecastMethod.optional().catch(undefined),
+    })
     .nullable(),
 });
 export type PostSummary = z.infer<typeof postSummary>;

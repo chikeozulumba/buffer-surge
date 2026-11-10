@@ -94,7 +94,19 @@ export function groupForecast(group: readonly PostSummary[]): PostSummary["forec
   if (!first) return null;
   if (fs.length === 1 || fs.some((f) => f.metric !== first.metric)) return first;
   const sum = (k: "p10" | "p50" | "p90") => fs.reduce((t, f) => t + f[k], 0);
-  return { p10: sum("p10"), p50: sum("p50"), p90: sum("p90"), metric: first.metric };
+  // The least specific basis among them is the group's.
+  const method = fs.some((f) => f.method === "service-prior")
+    ? "service-prior"
+    : fs.some((f) => f.method === "channel-baseline")
+      ? "channel-baseline"
+      : first.method;
+  return {
+    p10: sum("p10"),
+    p50: sum("p50"),
+    p90: sum("p90"),
+    metric: first.metric,
+    ...(method ? { method } : {}),
+  };
 }
 
 const channelLabel = (c: ChannelSummary) => c.displayName || c.name;
@@ -174,6 +186,13 @@ export function RangeBar({
  * most it's likely to reach, small ("900 / 1.4k"), with the range as a bar on
  * the grid's shared scale.
  */
+/** What a forecast rests on, in a few words; typical estimates say so plainly. */
+export const FORECAST_BASIS: Record<string, string> = {
+  "service-prior": "Typical estimate, not yet from this channel's results",
+  "channel-baseline": "From this channel's results, adjusted for this post",
+  lightgbm: "From the forecasting model",
+};
+
 export function ForecastFigure({
   forecast,
   scale,
@@ -194,6 +213,16 @@ export function ForecastFigure({
         {metricName(forecast.metric)} in 7 days, most likely / up to
       </p>
       <RangeTrack className="mt-2.5" forecast={forecast} scale={scale} />
+      {forecast.method && (
+        <p
+          className={cn(
+            "mt-2 text-xs",
+            forecast.method === "service-prior" ? "font-semibold text-warn" : "text-ink-3",
+          )}
+        >
+          {FORECAST_BASIS[forecast.method]}
+        </p>
+      )}
     </div>
   );
 }

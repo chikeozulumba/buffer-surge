@@ -30,6 +30,7 @@ import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullm
 import { runAlertAction } from "./alert-actions.ts";
 import { syncAudience } from "./audience-sync.ts";
 import { rebuildBenchmarks } from "./benchmarks.ts";
+import { createBudget, rateLimitDelayMs } from "./buffer-budget.ts";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { refreshHolidays, refreshNews } from "./country-context.ts";
@@ -75,6 +76,8 @@ const tokens = createTokenManager({
   clientSecret: env.BUFFER_CLIENT_SECRET,
 });
 
+const budget = createBudget(connection);
+
 const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection });
 const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection });
 const enqueueForecasts = forecastEnqueuer(forecastQueue);
@@ -85,24 +88,44 @@ const enqueueMetricSnapshots = metricSnapshotEnqueuer(metricQueue);
 const bufferSync = new Worker<BufferSyncPayload>(
   QUEUES.bufferSync,
   async (job: Job<BufferSyncPayload>, token?: string) => {
-    const { connectionId, manual } = bufferSyncPayload.parse(job.data);
-    // Scheduled ticks come every 15 min; idle connections sync hourly (sync-cadence.ts).
-    // "Sync now" skips the cadence (the API caps it to one per 2 minutes).
-    if (!manual) {
-      const decision = await syncDecision(db, connectionId, new Date());
-      if (!decision.due) return { status: "skipped", reason: decision.reason };
-    }
+    const { connectionId, manual, rateLimitDeferrals = 0 } = bufferSyncPayload.parse(job.data);
+    // Scheduled ticks come every 15 min; idle connections sync hourly, and
+    // both slow down when Buffer's shared budget runs short (sync-cadence.ts).
+    // "Sync now" skips the cadence (the API caps it) but not a nearly-spent budget.
+    const decision = await syncDecision(db, connectionId, new Date(), {
+      budget: await budget.level(),
+      manual: !!manual,
+    });
+    if (!decision.due) return { status: "skipped", reason: decision.reason };
     try {
       return await syncBufferConnection(
-        { db, sql, tokens, enqueueForecasts, enqueueMetricSnapshots, enqueueRechecks },
+        {
+          db,
+          sql,
+          tokens,
+          enqueueForecasts,
+          enqueueMetricSnapshots,
+          enqueueRechecks,
+          onRateLimit: budget.record,
+        },
         connectionId,
       );
     } catch (err) {
       // Revoked grant: retrying can't help until the user signs in again.
       if (err instanceof BufferReauthRequiredError) throw new UnrecoverableError(err.message);
-      // Rate limited: wait out Buffer's Retry-After without spending an attempt.
+      // Rate limited: wait out Buffer's Retry-After (plus jitter) without
+      // spending an attempt, a few times at most; then report it and stop.
+      // The next scheduled tick tries again once the budget allows.
       if (err instanceof BufferApiError && err.isRateLimited && token) {
-        await job.moveToDelayed(Date.now() + (err.retryAfter ?? 900) * 1000, token);
+        const delay = rateLimitDelayMs(err.retryAfter, rateLimitDeferrals);
+        if (delay === null) {
+          captureError(err, { queue: QUEUES.bufferSync, jobId: job.id, rateLimitDeferrals });
+          throw new UnrecoverableError(
+            `Buffer rate limit: gave up after ${rateLimitDeferrals} waits (Retry-After ${err.retryAfter ?? "?"} s)`,
+          );
+        }
+        await job.updateData({ ...job.data, rateLimitDeferrals: rateLimitDeferrals + 1 });
+        await job.moveToDelayed(Date.now() + delay, token);
         throw new DelayedError();
       }
       throw err;

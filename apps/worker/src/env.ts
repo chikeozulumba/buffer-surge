@@ -25,9 +25,9 @@ export const envSchema = z.object({
   BACKUP_DIR: z.string().optional(),
   // Alert emails (Resend). Without a key, alert emails are recorded as skipped.
   EMAIL_API_KEY: z.string().min(1).optional(),
-  EMAIL_FROM: z.string().min(3).default("Forecast <alerts@bufferforecast.live>"),
+  EMAIL_FROM: z.string().min(3).default("Forecast <alerts@postforecast.xyz>"),
   // The app's public origin, for links in alert messages.
-  APP_URL: z.url().default("https://app.bufferforecast.live"),
+  APP_URL: z.url().default("https://app.postforecast.xyz"),
 });
 
 export type Env = z.infer<typeof envSchema>;

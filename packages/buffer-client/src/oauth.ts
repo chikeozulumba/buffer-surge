@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { USER_AGENT } from "./client.ts";
 
 // Buffer OAuth 2.0 endpoints. https://developers.buffer.com/guides/authentication
 export const BUFFER_AUTHORIZE_URL = "https://auth.buffer.com/auth";
@@ -66,7 +67,11 @@ export async function refreshBufferToken({
 }): Promise<BufferTokens> {
   const res = await f(BUFFER_TOKEN_URL, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      accept: "application/json",
+      "user-agent": USER_AGENT,
+    },
     body: new URLSearchParams({
       grant_type: "refresh_token",
       refresh_token: refreshToken,

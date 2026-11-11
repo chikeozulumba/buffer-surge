@@ -8,6 +8,7 @@ import {
   type QueryName,
   type QueryResult,
   type QueryVariables,
+  type RateLimitWindow,
 } from "@surge/buffer-client";
 import { type Db, type Sql, schema } from "@surge/db";
 import type { PostAsset, PostTag } from "@surge/db/schema";
@@ -56,6 +57,8 @@ export type SyncDeps = {
   enqueueMetricSnapshots: (jobs: MetricSnapshotJob[]) => Promise<void>;
   enqueueRechecks: (jobs: RecheckJob[]) => Promise<void>;
   fetch?: typeof fetch;
+  /** Every Buffer response's rate-limit windows (see buffer-budget.ts). */
+  onRateLimit?: (windows: RateLimitWindow[]) => void;
   now?: () => Date;
   maxPagesPerOrg?: number;
 };
@@ -277,7 +280,11 @@ async function runSync(
     variables: QueryVariables<N>,
   ): Promise<QueryResult<N>> {
     const client = (accessToken: string) =>
-      createBufferClient({ accessToken, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      createBufferClient({
+        accessToken,
+        ...(deps.fetch ? { fetch: deps.fetch } : {}),
+        ...(deps.onRateLimit ? { onRateLimit: deps.onRateLimit } : {}),
+      });
     const token = await tokens.getAccessToken(accountId);
     try {
       return await client(token).query(name, variables);

@@ -76,6 +76,10 @@ export function BufferConnectionCard() {
         disconnect, remove Forecast from your Buffer account's connected apps, or delete your
         Forecast account in Account.
       </p>
+      <p className="mt-2 max-w-[60ch] text-ink-3 text-xs">
+        Forecast is an independent product built on the Buffer API. It isn't made, endorsed or
+        sponsored by Buffer.
+      </p>
     </section>
   );
 }

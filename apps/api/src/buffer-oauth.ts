@@ -3,6 +3,7 @@ import {
   BUFFER_SCOPES,
   BUFFER_TOKEN_URL,
   createBufferClient,
+  USER_AGENT,
 } from "@surge/buffer-client";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 
@@ -23,6 +24,8 @@ export function bufferProvider(opts: {
     authorizationUrl: BUFFER_AUTHORIZE_URL,
     tokenUrl: BUFFER_TOKEN_URL,
     authentication: "post",
+    // Sent with the code-for-token exchange; Buffer asks requests to identify the app.
+    authorizationHeaders: { "user-agent": USER_AGENT },
     scopes: [...BUFFER_SCOPES],
     pkce: true,
     prompt: "consent",

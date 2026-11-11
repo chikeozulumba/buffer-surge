@@ -24,10 +24,14 @@ export const bufferSyncPayload = z.object({
   connectionId: z.string().min(1),
   /** "Sync now" from the posts page: runs even when the cadence says it isn't due. */
   manual: z.boolean().optional(),
+  /** Times this job waited out a Buffer 429 (capped; see the worker). */
+  rateLimitDeferrals: z.number().int().min(0).optional(),
 });
 
 /** Manual syncs per connection are capped to one per window (Buffer's API budget). */
 export const MANUAL_SYNC_WINDOW_MS = 2 * 60 * 1000;
+/** ...and to this many windows per UTC day, since every connection shares one budget. */
+export const MANUAL_SYNCS_PER_DAY = 12;
 export type BufferSyncPayload = z.infer<typeof bufferSyncPayload>;
 
 export const metricSnapshotPayload = z.object({

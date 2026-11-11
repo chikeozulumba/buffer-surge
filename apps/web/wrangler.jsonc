@@ -8,10 +8,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // The app's own domain; the landing page is bufferforecast.live (apps/site).
-  "routes": [{ "pattern": "app.bufferforecast.live", "custom_domain": true }],
+  // The app's own domain; the landing page is postforecast.xyz (apps/site).
+  "routes": [{ "pattern": "app.postforecast.xyz", "custom_domain": true }],
   // Keep the workers.dev address too, so sign-in keeps working while
-  // BETTER_AUTH_URL and the OAuth redirect URIs move to app.bufferforecast.live.
+  // BETTER_AUTH_URL and the OAuth redirect URIs move to app.postforecast.xyz.
   "workers_dev": true,
   "observability": { "enabled": true }
 }

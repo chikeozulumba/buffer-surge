@@ -31,6 +31,10 @@ export function SyncButton({ lastSucceededAt }: { lastSucceededAt: string | null
         toast.error("Reconnect Buffer to sync", {
           description: "Buffer stopped accepting Forecast's access. Sign in with Buffer again.",
         });
+      } else if (err instanceof ApiError && err.status === 429) {
+        toast("No more manual syncs today", {
+          description: "Forecast still syncs your Buffer posts on its own through the day.",
+        });
       } else {
         toast.error("Couldn't start a sync", { description: "Try again in a moment." });
       }

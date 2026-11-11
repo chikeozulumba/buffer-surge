@@ -17,6 +17,7 @@ export function createTestApp({
   trends = noTrends,
   refreshForecasts,
   requestSync,
+  claimManualSync,
   requestForecast,
   forecastJobState,
   requestAlertCheck,
@@ -26,6 +27,7 @@ export function createTestApp({
   trends?: TrendsDeps;
   refreshForecasts?: (postIds: string[]) => Promise<void>;
   requestSync?: (connectionId: string, jobId: string) => Promise<void>;
+  claimManualSync?: import("./routes/sync.ts").ClaimManualSync;
   requestForecast?: (
     payload: import("@surge/shared").ForecastPayload,
     jobId: string,
@@ -59,6 +61,7 @@ export function createTestApp({
       log: false,
       ...(refreshForecasts ? { refreshForecasts } : {}),
       ...(requestSync ? { requestSync } : {}),
+      ...(claimManualSync ? { claimManualSync } : {}),
       ...(requestForecast ? { requestForecast } : {}),
       ...(forecastJobState ? { forecastJobState } : {}),
       ...(requestAlertCheck ? { requestAlertCheck } : {}),

@@ -3,6 +3,55 @@ import { QUERIES, type QueryName, type QueryResult, type QueryVariables } from "
 
 export const BUFFER_API_URL = "https://api.buffer.com";
 
+/** Buffer asks every request to identify its app (Terms of Use §6.4). */
+export const USER_AGENT = "Forecast/1.0 (+https://postforecast.xyz)";
+
+/** One of Buffer's rate-limit windows (15 min, 24 h, 30 days), from a response's headers. */
+export type RateLimitWindow = {
+  /** Window length in seconds (900, 86400 or 2592000). */
+  window: number;
+  quota: number;
+  remaining: number;
+  /** Seconds until the window resets. */
+  resetIn: number;
+};
+
+// Fetch joins repeated headers with ", ". Policy names are quoted and have no
+// commas; Buffer puts a space after each ";", so trim every part.
+function parseStructured(value: string | null): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  if (!value) return out;
+  for (const item of value.split(",")) {
+    const [name, ...params] = item.split(";").map((p) => p.trim());
+    if (!name) continue;
+    const fields = new Map<string, string>();
+    for (const param of params) {
+      const eq = param.indexOf("=");
+      if (eq > 0) fields.set(param.slice(0, eq).trim(), param.slice(eq + 1).trim());
+    }
+    out.set(name.replace(/^"|"$/g, ""), fields);
+  }
+  return out;
+}
+
+/** Buffer's `RateLimit` and `RateLimit-Policy` headers, matched by policy name. */
+export function parseRateLimit(headers: Headers): RateLimitWindow[] {
+  const live = parseStructured(headers.get("ratelimit"));
+  const policies = parseStructured(headers.get("ratelimit-policy"));
+  const windows: RateLimitWindow[] = [];
+  for (const [name, status] of live) {
+    const policy = policies.get(name);
+    const window = Number(policy?.get("w"));
+    const quota = Number(policy?.get("q"));
+    const remaining = Number(status.get("r"));
+    const resetIn = Number(status.get("t"));
+    if ([window, quota, remaining, resetIn].every(Number.isFinite) && window > 0 && quota > 0) {
+      windows.push({ window, quota, remaining, resetIn });
+    }
+  }
+  return windows;
+}
+
 export class BufferApiError extends Error {
   readonly status: number | undefined;
   /** GraphQL `extensions.code` of the first error, e.g. UNAUTHENTICATED or RATE_LIMIT_EXCEEDED. */
@@ -70,6 +119,8 @@ export type BufferClientOptions = {
   accessToken: string;
   fetch?: typeof fetch;
   apiUrl?: string;
+  /** Called with the rate-limit windows of every response that reports them. */
+  onRateLimit?: (windows: RateLimitWindow[]) => void;
 };
 
 /**
@@ -80,6 +131,7 @@ export function createBufferClient({
   accessToken,
   fetch: f = fetch,
   apiUrl = BUFFER_API_URL,
+  onRateLimit,
 }: BufferClientOptions) {
   async function query<N extends QueryName>(
     name: N,
@@ -96,9 +148,14 @@ export function createBufferClient({
         authorization: `Bearer ${accessToken}`,
         "content-type": "application/json",
         accept: "application/json",
+        "user-agent": USER_AGENT,
       },
       body: JSON.stringify({ query: entry.document, variables: vars }),
     });
+    if (onRateLimit) {
+      const windows = parseRateLimit(res.headers);
+      if (windows.length) onRateLimit(windows);
+    }
     const parsed = graphqlBody.safeParse(await res.json().catch(() => null));
     const errors = parsed.success ? (parsed.data.errors ?? []) : [];
     if (!res.ok || errors.length) {

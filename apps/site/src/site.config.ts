@@ -15,9 +15,9 @@ export const SITE = {
     country: "Nigeria",
   },
   /** Privacy, data and legal requests. */
-  contact: "privacy@bufferforecast.live",
-  siteUrl: "https://bufferforecast.live",
-  appUrl: "https://app.bufferforecast.live",
+  contact: "privacy@postforecast.xyz",
+  siteUrl: "https://postforecast.xyz",
+  appUrl: "https://app.postforecast.xyz",
   /** When the current terms and privacy policy took effect. */
   effectiveDate: "11 November 2026",
 } as const;

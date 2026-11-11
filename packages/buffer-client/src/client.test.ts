@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { assertReadOnly, BufferMutationError, createBufferClient } from "./client.ts";
+import {
+  assertReadOnly,
+  BufferMutationError,
+  createBufferClient,
+  parseRateLimit,
+  type RateLimitWindow,
+  USER_AGENT,
+} from "./client.ts";
 import { QUERIES } from "./queries.ts";
 
 describe("allow-list", () => {
@@ -39,6 +46,7 @@ describe("createBufferClient", () => {
     expect(result.account).toMatchObject({ id: "acc_1", name: "Ada" });
     const init = fetchMock.mock.calls[0]?.[1];
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer tok");
+    expect(new Headers(init?.headers).get("user-agent")).toBe(USER_AGENT);
     expect(JSON.parse(String(init?.body)).query).toContain("account");
   });
 
@@ -99,5 +107,48 @@ describe("errors", () => {
     // @ts-expect-error organizationId is required
     await expect(client.query("channels", {})).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// Buffer sends one RateLimit and one RateLimit-Policy header per window; fetch joins repeats with ", ".
+const RATE_HEADERS = {
+  ratelimit:
+    '"150-in-15min";r=98;t=897, "600-in-1day"; r=598; t=86397, "3000-in-30days";r=2969;t=696980',
+  "ratelimit-policy":
+    '"150-in-15min";q=150;w=900;pk=:ZjJj:, "600-in-1day"; q=600; w=86400; pk=:ZjJj:, "3000-in-30days";q=3000;w=2592000;pk=:ZjJj:',
+};
+
+describe("rate-limit headers", () => {
+  it("parses every window, with or without spaces after ';'", () => {
+    expect(parseRateLimit(new Headers(RATE_HEADERS))).toEqual([
+      { window: 900, quota: 150, remaining: 98, resetIn: 897 },
+      { window: 86400, quota: 600, remaining: 598, resetIn: 86397 },
+      { window: 2592000, quota: 3000, remaining: 2969, resetIn: 696980 },
+    ]);
+  });
+
+  it("ignores missing or malformed headers", () => {
+    expect(parseRateLimit(new Headers())).toEqual([]);
+    expect(parseRateLimit(new Headers({ ratelimit: '"x";r=1;t=2' }))).toEqual([]);
+  });
+
+  it("reports them on every response, errors included", async () => {
+    const seen: RateLimitWindow[][] = [];
+    const client = createBufferClient({
+      accessToken: "tok",
+      onRateLimit: (w) => seen.push(w),
+      fetch: vi.fn(async () =>
+        Response.json(
+          { errors: [{ message: "slow down", extensions: { code: "RATE_LIMIT_EXCEEDED" } }] },
+          { status: 429, headers: { ...RATE_HEADERS, "retry-after": "30" } },
+        ),
+      ),
+    });
+    await expect(client.query("account")).rejects.toMatchObject({
+      isRateLimited: true,
+      retryAfter: 30,
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.[0]?.remaining).toBe(98);
   });
 });

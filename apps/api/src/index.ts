@@ -22,6 +22,7 @@ const app = createApp({
   trends: trends.deps,
   refreshForecasts: trends.refreshForecasts,
   requestSync: trends.requestSync,
+  claimManualSync: trends.claimManualSync,
   requestForecast: trends.requestForecast,
   forecastJobState: trends.forecastJobState,
   requestAlertCheck: trends.requestAlertCheck,

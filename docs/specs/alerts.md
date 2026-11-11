@@ -165,7 +165,7 @@ Keyword score per country: `K(k,c) = round(0.5·P(m) + 0.3·P(s) + 0.2·P(n))`. 
 2. Buffer scopes that allow writing posts, and re-consent from every user who opts in.
 3. An allow-list entry for exactly one mutation (`updatePost` due time or "share now"), with the guard changed from "any mutation throws" to "only allow-listed mutations, only from the alerts worker, only for posts with an opted-in alert".
 4. Confirmation UX: actions that change a post require a one-tap confirmation from the email or notification by default ("Reschedule to 14:00? Confirm"), with fully automatic as a separate, explicit opt-in.
-5. Updated privacy policy and terms (bufferforecast.live) and README.
+5. Updated privacy policy and terms (postforecast.xyz) and README.
 
 Until then, v1 delivers the same outcome with one click: the message carries the suggested time and an **Open in Buffer** link.
 
@@ -270,7 +270,7 @@ All payloads are zod schemas in `packages/shared/src/alerts.ts`, mirrored in Pyt
 
 ### Email
 
-- **Provider:** to choose (Resend, Postmark or Amazon SES), with a verified sending domain (`alerts@bufferforecast.live`, SPF/DKIM/DMARC on Cloudflare DNS). Adds `EMAIL_API_KEY` and `EMAIL_FROM` to api and worker.
+- **Provider:** to choose (Resend, Postmark or Amazon SES), with a verified sending domain (`alerts@postforecast.xyz`, SPF/DKIM/DMARC on Cloudflare DNS). Adds `EMAIL_API_KEY` and `EMAIL_FROM` to api and worker.
 - Templates in the Surge design (plain HTML + text), with a one-click unsubscribe per alert and a link to notification settings.
 - The privacy policy gets the provider as a processor and describes alert emails.
 

@@ -77,6 +77,18 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
       },
     );
   }
+  /** "Sync now" daily cap: the day's manual-sync windows, one Redis set per connection and day. */
+  async function claimManualSync(connectionId: string, day: number, window: number, cap: number) {
+    const key = `buffer:manual-sync:${connectionId}:${day}`;
+    if (await redis.sismember(key, String(window))) return true;
+    if ((await redis.scard(key)) >= cap) return false;
+    await redis
+      .multi()
+      .sadd(key, String(window))
+      .expire(key, 2 * 24 * 3600)
+      .exec();
+    return true;
+  }
   /** A forecast the user asked for (timeline and sources in the payload). */
   async function requestForecast(payload: ForecastPayload, jobId: string) {
     await forecasts.add("forecast", payload, {
@@ -127,6 +139,7 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     queue,
     refreshForecasts,
     requestSync,
+    claimManualSync,
     requestForecast,
     forecastJobState,
     requestAudienceSync,

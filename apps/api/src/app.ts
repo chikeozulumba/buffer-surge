@@ -18,7 +18,12 @@ import { metaCallbackRoutes } from "./routes/meta-callbacks.ts";
 import { postsRoutes } from "./routes/posts.ts";
 import { preferencesRoutes, type RefreshForecasts } from "./routes/preferences.ts";
 import { type ForecastJobState, type RequestForecast, requestRoutes } from "./routes/requests.ts";
-import { type RequestSync, syncRoutes } from "./routes/sync.ts";
+import {
+  type ClaimManualSync,
+  memoryManualSyncLedger,
+  type RequestSync,
+  syncRoutes,
+} from "./routes/sync.ts";
 import { type TrendsDeps, trendsRoutes } from "./routes/trends.ts";
 import { captureError } from "./sentry.ts";
 
@@ -37,6 +42,7 @@ export function createApp({
   trends,
   refreshForecasts = async () => {},
   requestSync = async () => {},
+  claimManualSync = memoryManualSyncLedger(),
   requestForecast = async () => {},
   forecastJobState = async () => null,
   requestAlertCheck = async () => {},
@@ -49,6 +55,7 @@ export function createApp({
   trends: TrendsDeps;
   refreshForecasts?: RefreshForecasts;
   requestSync?: RequestSync;
+  claimManualSync?: ClaimManualSync;
   requestForecast?: RequestForecast;
   forecastJobState?: ForecastJobState;
   requestAlertCheck?: RequestAlertCheck;
@@ -120,7 +127,7 @@ export function createApp({
     if (connection) await requestSync(connection.id, `settings-${connection.id}-${Date.now()}`);
   };
   app.route("/", preferencesRoutes(db, refreshForecasts, syncUser));
-  app.route("/", syncRoutes(db, requestSync));
+  app.route("/", syncRoutes(db, requestSync, claimManualSync));
   app.route("/", requestRoutes(db, requestForecast, forecastJobState));
   app.route("/", captionRoutes(db, requestForecast, forecastJobState));
   app.route("/", benchmarkRoutes(db));

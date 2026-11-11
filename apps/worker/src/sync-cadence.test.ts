@@ -131,6 +131,39 @@ describe("syncDecision", () => {
     expect((await syncDecision(db, accountId, at(15))).reason).toBe("retry");
   });
 
+  it("slows down when Buffer's budget is tight, and stops when it's low", async () => {
+    const { userId, accountId } = await createConnection(db);
+    const at = (m: number) => new Date(FIXTURE_NOW.getTime() + m * MIN);
+    // Never synced: the first sync runs whatever the budget.
+    expect((await syncDecision(db, accountId, clock, { budget: "low" })).due).toBe(true);
+    await syncBufferConnection(deps(), accountId);
+
+    const tight = { budget: "tight" as const };
+    expect((await syncDecision(db, accountId, at(59), tight)).due).toBe(false);
+    expect((await syncDecision(db, accountId, at(6 * 60), tight)).reason).toBe("hourly");
+
+    // Hot: hourly rather than every 15 minutes.
+    await db
+      .update(schema.posts)
+      .set({ dueAt: at(120) })
+      .where(eq(schema.posts.userId, userId));
+    expect((await syncDecision(db, accountId, at(15), tight)).due).toBe(false);
+    expect(await syncDecision(db, accountId, at(60), tight)).toEqual({ due: true, reason: "hot" });
+
+    // Low: nothing after the first sync, "Sync now" included.
+    expect(await syncDecision(db, accountId, at(60), { budget: "low" })).toEqual({
+      due: false,
+      reason: "budget",
+    });
+    expect((await syncDecision(db, accountId, at(60), { budget: "low", manual: true })).due).toBe(
+      false,
+    );
+    expect(await syncDecision(db, accountId, at(1), { manual: true })).toEqual({
+      due: true,
+      reason: "manual",
+    });
+  });
+
   it("keeps a typical day well inside Buffer's per-user budget", async () => {
     const { accountId } = await createConnection(db);
     // A day of 15-minute ticks. The fixture has a post due in 24 h, so the

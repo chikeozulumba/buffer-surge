@@ -4,14 +4,18 @@ import { setupServer } from "msw/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BUFFER_ACCOUNT, bufferHandlers } from "../fixtures/buffer.ts";
 import { createTestApp, signIn } from "../test-utils.ts";
+import { memoryManualSyncLedger } from "./sync.ts";
 
 const OWNER = { ...BUFFER_ACCOUNT, id: "buf_sync_owner", email: "owner@sync-test.surge.dev" };
 const server = setupServer();
 const requested: [string, string][] = [];
+let capReached = false;
+const ledger = memoryManualSyncLedger();
 const { app, db, sql } = createTestApp({
   requestSync: async (connectionId, jobId) => {
     requested.push([connectionId, jobId]);
   },
+  claimManualSync: async (...args) => !capReached && ledger(...args),
 });
 let cookie = "";
 
@@ -46,6 +50,15 @@ describe("POST /api/sync", () => {
     expect(requested[0]?.[1]).toMatch(new RegExp(`^manual-${account?.id}-w\\d+$`));
     // Same window, same job id: BullMQ keeps one job.
     expect(requested[1]?.[1]).toBe(requested[0]?.[1]);
+  });
+
+  it("refuses once the day's manual syncs are used up", async () => {
+    requested.length = 0;
+    capReached = true;
+    const res = await sync();
+    capReached = false;
+    expect(res.status).toBe(429);
+    expect(requested).toEqual([]);
   });
 
   it("refuses while the Buffer grant needs reconnecting", async () => {
@@ -88,5 +101,18 @@ describe("POST /api/sync", () => {
 
   it("needs a session", async () => {
     expect((await sync("")).status).toBe(401);
+  });
+});
+
+describe("memoryManualSyncLedger", () => {
+  it("counts each window once and stops at the cap, per connection and day", async () => {
+    const claim = memoryManualSyncLedger();
+    expect(await claim("a", 1, 10, 2)).toBe(true);
+    expect(await claim("a", 1, 10, 2)).toBe(true); // same window: joins the queued sync
+    expect(await claim("a", 1, 11, 2)).toBe(true);
+    expect(await claim("a", 1, 12, 2)).toBe(false);
+    expect(await claim("a", 1, 11, 2)).toBe(true); // already counted
+    expect(await claim("b", 1, 12, 2)).toBe(true); // another connection
+    expect(await claim("a", 2, 13, 2)).toBe(true); // the next day
   });
 });

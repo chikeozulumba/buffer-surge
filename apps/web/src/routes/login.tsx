@@ -128,7 +128,8 @@ export function LoginPage({
           <a className="underline underline-offset-2 hover:text-pitch" href={PRIVACY_URL}>
             privacy policy
           </a>
-          .
+          . Forecast is an independent product built on the Buffer API. It isn't made, endorsed or
+          sponsored by Buffer.
         </p>
       </main>
       <aside

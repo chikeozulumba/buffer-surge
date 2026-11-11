@@ -19,7 +19,7 @@ export type CountryFact = z.infer<typeof countryFact>;
 export const countryTrend = z.object({
   term: z.string(),
   /** "google": Google Trends searches; "x": posts on X. */
-  source: z.enum(["google", "x"]),
+  source: z.enum(["google", "x", "youtube", "wikipedia", "mastodon"]),
   /** Approximate searches (Google) or post count (X); null when not reported. */
   volume: z.number().nullable(),
   /** Cosine similarity to the post, 0–1. */

@@ -32,6 +32,7 @@ from typing import Any, Literal
 import psycopg
 from psycopg.rows import dict_row
 
+from surge_ml.data import SOCIAL_SOURCES
 from surge_ml.embeddings import cosine
 from surge_ml.llm import TrendCandidate
 from surge_ml.pipeline import MATCH_THRESHOLD, PipelineContext, trend_fit
@@ -225,8 +226,9 @@ def live_trends(
         cur.execute(
             """select term, source, country, approx_traffic from trends
                 where country = any(%s) and expires_at > %s and first_seen_at <= %s
+                  and source <> all(%s)
                   and ((source <> 'x' and %s) or (source = 'x' and %s))""",
-            (countries, now, now, google, x),
+            (countries, now, now, list(SOCIAL_SOURCES), google, x),
         )
         rows = cur.fetchall()
     out: list[LiveTrend] = []

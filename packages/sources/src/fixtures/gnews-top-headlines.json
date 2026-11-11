@@ -1,0 +1,64 @@
+{
+  "totalArticles": 1204,
+  "articles": [
+    {
+      "id": "8f1c2b3d4e5f60718293a4b5c6d7e8f9",
+      "title": "Tinubu signs  2027 budget into law",
+      "description": "The president signed the appropriation bill at the State House in Abuja.",
+      "content": "President Bola Tinubu on Monday signed... [1820 chars]",
+      "url": "https://punchng.com/tinubu-signs-2027-budget-into-law/",
+      "image": "https://cdn.punchng.com/wp-content/uploads/2026/11/10/budget.jpg",
+      "publishedAt": "2026-11-10T15:22:00Z",
+      "lang": "en",
+      "source": {
+        "id": "punch",
+        "name": "Punch Newspapers",
+        "url": "https://punchng.com",
+        "country": "ng"
+      }
+    },
+    {
+      "id": "9a2d3c4e5f60718293a4b5c6d7e8f90a",
+      "title": "INEC fixes date for Anambra governorship election",
+      "description": "The commission released the timetable on Monday.",
+      "content": "The Independent National Electoral Commission... [2210 chars]",
+      "url": "https://www.premiumtimesng.com/news/headlines/inec-anambra-2026.html",
+      "image": null,
+      "publishedAt": "2026-11-10T12:05:41Z",
+      "lang": "en",
+      "source": {
+        "id": "premiumtimes",
+        "name": "Premium Times",
+        "url": "https://www.premiumtimesng.com",
+        "country": "ng"
+      }
+    },
+    {
+      "id": "0b3e4d5f60718293a4b5c6d7e8f90a1b",
+      "title": "Senate confirms new ministerial nominees",
+      "description": "Three nominees were screened and confirmed.",
+      "content": "The Senate on Monday... [1500 chars]",
+      "url": "https://guardian.ng/news/senate-confirms-ministerial-nominees/",
+      "image": null,
+      "publishedAt": "2026-11-10T10:30:00Z",
+      "lang": "en",
+      "source": {
+        "id": "guardianng",
+        "name": "The Guardian Nigeria",
+        "url": "https://guardian.ng",
+        "country": "ng"
+      }
+    },
+    {
+      "id": "1c4f5e60718293a4b5c6d7e8f90a1b2c",
+      "title": "Article without a URL",
+      "description": "",
+      "content": "",
+      "url": "not-a-url",
+      "image": null,
+      "publishedAt": "2026-11-10T09:00:00Z",
+      "lang": "en",
+      "source": { "id": "x", "name": "Unknown", "url": "", "country": "ng" }
+    }
+  ]
+}

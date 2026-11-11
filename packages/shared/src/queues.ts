@@ -8,6 +8,7 @@ export const QUEUES = {
   trendsRss: "trends-rss",
   trendsKeyword: "trends-keyword",
   xTrends: "x-trends",
+  socialTrends: "social-trends",
   forecast: "forecast",
   train: "train",
   dbBackup: "db-backup",
@@ -42,6 +43,15 @@ export type MetricSnapshotPayload = z.infer<typeof metricSnapshotPayload>;
 
 export const trendsRssPayload = z.object({ country: z.string().length(2) });
 export type TrendsRssPayload = z.infer<typeof trendsRssPayload>;
+
+/** Free "attention" sources polled per country into the trends table (see SOCIAL_TREND_SOURCES). */
+export const socialTrendSource = z.enum(["wikipedia", "mastodon", "youtube"]);
+export type SocialTrendSource = z.infer<typeof socialTrendSource>;
+export const socialTrendsPayload = z.object({
+  source: socialTrendSource,
+  country: z.string().length(2),
+});
+export type SocialTrendsPayload = z.infer<typeof socialTrendsPayload>;
 
 export const trendsKeywordPayload = z.object({
   term: z.string().min(1).max(200),

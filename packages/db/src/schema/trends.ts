@@ -88,13 +88,16 @@ export const publicHolidays = pgTable(
 );
 
 /**
- * Recent political and crisis news from each country's media (GDELT), for
- * the country analysis: what a post could collide with. Kept for 7 days.
+ * Recent political and crisis news from each country's media (GDELT, Google
+ * News and any keyed news APIs), for the country analysis: what a post could
+ * collide with. Kept for 7 days.
  */
 export const newsEvents = pgTable(
   "news_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** The provider that found it first: "gdelt", "google_news", "guardian", … */
+    source: text("source").default("gdelt").notNull(),
     country: text("country").notNull(),
     /** "politics" or "crisis". */
     category: text("category").notNull(),

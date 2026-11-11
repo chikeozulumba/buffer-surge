@@ -1,7 +1,14 @@
 import { type Db, schema } from "@surge/db";
 import { countryName, NEWS_KEEP_MS } from "@surge/shared";
-import { newsLanguages } from "@surge/shared/country-languages";
-import { fetchHolidays, fetchNews, type NewsCategory } from "@surge/sources";
+import { newsLanguageCodes, newsLanguages } from "@surge/shared/country-languages";
+import {
+  fetchHolidays,
+  fetchNews,
+  googleNewsProvider,
+  type NewsArticle,
+  type NewsCategory,
+  type NewsProvider,
+} from "@surge/sources";
 import { and, eq, gte, lt, lte } from "drizzle-orm";
 
 type Deps = { db: Db; fetch?: typeof fetch; now?: () => Date };
@@ -44,25 +51,81 @@ export async function refreshHolidays(
   return { country, holidays: days.length };
 }
 
-/** The last 48 hours of one country's political or crisis news; older than a week is dropped. */
+/** GDELT as a news provider (it takes language names, not codes). */
+export const gdeltProvider: NewsProvider = {
+  id: "gdelt",
+  name: "GDELT",
+  supports: () => true,
+  fetch: ({ country, countryName: name, category, max, fetch: f, signal }) =>
+    fetchNews(name, category, {
+      max,
+      languages: newsLanguages(country),
+      ...(f ? { fetch: f } : {}),
+      ...(signal ? { signal } : {}),
+    }),
+};
+
+export const DEFAULT_NEWS_PROVIDERS: readonly NewsProvider[] = [gdeltProvider, googleNewsProvider];
+
+/** Articles per provider and refresh. */
+const NEWS_PER_SOURCE = 10;
+
+/**
+ * The last 48 hours of one country's political or crisis news, from every
+ * provider that covers the country; older than a week is dropped. A provider
+ * failing (GDELT is often overloaded) doesn't lose the others' articles; the
+ * job fails, and retries, only when they all fail.
+ */
 export async function refreshNews(
-  { db, fetch: f, now = () => new Date() }: Deps,
+  {
+    db,
+    fetch: f,
+    now = () => new Date(),
+    providers = DEFAULT_NEWS_PROVIDERS,
+  }: Deps & { providers?: readonly NewsProvider[] },
   country: string,
   category: NewsCategory,
 ) {
   const at = now();
-  const articles = await fetchNews(countryName(country), category, {
-    languages: newsLanguages(country),
-    ...(f ? { fetch: f } : {}),
-    signal: AbortSignal.timeout(30_000),
+  const active = providers.filter((p) => p.supports(country));
+  const results = await Promise.allSettled(
+    active.map((p) =>
+      p.fetch({
+        country,
+        countryName: countryName(country),
+        languages: newsLanguageCodes(country),
+        category,
+        max: NEWS_PER_SOURCE,
+        ...(f ? { fetch: f } : {}),
+        signal: AbortSignal.timeout(30_000),
+      }),
+    ),
+  );
+  const sources: Record<string, number | string> = {};
+  const found: { source: string; article: NewsArticle }[] = [];
+  results.forEach((r, i) => {
+    const id = active[i]?.id ?? "?";
+    if (r.status === "fulfilled") {
+      sources[id] = r.value.length;
+      for (const article of r.value) found.push({ source: id, article });
+    } else {
+      const err = r.reason instanceof Error ? r.reason : new Error(String(r.reason));
+      const cause = (err.cause as { code?: unknown } | undefined)?.code;
+      sources[id] = `failed: ${err.message}${typeof cause === "string" ? ` (${cause})` : ""}`;
+    }
   });
+  if (active.length && results.every((r) => r.status === "rejected")) {
+    throw new Error(`every news source failed: ${JSON.stringify(sources)}`);
+  }
+
   const n = schema.newsEvents;
   await db.transaction(async (tx) => {
-    if (articles.length) {
+    if (found.length) {
       await tx
         .insert(n)
         .values(
-          articles.map((a) => ({
+          found.map(({ source, article: a }) => ({
+            source,
             country,
             category,
             title: a.title.slice(0, 300),
@@ -79,5 +142,5 @@ export async function refreshNews(
       .delete(n)
       .where(and(eq(n.country, country), lt(n.seenAt, new Date(at.getTime() - NEWS_KEEP_MS))));
   });
-  return { country, category, articles: articles.length };
+  return { country, category, articles: found.length, sources };
 }

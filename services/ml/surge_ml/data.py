@@ -204,6 +204,12 @@ def load_training_posts(conn: psycopg.Connection[Any]) -> list[RawPost]:
     ]
 
 
+# Attention sources (Wikipedia, Mastodon, YouTube) show in the country
+# analysis, not in forecast features or alerts: the models were trained on
+# Google Trends and X, and users pick those two as alert sources.
+SOCIAL_SOURCES = ("wikipedia", "mastodon", "youtube")
+
+
 @dataclass(frozen=True)
 class TrendRow:
     id: str
@@ -226,8 +232,10 @@ def live_trends(
             """select id::text, term, country, source from trends
                 where expires_at > %(now)s and first_seen_at <= %(now)s
                   and (%(any)s or country = any(%(countries)s))
+                  and source <> all(%(social)s)
                   and ((source <> 'x' and %(google)s) or (source = 'x' and %(x)s))""",
             {
+                "social": list(SOCIAL_SOURCES),
                 "now": now,
                 "any": not countries,
                 "countries": countries or [],

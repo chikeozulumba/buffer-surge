@@ -1,4 +1,4 @@
-import { TREND_TTL_MS, type TrendSummary } from "@surge/shared/trends";
+import { TREND_TTL_MS, type TrendSummary, trendSourceUnit } from "@surge/shared/trends";
 import { button } from "@surge/ui";
 import { cn } from "@/lib/utils";
 
@@ -91,7 +91,7 @@ export function TrendRow({
   const story = trend.news[0];
   const meta = [
     trend.approxTraffic !== null &&
-      `${trafficFmt.format(trend.approxTraffic)}+ ${trend.source === "x" ? "posts" : "searches"}`,
+      `${trafficFmt.format(trend.approxTraffic)}+ ${trendSourceUnit(trend.source)}`,
     trendingFor(trend.startedAt, now),
   ]
     .filter(Boolean)

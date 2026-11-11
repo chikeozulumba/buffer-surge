@@ -1,0 +1,95 @@
+{
+  "kind": "youtube#videoListResponse",
+  "etag": "x1y2z3",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "etag": "e1",
+      "id": "dQw4w9WgXcQ",
+      "snippet": {
+        "publishedAt": "2026-11-09T17:00:06Z",
+        "channelId": "UC0000000000000000000001",
+        "title": "Official  Trailer\n— Season 3",
+        "description": "Coming soon.",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        },
+        "channelTitle": "Studio Channel",
+        "categoryId": "1",
+        "liveBroadcastContent": "none",
+        "defaultAudioLanguage": "en"
+      },
+      "statistics": {
+        "viewCount": "4821933",
+        "likeCount": "210334",
+        "favoriteCount": "0",
+        "commentCount": "18220"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "e2",
+      "id": "abcDEF12345",
+      "snippet": {
+        "publishedAt": "2026-11-10T02:30:00Z",
+        "channelId": "UC0000000000000000000002",
+        "title": "Match Highlights | Derby Day",
+        "description": "",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/abcDEF12345/default.jpg",
+            "width": 120,
+            "height": 90
+          }
+        },
+        "channelTitle": "Sports Network",
+        "categoryId": "17",
+        "liveBroadcastContent": "none"
+      },
+      "statistics": { "likeCount": "9012", "favoriteCount": "0" }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "e3",
+      "id": "zyx987WVU65",
+      "snippet": {
+        "publishedAt": "2026-11-08T12:00:00Z",
+        "channelId": "UC0000000000000000000003",
+        "title": "New Single (Official Video)",
+        "description": "",
+        "thumbnails": {},
+        "channelTitle": "Artist VEVO",
+        "categoryId": "10",
+        "liveBroadcastContent": "none"
+      },
+      "statistics": { "viewCount": "1203", "favoriteCount": "0" }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "e4",
+      "id": "broken00001",
+      "snippet": {
+        "channelId": "UC0000000000000000000004",
+        "title": "Missing publishedAt",
+        "channelTitle": "Somebody"
+      },
+      "statistics": { "viewCount": "10" }
+    }
+  ],
+  "nextPageToken": "CAQQAA",
+  "pageInfo": { "totalResults": 200, "resultsPerPage": 4 }
+}

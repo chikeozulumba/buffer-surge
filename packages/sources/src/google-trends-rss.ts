@@ -42,7 +42,8 @@ const ENTITIES: Record<string, string> = {
   nbsp: " ",
 };
 
-function decode(raw: string): string {
+/** An RSS text node: CDATA unwrapped, entities decoded, trimmed. */
+export function decode(raw: string): string {
   const cdata = raw.match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
   if (cdata) return (cdata[1] ?? "").trim();
   return raw

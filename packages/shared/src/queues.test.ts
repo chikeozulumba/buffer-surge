@@ -13,6 +13,7 @@ describe("queues", () => {
       "db-backup",
       "forecast",
       "metric-snapshot",
+      "social-trends",
       "train",
       "trends-keyword",
       "trends-rss",

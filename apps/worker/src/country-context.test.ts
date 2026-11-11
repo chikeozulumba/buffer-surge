@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { schema } from "@surge/db";
 import { QUEUES } from "@surge/shared";
-import { GDELT_URL, NAGER_URL } from "@surge/sources";
+import { GDELT_URL, NAGER_URL, type NewsProvider } from "@surge/sources";
 import { Queue } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
@@ -89,6 +89,60 @@ describe("refreshNews", () => {
       .from(schema.newsEvents)
       .where(and(eq(schema.newsEvents.country, C), eq(schema.newsEvents.category, "politics")));
     expect(old).toHaveLength(0);
+  });
+});
+
+describe("refreshNews with several sources", () => {
+  const now = () => new Date("2026-11-09T12:00:00Z");
+  const article = (url: string) => ({
+    url,
+    title: `Headline ${url}`,
+    domain: "example.com",
+    language: "en",
+    seenAt: new Date("2026-11-09T10:00:00Z"),
+  });
+  const provider = (
+    id: string,
+    result: () => Promise<ReturnType<typeof article>[]>,
+  ): NewsProvider => ({
+    id,
+    name: id,
+    supports: (country) => country === C,
+    fetch: result,
+  });
+
+  it("keeps what the working sources found when another fails, recording each article's source", async () => {
+    const r = await refreshNews(
+      {
+        db,
+        now,
+        providers: [
+          provider("down", async () => {
+            throw new Error("GDELT responded 429");
+          }),
+          provider("up", async () => [
+            article("https://example.com/a"),
+            article("https://example.com/b"),
+          ]),
+          provider("elsewhere", async () => [article("https://example.com/c")]),
+        ].map((p, i) => (i === 2 ? { ...p, supports: () => false } : p)),
+      },
+      C,
+      "crisis",
+    );
+    expect(r.articles).toBe(2);
+    expect(r.sources).toEqual({ down: "failed: GDELT responded 429", up: 2 });
+    const rows = await db.select().from(schema.newsEvents).where(eq(schema.newsEvents.country, C));
+    expect(rows.map((x) => x.source)).toEqual(["up", "up"]);
+  });
+
+  it("fails, so the job retries, only when every source fails", async () => {
+    const down = provider("down", async () => {
+      throw new Error("fetch failed");
+    });
+    await expect(refreshNews({ db, now, providers: [down] }, C, "politics")).rejects.toThrow(
+      /every news source failed/,
+    );
   });
 });
 

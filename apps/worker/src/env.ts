@@ -15,6 +15,15 @@ export const envSchema = z.object({
   DATAFORSEO_PASSWORD: z.string().min(1).optional(),
   // X API app Bearer token (paid, billed per read). Unset: no X trends.
   X_BEARER_TOKEN: z.string().min(1).optional(),
+  // YouTube Data API v3 key (free quota) for trending videos per country. Unset: no YouTube trends.
+  YOUTUBE_API_KEY: z.string().min(1).optional(),
+  // Extra news sources beside GDELT and Google News (keyless). Each is off until its key is set.
+  // Guardian and NYT keys are free; NewsData.io, GNews and Event Registry bill beyond small free tiers.
+  GUARDIAN_API_KEY: z.string().min(1).optional(),
+  NYT_API_KEY: z.string().min(1).optional(),
+  NEWSDATA_API_KEY: z.string().min(1).optional(),
+  GNEWS_API_KEY: z.string().min(1).optional(),
+  EVENT_REGISTRY_API_KEY: z.string().min(1).optional(),
   // Audience insights apps (read-only), as on the api. Unset: no audience syncs.
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),

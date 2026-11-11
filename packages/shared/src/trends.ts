@@ -80,8 +80,31 @@ export const GOOGLE_SOURCE = "google_rss";
 export const TREND_SOURCE_NAMES: Readonly<Record<string, string>> = {
   google_rss: "Google Trends",
   x: "X",
+  youtube: "YouTube",
+  wikipedia: "Wikipedia",
+  mastodon: "Mastodon",
 };
 export const trendSourceName = (source: string) => TREND_SOURCE_NAMES[source] ?? source;
+
+/** What a trend's approxTraffic counts, per source ("12K+ searches"). */
+export const TREND_SOURCE_UNITS: Readonly<Record<string, string>> = {
+  google_rss: "searches",
+  x: "posts",
+  youtube: "views",
+  wikipedia: "views",
+  mastodon: "posts today",
+};
+export const trendSourceUnit = (source: string) => TREND_SOURCE_UNITS[source] ?? "searches";
+
+/**
+ * Polling and lifetime per free trend source. Wikipedia publishes a day's
+ * most-read list once a day; Mastodon and YouTube move within hours.
+ */
+export const SOCIAL_TREND_SOURCES = {
+  wikipedia: { pollEveryMs: 6 * 3_600_000, ttlMs: 30 * 3_600_000, max: 25 },
+  mastodon: { pollEveryMs: 2 * 3_600_000, ttlMs: 4 * 3_600_000, max: 20 },
+  youtube: { pollEveryMs: 3 * 3_600_000, ttlMs: 6 * 3_600_000, max: 25 },
+} as const;
 
 export const trendSummary = z.object({
   id: z.uuid(),

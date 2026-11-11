@@ -86,6 +86,32 @@ Tests mock Buffer with MSW (`apps/worker/src/fixtures/buffer.ts`), including sin
 
 Tests use a feed recorded on 2026-11-03 (`packages/sources/src/fixtures/trending-now-us.xml`), served by MSW.
 
+### Attention trends (`social-trends`)
+
+Free signals of what people are reading and posting, stored beside Google's and X's in `trends` (and `trend_series`), each under its own `source`. They show on the Trends page, in Compare and in the per-country analysis. Forecast features and alerts still use only Google Trends and X, which the models were trained on (`SOCIAL_SOURCES` in `services/ml/surge_ml/data.py`).
+
+| Source | API (`packages/sources/src/…`) | Countries | Poll / live for | Volume |
+| --- | --- | --- | --- | --- |
+| `wikipedia` | Wikimedia `pageviews/top-per-country` (`social-trends.ts`), keyless, with an identifying User-Agent | every Trends-page and targeted country; articles in the country's languages, without front pages | 6 h / 30 h (published daily) | reads yesterday |
+| `mastodon` | `/api/v1/trends/tags` on one large server per country (`MASTODON_SERVERS`), keyless | US, GB, CA, AU, DE, FR, BR | 2 h / 4 h | posts today |
+| `youtube` | YouTube Data API `videos?chart=mostPopular` (`youtube-trending.ts`), `YOUTUBE_API_KEY` (free quota, ~1 unit a poll) | every Trends-page and targeted country | 3 h / 6 h | views |
+
+Bluesky's trending topics and Hacker News' front page have adapters (`fetchBlueskyTrending`, `fetchHackerNewsTop`) but aren't stored yet: they're worldwide, and the Trends page is per country.
+
+### News sources (`country-context`)
+
+Each news refresh (politics and crisis, every 3 hours per targeted country) asks every provider that covers the country and stores what any of them return (`news_events.source`); the job fails, and retries, only when all of them fail. GDELT is often overloaded (429s), so Google News carries most refreshes.
+
+| Provider | Key | Coverage |
+| --- | --- | --- |
+| `gdelt` | none | any country, its media in its official languages |
+| `google_news` | none | Google News editions (`GOOGLE_NEWS_EDITIONS`), searched with per-language keywords (`NEWS_KEYWORDS`) |
+| `guardian` | `GUARDIAN_API_KEY` (free) | GB, US, AU |
+| `nyt` | `NYT_API_KEY` (free) | US |
+| `newsdata` | `NEWSDATA_API_KEY` (free tier, then paid) | any country |
+| `gnews` | `GNEWS_API_KEY` (free tier, then paid) | any country |
+| `event_registry` | `EVENT_REGISTRY_API_KEY` (paid) | any country |
+
 ### X trends (`x-trends`)
 
 - **Source:** X API v2 `GET /2/trends/by/woeid/:woeid` (`packages/sources/src/x-trends.ts`), with an app Bearer token (`X_BEARER_TOKEN` on the worker). Off without it: no schedulers, no requests.

@@ -1,0 +1,64 @@
+{
+  "response": {
+    "status": "ok",
+    "userTier": "developer",
+    "total": 1843,
+    "startIndex": 1,
+    "pageSize": 5,
+    "currentPage": 1,
+    "pages": 369,
+    "orderBy": "newest",
+    "results": [
+      {
+        "id": "politics/2026/nov/10/starmer-faces-backbench-revolt-over-welfare-bill",
+        "type": "article",
+        "sectionId": "politics",
+        "sectionName": "Politics",
+        "webPublicationDate": "2026-11-10T18:42:11Z",
+        "webTitle": "Starmer faces  backbench revolt\nover welfare bill",
+        "webUrl": "https://www.theguardian.com/politics/2026/nov/10/starmer-faces-backbench-revolt-over-welfare-bill",
+        "apiUrl": "https://content.guardianapis.com/politics/2026/nov/10/starmer-faces-backbench-revolt-over-welfare-bill",
+        "isHosted": false,
+        "pillarId": "pillar/news",
+        "pillarName": "News"
+      },
+      {
+        "id": "politics/2026/nov/10/reform-uk-by-election-candidate",
+        "type": "article",
+        "sectionId": "politics",
+        "sectionName": "Politics",
+        "webPublicationDate": "2026-11-10T16:05:00Z",
+        "webTitle": "Reform UK names candidate for Runcorn by-election",
+        "webUrl": "https://www.theguardian.com/politics/2026/nov/10/reform-uk-by-election-candidate",
+        "apiUrl": "https://content.guardianapis.com/politics/2026/nov/10/reform-uk-by-election-candidate",
+        "isHosted": false,
+        "pillarId": "pillar/news",
+        "pillarName": "News"
+      },
+      {
+        "id": "politics/live/2026/nov/10/uk-politics-live",
+        "type": "liveblog",
+        "sectionId": "politics",
+        "sectionName": "Politics",
+        "webPublicationDate": "2026-11-10T14:30:27Z",
+        "webTitle": "UK politics live: chancellor sets date for spring statement",
+        "webUrl": "https://www.theguardian.com/politics/live/2026/nov/10/uk-politics-live",
+        "apiUrl": "https://content.guardianapis.com/politics/live/2026/nov/10/uk-politics-live",
+        "isHosted": false,
+        "pillarId": "pillar/news",
+        "pillarName": "News"
+      },
+      {
+        "id": "politics/2026/nov/09/broken-entry",
+        "type": "article",
+        "sectionId": "politics",
+        "sectionName": "Politics",
+        "webPublicationDate": "not a date",
+        "webTitle": "Entry with an unreadable publication date",
+        "webUrl": "https://www.theguardian.com/politics/2026/nov/09/broken-entry",
+        "apiUrl": "https://content.guardianapis.com/politics/2026/nov/09/broken-entry",
+        "isHosted": false
+      }
+    ]
+  }
+}

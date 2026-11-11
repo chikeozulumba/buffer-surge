@@ -12,6 +12,11 @@ import {
   type MetricSnapshotPayload,
   NEWS_REFRESH_EVERY_MS,
   POST_STATUS_GROUPS,
+  SOCIAL_TREND_SOURCES,
+  type SocialTrendSource,
+  type SocialTrendsPayload,
+  socialTrendSource,
+  TREND_COUNTRIES,
   TRENDS_POLL_EVERY_MS,
   type TrainPayload,
   type TrendsRssPayload,
@@ -23,6 +28,7 @@ import type { Queue } from "bullmq";
 import { and, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { ForecastJob, RecheckJob } from "./buffer-sync.ts";
 import type { MetricSnapshotJob } from "./metric-snapshot.ts";
+import { socialSourceCovers } from "./social-trends.ts";
 
 export const BUFFER_SYNC_EVERY_MS = 15 * 60 * 1000;
 
@@ -218,6 +224,69 @@ export async function reconcileXTrends(
     }
   }
   return { countries: codes.size, polledNow };
+}
+
+/**
+ * Free trend sources (Wikipedia, Mastodon, YouTube with a key) for the Trends
+ * page's countries and every targeted one, each at its own pace, plus an
+ * immediate poll where a source has nothing recent for a country.
+ */
+export async function reconcileSocialTrends(
+  db: Db,
+  queue: Queue<SocialTrendsPayload>,
+  {
+    youtubeApiKey,
+    now = () => new Date(),
+  }: { youtubeApiKey?: string | undefined; now?: () => Date } = {},
+) {
+  const targeted = await db
+    .select({ code: sql<string>`distinct unnest(${schema.userPreferences.targetCountries})` })
+    .from(schema.userPreferences);
+  const countries = new Set<string>([
+    ...TREND_COUNTRIES.map((c) => c.code),
+    ...targeted.map((t) => t.code),
+  ]);
+  const wanted = new Set<string>();
+  for (const source of socialTrendSource.options) {
+    for (const country of countries) {
+      if (socialSourceCovers(source, country, { youtubeApiKey }))
+        wanted.add(`${source}-${country}`);
+    }
+  }
+  for (const s of await queue.getJobSchedulers()) {
+    if (!wanted.has(s.key.replace(/^social-/, ""))) await queue.removeJobScheduler(s.key);
+  }
+  const last = new Map(
+    (
+      await db
+        .select({
+          key: sql<string>`${schema.trends.source} || '-' || ${schema.trends.country}`,
+          at: sql<string>`max(${schema.trends.lastSeenAt})`,
+        })
+        .from(schema.trends)
+        .where(inArray(schema.trends.source, [...socialTrendSource.options]))
+        .groupBy(schema.trends.source, schema.trends.country)
+    ).map((r) => [r.key, new Date(r.at).getTime()]),
+  );
+  const t = now().getTime();
+  let polledNow = 0;
+  for (const key of wanted) {
+    const [source, country] = key.split("-") as [SocialTrendSource, string];
+    const { pollEveryMs } = SOCIAL_TREND_SOURCES[source];
+    const data = { source, country };
+    await queue.upsertJobScheduler(
+      `social-${key}`,
+      { every: pollEveryMs },
+      { name: "poll", data, opts: trendsJobOptions },
+    );
+    const at = last.get(key);
+    if (at === undefined || t - at >= pollEveryMs) {
+      const slot = Math.floor(t / pollEveryMs);
+      await queue.add("poll", data, { ...trendsJobOptions, jobId: `social-${key}-s${slot}` });
+      polledNow++;
+    }
+  }
+  return { polls: wanted.size, polledNow };
 }
 
 /**

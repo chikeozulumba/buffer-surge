@@ -53,3 +53,37 @@ export function newsLanguages(code: string): string[] {
     .map((l) => l.name);
   return [...new Set(["English", ...official])];
 }
+
+/** ISO 639-1 codes of the languages in GDELT_LANGUAGES. */
+const LANGUAGE_CODES: Readonly<Record<string, string>> = {
+  Arabic: "ar",
+  Bangla: "bn",
+  Chinese: "zh",
+  Dutch: "nl",
+  English: "en",
+  French: "fr",
+  German: "de",
+  Hindi: "hi",
+  Indonesian: "id",
+  Italian: "it",
+  Japanese: "ja",
+  Korean: "ko",
+  Polish: "pl",
+  Portuguese: "pt",
+  Russian: "ru",
+  Spanish: "es",
+  Swahili: "sw",
+  Swedish: "sv",
+  Thai: "th",
+  Turkish: "tr",
+  Ukrainian: "uk",
+  Vietnamese: "vi",
+};
+
+/** newsLanguages as ISO 639-1 codes, for news APIs that take codes ("en", "de"). */
+export function newsLanguageCodes(code: string): string[] {
+  return newsLanguages(code).flatMap((name) => {
+    const iso = LANGUAGE_CODES[name];
+    return iso ? [iso] : [];
+  });
+}

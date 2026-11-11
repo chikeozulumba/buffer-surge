@@ -1,0 +1,1 @@
+ALTER TABLE "news_events" ADD COLUMN "source" text DEFAULT 'gdelt' NOT NULL;

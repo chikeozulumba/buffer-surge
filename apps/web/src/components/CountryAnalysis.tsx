@@ -53,9 +53,21 @@ function requestError(err: unknown) {
   return "Try again in a moment.";
 }
 
+/** How each analysis source is labelled: its badge, colours and what its volume counts. */
+const SOURCES: Record<
+  CountryTrend["source"],
+  { name: string; badge: string; tone: string; unit: string }
+> = {
+  google: { name: "Google", badge: "G", tone: "bg-highlight text-primary", unit: "searches" },
+  x: { name: "X", badge: "X", tone: "bg-pitch text-paper", unit: "posts" },
+  youtube: { name: "YouTube", badge: "YT", tone: "bg-fill text-pitch", unit: "views" },
+  wikipedia: { name: "Wikipedia", badge: "W", tone: "bg-fill text-pitch", unit: "reads" },
+  mastodon: { name: "Mastodon", badge: "M", tone: "bg-fill text-pitch", unit: "posts today" },
+};
+
 function volume(t: CountryTrend) {
   if (t.volume === null) return null;
-  return t.source === "x" ? `${compact(t.volume)} posts` : `${compact(t.volume)}+ searches`;
+  return `${compact(t.volume)}+ ${SOURCES[t.source].unit}`;
 }
 
 function Factor({ f }: { f: CountryFactor }) {
@@ -79,11 +91,11 @@ function Trend({ t }: { t: CountryTrend }) {
       <span
         className={cn(
           "grid h-5 min-w-5 flex-none place-items-center rounded-full px-1.5 font-bold text-[10px]",
-          t.source === "x" ? "bg-pitch text-paper" : "bg-highlight text-primary",
+          SOURCES[t.source].tone,
         )}
-        title={t.source === "x" ? "Trending on X" : "Trending on Google"}
+        title={`Trending on ${SOURCES[t.source].name}`}
       >
-        {t.source === "x" ? "X" : "G"}
+        {SOURCES[t.source].badge}
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate text-sm", t.matched && "font-semibold text-pitch")}>

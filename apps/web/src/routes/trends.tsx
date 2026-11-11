@@ -26,11 +26,11 @@ const SOURCE_NOTES: Record<string, string> = {
 };
 
 function RefreshLine({ data, now }: { data: TrendsResponse; now: number }) {
-  if (!data.refreshedAt) return <>What's trending on Google and X, by source.</>;
+  if (!data.refreshedAt) return <>What's trending, and what people are reading, by source.</>;
   const next = data.nextRefreshAt ? Date.parse(data.nextRefreshAt) : null;
   return (
     <>
-      What's trending on Google and X, by source. Google Trends refreshed{" "}
+      What's trending, and what people are reading, by source. Google Trends refreshed{" "}
       {relativeTime(data.refreshedAt, now)}
       {next && next > now ? `, next in ${Math.max(1, Math.round((next - now) / 60_000))} min` : ""}.
     </>

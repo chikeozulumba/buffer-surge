@@ -10,6 +10,7 @@ import {
   type TrendSummary,
   type TrendsResponse,
   trendSourceName,
+  trendSourceUnit,
 } from "@surge/shared/trends";
 import { alert, badge, button, card, input, num, table, tableScroll } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
@@ -48,9 +49,7 @@ function fitLabel(t: { matched: boolean; fit: number }) {
 }
 
 const volume = (t: { approxTraffic: number | null; source: string }) =>
-  t.approxTraffic === null
-    ? null
-    : `${compact(t.approxTraffic)}+ ${t.source === "x" ? "posts" : "searches"}`;
+  t.approxTraffic === null ? null : `${compact(t.approxTraffic)}+ ${trendSourceUnit(t.source)}`;
 
 // ── Filter pills ─────────────────────────────────────────────────────────
 

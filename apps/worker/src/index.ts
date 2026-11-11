@@ -19,6 +19,8 @@ import {
   type MetricSnapshotPayload,
   metricSnapshotPayload,
   QUEUES,
+  type SocialTrendsPayload,
+  socialTrendsPayload,
   type TrainPayload,
   type TrendsKeywordPayload,
   type TrendsRssPayload,
@@ -38,6 +40,7 @@ import { backupDatabase, backupName } from "./db-backup.ts";
 import { resendSender } from "./email.ts";
 import { loadEnv } from "./env.ts";
 import { takeMetricSnapshot } from "./metric-snapshot.ts";
+import { newsProvidersFromEnv } from "./news-providers.ts";
 import { createRedis } from "./redis.ts";
 import {
   forecastEnqueuer,
@@ -50,10 +53,12 @@ import {
   reconcileBufferSync,
   reconcileCountryContext,
   reconcileForecastRules,
+  reconcileSocialTrends,
   reconcileTraining,
   reconcileTrends,
   reconcileXTrends,
 } from "./schedule.ts";
+import { pollSocialTrends } from "./social-trends.ts";
 import { syncDecision } from "./sync-cadence.ts";
 import { keywordInterestJob, pollTrendingNow } from "./trends.ts";
 import { pollXTrends } from "./x-trends.ts";
@@ -215,8 +220,32 @@ xTrends?.on("failed", (job, err) => {
   reportFinal(QUEUES.xTrends, job, err);
 });
 
-// Country context: public holidays (Nager.Date) and news (GDELT), free and
-// keyless. GDELT allows one request every 5 seconds, so one job per 10 s.
+// Free trend sources (Wikipedia most-read, Mastodon hashtags, and YouTube
+// trending with YOUTUBE_API_KEY) per country, beside Google's and X's.
+const socialTrendsQueue = new Queue<SocialTrendsPayload>(QUEUES.socialTrends, { connection });
+const socialTrends = new Worker<SocialTrendsPayload>(
+  QUEUES.socialTrends,
+  async (job) => {
+    const { source, country } = socialTrendsPayload.parse(job.data);
+    return pollSocialTrends({ db, youtubeApiKey: env.YOUTUBE_API_KEY }, source, country);
+  },
+  { connection, concurrency: 2 },
+);
+socialTrends.on("completed", (job, r) =>
+  console.log(`social-trends ${job.data.source} ${job.data.country}: ${r.items}`),
+);
+socialTrends.on("failed", (job, err) => {
+  console.error(
+    `social-trends ${job?.data.source ?? "?"} ${job?.data.country ?? "?"} failed: ${err.message}${causeOf(err)}`,
+  );
+  reportFinal(QUEUES.socialTrends, job, err);
+});
+
+// Country context: public holidays (Nager.Date) and news (GDELT, Google
+// News, and any keyed news API). GDELT allows one request every 5 seconds,
+// so one job per 10 s.
+const newsProviders = newsProvidersFromEnv(env);
+console.log(`news sources: ${newsProviders.map((p) => p.id).join(", ")}`);
 const contextQueue = new Queue<CountryContextPayload>(QUEUES.countryContext, { connection });
 const countryContext = new Worker<CountryContextPayload>(
   QUEUES.countryContext,
@@ -224,7 +253,7 @@ const countryContext = new Worker<CountryContextPayload>(
     const p = countryContextPayload.parse(job.data);
     return p.kind === "holidays"
       ? refreshHolidays({ db }, p.country)
-      : refreshNews({ db }, p.country, p.category);
+      : refreshNews({ db, providers: newsProviders }, p.country, p.category);
   },
   { connection, concurrency: 1, limiter: { max: 1, duration: 10_000 } },
 );
@@ -361,6 +390,11 @@ async function reconcile() {
     console.error("x-trends reconcile failed", err);
   }
   try {
+    await reconcileSocialTrends(db, socialTrendsQueue, { youtubeApiKey: env.YOUTUBE_API_KEY });
+  } catch (err) {
+    console.error("social-trends reconcile failed", err);
+  }
+  try {
     await reconcileBenchmarks(benchmarksQueue);
   } catch (err) {
     console.error("benchmarks schedule failed", err);
@@ -412,6 +446,7 @@ async function logQueueCounts() {
       metricQueue,
       trendsRssQueue,
       xTrendsQueue,
+      socialTrendsQueue,
       contextQueue,
       audienceQueue,
       benchmarksQueue,
@@ -457,6 +492,8 @@ const closables: { close: () => Promise<void> }[] = [
   metricQueue,
   trendsRssQueue,
   xTrendsQueue,
+  socialTrendsQueue,
+  socialTrends,
   contextQueue,
   countryContext,
   audienceQueue,

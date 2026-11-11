@@ -1,0 +1,97 @@
+{
+  "items": [
+    {
+      "country": "US",
+      "access": "all-access",
+      "year": "2026",
+      "month": "11",
+      "day": "10",
+      "articles": [
+        {
+          "article": "Main_Page",
+          "project": "en.wikipedia",
+          "views_ceil": 1744300,
+          "rank": 1
+        },
+        {
+          "article": "Special:Search",
+          "project": "en.wikipedia",
+          "views_ceil": 359700,
+          "rank": 2
+        },
+        {
+          "article": "Jensen_Huang",
+          "project": "en.wikipedia",
+          "views_ceil": 224000,
+          "rank": 3
+        },
+        {
+          "article": "Russell_Brand",
+          "project": "en.wikipedia",
+          "views_ceil": 208000,
+          "rank": 4
+        },
+        {
+          "article": "Carson_Wentz",
+          "project": "en.wikipedia",
+          "views_ceil": 145500,
+          "rank": 5
+        },
+        {
+          "article": "SS_Edmund_Fitzgerald",
+          "project": "en.wikipedia",
+          "views_ceil": 131600,
+          "rank": 6
+        },
+        {
+          "article": "Kirk_Cousins",
+          "project": "en.wikipedia",
+          "views_ceil": 120800,
+          "rank": 7
+        },
+        {
+          "article": "Thomas_Massie",
+          "project": "en.wikipedia",
+          "views_ceil": 120000,
+          "rank": 8
+        },
+        {
+          "article": "Speciale:Ricerca",
+          "project": "it.wikibooks",
+          "views_ceil": 111400,
+          "rank": 9
+        },
+        {
+          "article": "Wikipedia:Portada",
+          "project": "es.wikipedia",
+          "views_ceil": 110300,
+          "rank": 10
+        },
+        {
+          "article": "\u30e1\u30a4\u30f3\u30da\u30fc\u30b8",
+          "project": "ja.wikipedia",
+          "views_ceil": 104700,
+          "rank": 11
+        },
+        {
+          "article": "Wikipedia:Hauptseite",
+          "project": "de.wikipedia",
+          "views_ceil": 98700,
+          "rank": 12
+        },
+        {
+          "article": "Wikip\u00e9dia:Accueil_principal",
+          "project": "fr.wikipedia",
+          "views_ceil": 96900,
+          "rank": 13
+        },
+        {
+          "article": "Wikipedia:\u9996\u9875",
+          "project": "zh.wikipedia",
+          "views_ceil": 92100,
+          "rank": 14
+        }
+      ]
+    }
+  ]
+}

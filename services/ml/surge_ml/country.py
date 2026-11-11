@@ -36,12 +36,22 @@ POLITICAL_WORDS = frozenset(
 )
 
 
+# The country analysis lists every source's trends, each under its own name.
+SOURCE_NAMES = {
+    "google": "Google",
+    "x": "X",
+    "youtube": "YouTube",
+    "wikipedia": "Wikipedia",
+    "mastodon": "Mastodon",
+}
+
+
 def source_of(raw: str) -> str:
-    return "x" if raw == "x" else "google"
+    return raw if raw in SOURCE_NAMES else "google"
 
 
 def source_name(source: str) -> str:
-    return "X" if source == "x" else "Google"
+    return SOURCE_NAMES.get(source, "Google")
 
 
 def fact_line(f: CountryFact) -> str:
@@ -318,7 +328,7 @@ def analyze_country(
             ((round(cosine(post_vec, vecs[t.term]), 3), t) for t in live),
             key=lambda s: -s[0],
         )
-        for source in ("google", "x"):
+        for source in SOURCE_NAMES:
             trends += [
                 {
                     "term": t.term,

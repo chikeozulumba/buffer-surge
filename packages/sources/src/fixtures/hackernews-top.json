@@ -1,0 +1,42 @@
+{
+  "topstories": [50456631, 50455394, 50450488, 1],
+  "items": [
+    {
+      "by": "super_linear",
+      "descendants": 19,
+      "id": 50456631,
+      "score": 73,
+      "time": 1794421298,
+      "title": "AWS Finally Built Its Own AWS Emulator",
+      "type": "story",
+      "url": "https://github.com/aws/aws-emulator"
+    },
+    {
+      "by": "mbac32768",
+      "descendants": 104,
+      "id": 50455394,
+      "score": 214,
+      "time": 1794415124,
+      "title": "A false smoke alarm almost drowned Jane Street's only NYC datacenter",
+      "type": "story",
+      "url": "https://michael.bacarella.com/2026/11/10/false-smoke-alarm-jane-street-datacenter/"
+    },
+    {
+      "by": "ayhanfuat",
+      "descendants": 27,
+      "id": 50450488,
+      "score": 260,
+      "text": "<a href=\"https:&#x2F;&#x2F;www.reddit.com&#x2F;r&#x2F;Python&#x2F;s&#x2F;2Cm5dBcvQw\" rel=\"nofollow\">https:&#x2F;&#x2F;www.reddit.com&#x2F;r&#x2F;Python&#x2F;s&#x2F;2Cm5dBcvQw</a>",
+      "time": 1794380597,
+      "title": "Tim Peters has died",
+      "type": "story",
+      "url": "https://discuss.python.org/t/in-memoriam-tim-peters-1952-2026/110028"
+    },
+    {
+      "id": 1,
+      "type": "job",
+      "title": "Hiring",
+      "time": 1794355200
+    }
+  ]
+}

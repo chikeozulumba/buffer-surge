@@ -12,6 +12,7 @@ class Queues:
     TRENDS_RSS = "trends-rss"
     TRENDS_KEYWORD = "trends-keyword"
     X_TRENDS = "x-trends"
+    SOCIAL_TRENDS = "social-trends"
     FORECAST = "forecast"
     TRAIN = "train"
     DB_BACKUP = "db-backup"

@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./account": "./src/account.ts",
     "./accuracy": "./src/accuracy.ts",
+    "./alerts": "./src/alerts.ts",
     "./posts": "./src/posts.ts",
     "./trends": "./src/trends.ts",
     "./captions": "./src/captions.ts",

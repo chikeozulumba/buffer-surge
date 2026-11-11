@@ -14,6 +14,7 @@ import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm"
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
+import { alertSummaries } from "./alerts.ts";
 
 const { posts, bufferChannels: channels } = schema;
 
@@ -122,7 +123,7 @@ export function postsRoutes(db: Db) {
   app.get("/posts", async (c) => {
     const parsed = postsQuery.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid query" }, 400);
-    const { status, channelId, cursor, limit } = parsed.data;
+    const { status, channelId, cursor, limit, alerts: withAlerts } = parsed.data;
     const userId = c.var.user.id;
 
     const after = cursor ? decodeCursor(cursor) : null;
@@ -132,6 +133,11 @@ export function postsRoutes(db: Db) {
     const ascending = status === "scheduled";
     const base: SQL[] = [eq(posts.userId, userId), isNull(posts.deletedAt)];
     if (channelId) base.push(eq(posts.channelId, channelId));
+    if (withAlerts) {
+      base.push(
+        sql`exists (select 1 from alerts a where a.post_id = ${posts.id} and a.status <> 'ended')`,
+      );
+    }
     const filters = [...base];
     if (status) filters.push(inArray(posts.status, [...POST_STATUS_GROUPS[status]]));
     if (after) {
@@ -166,8 +172,12 @@ export function postsRoutes(db: Db) {
       if (g !== "other") counts[g] += n;
     }
 
+    const alertsByPost = await alertSummaries(
+      db,
+      page.map((p) => p.id),
+    );
     const body: PostsResponse = {
-      posts: page.map(toSummary),
+      posts: page.map((p) => ({ ...toSummary(p), alert: alertsByPost.get(p.id) ?? null })),
       nextCursor: rows.length > limit && last ? encodeCursor(new Date(last.sortAt), last.id) : null,
       counts,
     };
@@ -201,8 +211,10 @@ export function postsRoutes(db: Db) {
       .orderBy(desc(schema.postChanges.detectedAt), desc(schema.postChanges.id))
       .limit(50);
 
+    const alertByPost = await alertSummaries(db, [row.id]);
     const body: PostDetail = {
       ...toSummary(row),
+      alert: alertByPost.get(row.id) ?? null,
       externalLink: row.externalLink,
       assets: row.assets,
       tags: row.tags,

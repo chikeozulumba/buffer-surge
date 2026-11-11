@@ -5,6 +5,7 @@ import { logger } from "hono/logger";
 import type { Auth } from "./auth.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { accuracyRoutes } from "./routes/accuracy.ts";
+import { alertRoutes, type RequestAlertCheck } from "./routes/alerts.ts";
 import { benchmarkRoutes } from "./routes/benchmarks.ts";
 import { captionRoutes } from "./routes/captions.ts";
 import { compareRoutes } from "./routes/compare.ts";
@@ -37,6 +38,7 @@ export function createApp({
   requestSync = async () => {},
   requestForecast = async () => {},
   forecastJobState = async () => null,
+  requestAlertCheck = async () => {},
   integrations = null,
   log = true,
 }: {
@@ -47,6 +49,7 @@ export function createApp({
   requestSync?: RequestSync;
   requestForecast?: RequestForecast;
   forecastJobState?: ForecastJobState;
+  requestAlertCheck?: RequestAlertCheck;
   /** Audience connections; null (tests, no secret) leaves the routes out. */
   integrations?: Parameters<typeof integrationRoutes>[1] | null;
   log?: boolean;
@@ -98,6 +101,7 @@ export function createApp({
   );
   app.route("/", postsRoutes(db));
   app.route("/", accuracyRoutes(db));
+  app.route("/", alertRoutes(db, requestAlertCheck));
   app.route("/", forecastRoutes(db));
   app.route("/", exportRoutes(db));
   // Changing pre-publish settings syncs the user's connection, which re-queues checks.

@@ -14,6 +14,8 @@ export const QUEUES = {
   countryContext: "country-context",
   audienceSync: "audience-sync",
   benchmarks: "benchmarks",
+  alertCheck: "alert-check",
+  alertAction: "alert-action",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

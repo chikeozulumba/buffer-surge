@@ -4,6 +4,8 @@ import { forecastPayload, QUEUES } from "./queues.ts";
 describe("queues", () => {
   it("uses the spec's queue names", () => {
     expect(Object.values(QUEUES).sort()).toEqual([
+      "alert-action",
+      "alert-check",
       "audience-sync",
       "benchmarks",
       "buffer-sync",

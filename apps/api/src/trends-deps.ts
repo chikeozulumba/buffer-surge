@@ -1,4 +1,5 @@
 import {
+  type AlertCheckPayload,
   type AudienceSyncPayload,
   type BufferSyncPayload,
   type ForecastPayload,
@@ -30,6 +31,24 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     connection: redis,
     ...(opts.prefix ? { prefix: opts.prefix } : {}),
   });
+  const alertChecks = new Queue<AlertCheckPayload>(QUEUES.alertCheck, {
+    connection: redis,
+    ...(opts.prefix ? { prefix: opts.prefix } : {}),
+  });
+  /** Check an alert now (after it's created, edited or resumed). */
+  async function requestAlertCheck(alertId: string) {
+    await alertChecks.add(
+      "check",
+      { alertId },
+      {
+        jobId: `alert-now-${alertId}-${Date.now()}`,
+        attempts: 2,
+        backoff: { type: "fixed", delay: 30_000 },
+        removeOnComplete: { age: 24 * 3600 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    );
+  }
   /** Read a newly connected account's audience straight away. */
   async function requestAudienceSync(connectionId: string) {
     await audience.add(
@@ -111,8 +130,15 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     requestForecast,
     forecastJobState,
     requestAudienceSync,
+    requestAlertCheck,
     async close() {
-      await Promise.all([queue.close(), forecasts.close(), syncs.close(), audience.close()]);
+      await Promise.all([
+        queue.close(),
+        forecasts.close(),
+        syncs.close(),
+        audience.close(),
+        alertChecks.close(),
+      ]);
       redis.disconnect();
     },
   };

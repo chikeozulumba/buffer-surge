@@ -17,5 +17,10 @@ export const userPreferences = pgTable("user_preferences", {
   toursSeen: text("tours_seen").array().default([]).notNull(),
   /** Opted in to anonymised benchmarks: this user's results join the pooled figures. Off by default. */
   shareBenchmarks: boolean("share_benchmarks").default(false).notNull(),
+  /** Alert emails on or off (in-app notifications always show). */
+  alertEmails: boolean("alert_emails").default(true).notNull(),
+  /** Quiet hours for alert messages, local hours 0–23 (start > end spans midnight). */
+  quietStart: integer("quiet_start").default(22).notNull(),
+  quietEnd: integer("quiet_end").default(7).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

@@ -19,6 +19,7 @@ export function createTestApp({
   requestSync,
   requestForecast,
   forecastJobState,
+  requestAlertCheck,
   integrations,
 }: {
   trends?: TrendsDeps;
@@ -29,6 +30,7 @@ export function createTestApp({
     jobId: string,
   ) => Promise<void>;
   forecastJobState?: import("./routes/requests.ts").ForecastJobState;
+  requestAlertCheck?: (alertId: string) => Promise<void>;
   integrations?: Omit<
     Parameters<typeof import("./routes/integrations.ts").integrationRoutes>[1],
     "secret" | "baseUrl"
@@ -57,6 +59,7 @@ export function createTestApp({
       ...(requestSync ? { requestSync } : {}),
       ...(requestForecast ? { requestForecast } : {}),
       ...(forecastJobState ? { forecastJobState } : {}),
+      ...(requestAlertCheck ? { requestAlertCheck } : {}),
       ...(integrations
         ? { integrations: { ...integrations, secret: TEST_SECRET, baseUrl: TEST_ORIGIN } }
         : {}),

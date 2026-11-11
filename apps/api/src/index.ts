@@ -24,6 +24,7 @@ const app = createApp({
   requestSync: trends.requestSync,
   requestForecast: trends.requestForecast,
   forecastJobState: trends.forecastJobState,
+  requestAlertCheck: trends.requestAlertCheck,
   integrations: {
     apps: audienceApps(env),
     baseUrl: env.BETTER_AUTH_URL,

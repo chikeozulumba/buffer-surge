@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { alertSummary } from "./alerts.ts";
 import { forecastMethod } from "./forecasts.ts";
 
 /**
@@ -63,12 +64,16 @@ export const postSummary = z.object({
       method: forecastMethod.optional().catch(undefined),
     })
     .nullable(),
+  /** The post's alert, if it has one (ended ones show for a week). */
+  alert: alertSummary.nullable().optional(),
 });
 export type PostSummary = z.infer<typeof postSummary>;
 
 export const postsQuery = z.object({
   status: postStatusGroup.optional(),
   channelId: z.uuid().optional(),
+  /** "1": only posts with a live alert. */
+  alerts: z.literal("1").optional(),
   cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });

@@ -103,7 +103,7 @@ export function SensitiveFlag({ forecast }: { forecast: ForecastView }) {
 export function BestSlots({ forecast, dueAt }: { forecast: ForecastView; dueAt: string | null }) {
   return (
     <section>
-      <h3 className="mb-2 font-semibold text-sm">Best times to post</h3>
+      <h2 className={cn(cardTitle, "mb-3")}>Best times to post</h2>
       {forecast.bestSlots.length === 0 ? (
         <p className="flex items-center gap-1.5 text-ink-2 text-sm">
           <IconCheck className="text-success" />
@@ -158,7 +158,7 @@ export function ForecastMeta({ forecast }: { forecast: ForecastView }) {
 export function CountryMap({ forecast, home }: { forecast: ForecastView; home: string | null }) {
   return (
     <section>
-      <h3 className="mb-1 font-semibold text-sm">Where it's trending</h3>
+      <h2 className={cn(cardTitle, "mb-3")}>Where it's trending</h2>
       {forecast.countryMatches.length === 0 ? (
         <p className="text-ink-2 text-sm">
           Nothing trending right now matches this post in the countries Forecast follows.

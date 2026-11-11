@@ -649,8 +649,12 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await alertDialog.getByRole("button", { name: "Next" }).click();
   await alertDialog.getByLabel("Threshold", { exact: true }).fill("65");
   await shot(page, "alert-triggers");
+  const created = page.waitForResponse(
+    (r) => /\/api\/posts\/[^/]+\/alert$/.test(r.url()) && r.request().method() === "POST",
+  );
   await alertDialog.getByRole("button", { name: "Create alert" }).click();
-  await expect(page.getByText("Alert created")).toBeVisible();
+  expect((await created).status()).toBe(201);
+  await expect(page.getByText("Alert created")).toBeVisible({ timeout: 10_000 });
   await expect(page).toHaveURL(/tab=alerts/);
   const alertCard = page.getByRole("region", { name: "Alert" });
   await expect(alertCard.getByText("Watching")).toBeVisible();

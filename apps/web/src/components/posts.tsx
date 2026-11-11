@@ -1,3 +1,4 @@
+import { composedKey } from "@surge/shared/channels";
 import type { ChannelSummary, PostSummary } from "@surge/shared/posts";
 import { pill, type Tone } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
@@ -69,17 +70,11 @@ export function ChannelAvatar({
   );
 }
 
-/**
- * Buffer stores one post per channel, so a post sent to several channels
- * arrives as several posts: same text, same time. Group those into one row.
- */
+/** Posts sent to several channels at once, one row each (see composedKey). */
 export function groupPosts(posts: readonly PostSummary[]): PostSummary[][] {
   const groups = new Map<string, PostSummary[]>();
   for (const p of posts) {
-    const at = p.sentAt ?? p.dueAt;
-    // Without a time (drafts), only identical drafts created in the same minute group.
-    const minute = Math.floor(Date.parse(at ?? p.createdAt) / 60_000);
-    const key = `${p.text.trim()}\u0000${minute}`;
+    const key = composedKey(p);
     const g = groups.get(key);
     if (g && !g.some((x) => x.channel.id === p.channel.id)) g.push(p);
     else if (!g) groups.set(key, [p]);

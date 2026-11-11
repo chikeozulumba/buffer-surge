@@ -15,6 +15,7 @@ import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { integrationRoutes } from "./routes/integrations.ts";
 import { metaCallbackRoutes } from "./routes/meta-callbacks.ts";
+import { postChannelRoutes } from "./routes/post-channels.ts";
 import { postsRoutes } from "./routes/posts.ts";
 import { preferencesRoutes, type RefreshForecasts } from "./routes/preferences.ts";
 import { type ForecastJobState, type RequestForecast, requestRoutes } from "./routes/requests.ts";
@@ -117,6 +118,7 @@ export function createApp({
   app.route("/", accuracyRoutes(db));
   app.route("/", alertRoutes(db, requestAlertCheck));
   app.route("/", forecastRoutes(db));
+  app.route("/", postChannelRoutes(db));
   app.route("/", exportRoutes(db));
   // Changing pre-publish settings syncs the user's connection, which re-queues checks.
   const syncUser = async (userId: string) => {

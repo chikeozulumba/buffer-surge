@@ -22,7 +22,14 @@ export default defineConfig({
       command: "pnpm --filter @surge/api e2e:server",
       url: `http://localhost:${API_PORT}/api/health`,
       // Own BullMQ prefix: jobs it queues (e.g. the sync after sign-in) never reach a dev worker.
-      env: { PORT: String(API_PORT), BETTER_AUTH_URL: WEB, NODE_ENV: "test", BULLMQ_PREFIX: "e2e" },
+      env: {
+        PORT: String(API_PORT),
+        BETTER_AUTH_URL: WEB,
+        NODE_ENV: "test",
+        BULLMQ_PREFIX: "e2e",
+        // The mocked Buffer accepts every scope, whatever the local .env says.
+        BUFFER_INSIGHTS_SCOPE: "on",
+      },
       reuseExistingServer: false,
       timeout: 60_000,
     },

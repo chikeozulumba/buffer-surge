@@ -3,6 +3,8 @@ import { createDb, schema } from "@surge/db";
 import { eq } from "drizzle-orm";
 
 // Set E2E_SHOTS=<dir> to save screenshots of the main screens.
+let tourPostId = "";
+
 const shot = async (page: import("@playwright/test").Page, name: string) => {
   if (!process.env.E2E_SHOTS) return;
   await page.waitForTimeout(400); // let colour transitions settle
@@ -22,6 +24,7 @@ const removeUser = async () => {
   await db.delete(schema.trendSeries).where(eq(schema.trendSeries.normalizedTerm, E2E_TERM));
   await db.delete(schema.trends).where(eq(schema.trends.normalizedTerm, E2E_TERM));
   await db.delete(schema.trends).where(eq(schema.trends.normalizedTerm, E2E_X_TERM));
+  await db.delete(schema.trends).where(eq(schema.trends.normalizedTerm, "knitwear e2e x"));
 };
 
 test.beforeAll(removeUser);
@@ -189,6 +192,7 @@ async function seedForecast(userId: string) {
       service: "facebook",
     })
     .returning();
+  let tourPost: typeof post | undefined;
   // A few more, so the list's range bars have something to compare.
   for (const [i, [status, scale]] of (
     [
@@ -220,6 +224,7 @@ async function seedForecast(userId: string) {
       })
       .returning();
     if (!extra) continue;
+    if (i === 0) tourPost = extra;
     if (i === 0 && facebook) {
       // The same post, same time, on Facebook too.
       await db.insert(schema.posts).values({
@@ -256,6 +261,83 @@ async function seedForecast(userId: string) {
       llmMode: "offline",
     });
   }
+  const extra0 = tourPost;
+  if (!extra0) throw new Error("tour post");
+  // The tour post on X and TikTok too, so the Channels tab has a split to show.
+  // X's forecast drew on an X trend: the breakdown takes that lift out.
+  const [xTrend] = await db
+    .insert(schema.trends)
+    .values({
+      source: "x",
+      country: "GB",
+      term: "#knitwear",
+      normalizedTerm: "knitwear e2e x",
+      startedAt: new Date(),
+      firstSeenAt: new Date(),
+      lastSeenAt: new Date(),
+      expiresAt: new Date(Date.now() + 3 * 3_600_000),
+    })
+    .returning();
+  for (const [service, name, d7, extra] of [
+    ["twitter", "smokestudio", 3600, true],
+    ["tiktok", "smoke.studio", 2400, false],
+  ] as const) {
+    const [ch] = await db
+      .insert(schema.bufferChannels)
+      .values({
+        userId,
+        bufferChannelId: `ch_e2e_${service}`,
+        organizationId: "org_e2e",
+        name,
+        service,
+      })
+      .returning();
+    if (!ch) continue;
+    const [sib] = await db
+      .insert(schema.posts)
+      .values({
+        userId,
+        channelId: ch.id,
+        bufferPostId: `p_e2e_${service}`,
+        organizationId: "org_e2e",
+        status: "sent",
+        service,
+        text: extra0.text,
+        sentAt: extra0.sentAt,
+        bufferCreatedAt: extra0.bufferCreatedAt,
+        bufferUpdatedAt: extra0.bufferCreatedAt,
+        contentHash: `e2e-${service}`,
+      })
+      .returning();
+    if (!sib) continue;
+    await db.insert(schema.forecasts).values({
+      postId: sib.id,
+      userId,
+      contentHash: `e2e-${service}`,
+      reason: "new",
+      modelVersion: "v1",
+      method: "lightgbm",
+      targetMetric: service === "tiktok" ? "views" : "impressions",
+      days: Array.from({ length: 8 }, (_, day) => ({
+        day,
+        p10: (d7 / 2) * (day / 7),
+        p50: d7 * (day / 7),
+        p90: d7 * 2 * (day / 7),
+      })),
+      sources: extra
+        ? ["google_trends", "channel_history", "x"]
+        : ["google_trends", "channel_history"],
+      drivers: extra ? [{ feature: "trend", label: "Matches a current trend", effect: 0.5 }] : [],
+      matchedTrends:
+        extra && xTrend
+          ? [{ trendId: xTrend.id, term: "#knitwear", country: "GB", score: 0.7 }]
+          : [],
+      explanation: "",
+      topics: [],
+      llmMode: "offline",
+    });
+  }
+  tourPostId = extra0.id;
   return post.id;
 }
 
@@ -482,10 +564,10 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   // Not clicked here: it would queue a real buffer-sync job with the fixture tokens.
   await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
-  // The same post on two channels is one row, naming both.
+  // The same post on several channels is one row (Instagram, Facebook, X, TikTok).
   const tour = page.getByRole("listitem").filter({ hasText: "Studio tour" });
   await expect(tour).toHaveCount(1);
-  await expect(tour).toContainText("Smoke Studio");
+  await expect(tour).toContainText("across 4 channels");
   // Several media files: a stack with the count, fanning out when clicked.
   const stack = page.getByRole("button", { name: "Show 3 media files" });
   await expect(stack).toHaveAttribute("aria-expanded", "false");
@@ -506,6 +588,7 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "light";
   });
+
 
   await page.goto(`/posts/${postId}`);
   await expect(page.getByRole("heading", { name: "7-day forecast" }).first()).toBeVisible();
@@ -757,6 +840,19 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   // Every alert on one page.
+  // Channels: the tour post went to Instagram, Facebook, X and TikTok. The
+  // split takes X's trend lift out; Facebook is still waiting for a forecast.
+  await page.goto(`/posts/${tourPostId}?tab=channels`);
+  await expect(page.getByRole("heading", { name: "Channel performance" })).toBeVisible();
+  await expect(page.getByText("This post is going to 4 channels.", { exact: false })).toBeVisible();
+  await expect(page.getByText("X trends add +50%", { exact: false })).toBeVisible();
+  await expect(page.getByText("One channel is still waiting for a forecast.")).toBeVisible();
+  await page.waitForTimeout(1600); // the doughnut draws in
+  await shot(page, "post-channels");
+  await page.getByLabel(/Leave out the lift from X trends/).uncheck();
+  await page.waitForTimeout(1600);
+  await shot(page, "post-channels-raw");
+
   await page.goto("/alerts");
   await expect(page.getByRole("list", { name: "Alerts" })).toContainText(
     "Autumn knitwear drops Friday",

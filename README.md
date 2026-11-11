@@ -176,6 +176,14 @@ On the synthetic dataset: pinball loss 0.0905 vs 0.1084 naive (16.5% better), co
 
 **Pre-publish re-check:** `buffer-sync` queues a delayed `forecast` job (`reason: pre-publish-recheck`) for 30 minutes before each scheduled post's due time (`posts.recheck_scheduled_for` records which time). A reschedule queues a new one, and the old job finds the post moved and skips itself as stale, as it does if the post went back to draft or out early. A post scheduled less than 30 minutes ahead isn't re-checked: its new or changed forecast has only just run. The re-check forecasts the post against live trends. The page then shows whether it raised the sensitive flag, how far the day-7 median moved since the forecast before it, and any trends it matches now that it didn't before.
 
+### Channels tab: performance across channels
+
+Buffer stores one post per channel, so a post sent to several channels is several posts with the same text at the same minute (`composedKey` in `packages/shared/src/channels.ts`; the posts list groups rows by the same key). `GET /api/posts/:id/channels` returns, for the post and its siblings:
+
+- **Share:** each channel's share of the combined day-7 most likely reach, drawn as a doughnut with each network's icon. Shares are a guide when the networks count different things (views, impressions).
+- **Rating:** the channel's forecast against its own usual day-7 result (the median of its last 30 sent posts, once it has 3): strong from 1.2×, weak below 0.8×, else typical.
+- **X adjustment:** X trends describe activity on X, so they flatter X channels in a comparison. When a forecast used X trends, the part of its trend driver's lift that came from X (X's share of the matched trends, by match score) is taken out before shares and ratings are worked out. The tab can show the unadjusted split.
+
 ## Caption ideas (release 2)
 
 On an unsent post with a forecast, **Suggest captions** queues a `forecast` job with `reason: "captions"` (`POST /api/posts/:id/captions`; the page follows it at `GET /api/posts/:id/captions/requests/:jobId`). The ML worker (`services/ml/surge_ml/captions.py`) writes up to three rewrites and scores each against the original caption, then saves them to `caption_variants` (`GET /api/posts/:id/captions` returns the latest, marked stale once the post changes in Buffer).

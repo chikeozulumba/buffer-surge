@@ -10,6 +10,7 @@
     "./posts": "./src/posts.ts",
     "./trends": "./src/trends.ts",
     "./captions": "./src/captions.ts",
+    "./channels": "./src/channels.ts",
     "./compare": "./src/compare.ts",
     "./forecasts": "./src/forecasts.ts",
     "./exports": "./src/exports.ts",

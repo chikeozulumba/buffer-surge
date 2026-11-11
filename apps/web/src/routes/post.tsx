@@ -9,6 +9,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "
 import { AlertPanel } from "@/components/alerts/AlertPanel";
 import { CreateAlertDialog } from "@/components/alerts/CreateAlertDialog";
 import { CaptionIdeas } from "@/components/CaptionIdeas";
+import { ChannelBreakdown } from "@/components/ChannelBreakdown";
 import { CountryAnalysis } from "@/components/CountryAnalysis";
 import { CountryFitGrid } from "@/components/CountryFit";
 import { ForecastsSection, PrePublishStrip, RecommendationPanel } from "@/components/ForecastTools";
@@ -173,12 +174,20 @@ function Timeline({ post }: { post: PostDetail }) {
   );
 }
 
-export const POST_TABS = ["overview", "insights", "recommendations", "alerts", "history"] as const;
+export const POST_TABS = [
+  "overview",
+  "insights",
+  "channels",
+  "recommendations",
+  "alerts",
+  "history",
+] as const;
 export type PostTab = (typeof POST_TABS)[number];
 
 const TAB_NAMES: Record<PostTab, string> = {
   overview: "Overview",
   insights: "Insights",
+  channels: "Channels",
   recommendations: "Recommendations",
   alerts: "Alerts",
   history: "History",
@@ -486,6 +495,13 @@ export function PostPage({
           )}
           {selected === "insights" && (
             <InsightsPanel forecast={f} post={post} targetCountries={targetCountries} />
+          )}
+          {selected === "channels" && (
+            <div className={panel}>
+              <section aria-label="Channel performance" className={panelCell}>
+                <ChannelBreakdown postId={post.id} />
+              </section>
+            </div>
           )}
           {selected === "recommendations" && f && <RecommendationsPanel forecast={f} post={post} />}
           {selected === "alerts" && (

@@ -67,7 +67,8 @@ const SOURCES: Record<
 
 function volume(t: CountryTrend) {
   if (t.volume === null) return null;
-  return `${compact(t.volume)}+ ${SOURCES[t.source].unit}`;
+  // Google's traffic is a floor ("50K+"); the others are counts.
+  return `${compact(t.volume)}${t.source === "google" ? "+" : ""} ${SOURCES[t.source].unit}`;
 }
 
 function Factor({ f }: { f: CountryFactor }) {

@@ -4,6 +4,7 @@ export * from "./alerts.ts";
 export * from "./audience.ts";
 export * from "./benchmarks.ts";
 export * from "./captions.ts";
+export * from "./channels.ts";
 export * from "./compare.ts";
 export * from "./countries.ts";
 export * from "./country-analysis.ts";

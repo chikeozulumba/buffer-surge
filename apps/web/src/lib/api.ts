@@ -15,6 +15,7 @@ import {
   captionsResponse,
   createCaptionsResponse,
 } from "@surge/shared/captions";
+import { channelBreakdown } from "@surge/shared/channels";
 import {
   type CreateComparisonRequest,
   comparisonRequestStatus,
@@ -213,6 +214,8 @@ export const api = {
   post: (id: string) => getJson(`/api/posts/${encodeURIComponent(id)}`, postDetail),
   postForecast: (id: string) =>
     getJson(`/api/posts/${encodeURIComponent(id)}/forecast`, postForecastResponse),
+  postChannels: (id: string) =>
+    getJson(`/api/posts/${encodeURIComponent(id)}/channels`, channelBreakdown),
   channels: () => getJson("/api/channels", channelsResponse),
   accuracy: () => getJson("/api/accuracy", accuracyResponse),
   // ── Alerts ──

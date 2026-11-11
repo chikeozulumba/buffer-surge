@@ -180,6 +180,15 @@ function forecastable(s: Snapshot, now: Date): boolean {
 // ── Sync ───────────────────────────────────────────────────────────────
 
 /**
+ * Whether the grant covers posts' results. Grants from before insights:read
+ * was asked for don't, and every metrics read would fail and spend budget;
+ * those users get results after they next sign in.
+ */
+export function canReadInsights(scope: string | null): boolean {
+  return !scope || scope.split(/[\s,]+/).includes("insights:read");
+}
+
+/**
  * Read one Buffer connection's channels and posts, upsert them, record
  * changes in `post_changes`, and queue forecasts for new or changed posts.
  * Read-only towards Buffer: it only sends allow-listed queries.
@@ -188,7 +197,11 @@ export async function syncBufferConnection(deps: SyncDeps, accountId: string): P
   const { db, now = () => new Date() } = deps;
 
   const [conn] = await db
-    .select({ userId: schema.account.userId, updatedAt: schema.account.updatedAt })
+    .select({
+      userId: schema.account.userId,
+      updatedAt: schema.account.updatedAt,
+      scope: schema.account.scope,
+    })
     .from(schema.account)
     .where(and(eq(schema.account.id, accountId), eq(schema.account.providerId, "buffer")));
   if (!conn) return { status: "skipped", reason: "missing" };
@@ -228,6 +241,7 @@ export async function syncBufferConnection(deps: SyncDeps, accountId: string): P
           now,
           state?.structureSyncedAt ?? null,
           state?.metricsBackfilledAt ?? null,
+          canReadInsights(conn.scope),
         );
         await db
           .update(schema.bufferSyncState)
@@ -270,6 +284,7 @@ async function runSync(
   now: () => Date,
   structureSyncedAt: Date | null,
   metricsBackfilledAt: Date | null = null,
+  insights = true,
 ): Promise<Extract<SyncResult, { status: "ok" }>> {
   const { db, tokens } = deps;
   const maxPages = deps.maxPagesPerOrg ?? MAX_PAGES_PER_ORG;
@@ -295,8 +310,9 @@ async function runSync(
   }
 
   const backfillDue =
-    !metricsBackfilledAt ||
-    now().getTime() - metricsBackfilledAt.getTime() >= METRICS_BACKFILL_EVERY_MS;
+    insights &&
+    (!metricsBackfilledAt ||
+      now().getTime() - metricsBackfilledAt.getTime() >= METRICS_BACKFILL_EVERY_MS);
   const backfill = { read: 0, withMetrics: 0 };
   const totals = {
     channels: 0,
@@ -652,7 +668,7 @@ async function runSync(
       }
     });
 
-    totals.metricsUpdated += await syncSentMetrics(org.id);
+    if (insights) totals.metricsUpdated += await syncSentMetrics(org.id);
     if (backfillDue) {
       const b = await backfillMetrics(org.id);
       backfill.read += b.read;

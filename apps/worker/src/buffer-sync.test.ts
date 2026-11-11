@@ -115,6 +115,20 @@ describe("buffer-sync", () => {
     expect(JSON.stringify(buffer.state.graphql)).not.toMatch(/mutation/i);
   });
 
+  it("skips results reads for grants from before insights:read", async () => {
+    const { accountId } = await createConnection(db, {
+      scope: "account:read,posts:read,offline_access",
+      metricsBackfilledAt: null,
+    });
+    const result = await syncBufferConnection(deps(), accountId);
+    expect(result).toMatchObject({ status: "ok", metricsBackfill: null });
+    expect(buffer.state.graphql.map((g) => g.query.split(/[\s({]/, 2)[1])).toEqual([
+      "Organizations",
+      "Channels",
+      "Posts",
+    ]);
+  });
+
   it("records changes, deletions and re-forecasts only when the content changes", async () => {
     const { userId, accountId } = await createConnection(db);
     await syncBufferConnection(deps(), accountId);

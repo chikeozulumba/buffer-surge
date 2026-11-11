@@ -8,7 +8,14 @@ export const BUFFER_TOKEN_URL = "https://auth.buffer.com/token";
 // Read-only by design: Surge never writes to Buffer. offline_access returns a
 // refresh token so the sync worker can keep reading after the hour-long
 // access token expires.
-export const BUFFER_SCOPES = ["account:read", "posts:read", "offline_access"] as const;
+// insights:read covers posts' results (the SentPostMetrics query); it is
+// read-only too.
+export const BUFFER_SCOPES = [
+  "account:read",
+  "posts:read",
+  "insights:read",
+  "offline_access",
+] as const;
 
 const tokenResponse = z.object({
   access_token: z.string().min(1),

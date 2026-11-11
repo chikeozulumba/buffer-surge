@@ -16,7 +16,7 @@ export const BUFFER_TOKENS = {
   refresh_token: "buffer-refresh-token-fixture",
   token_type: "Bearer",
   expires_in: 3600,
-  scope: "account:read posts:read offline_access",
+  scope: "account:read posts:read insights:read offline_access",
 };
 
 export type TokenRequest = Record<string, string>;

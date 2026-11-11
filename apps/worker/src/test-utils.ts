@@ -22,12 +22,15 @@ export async function createConnection(
     refreshToken = "rt-0",
     expiresAt = new Date(Date.now() + 3600_000),
     metricsBackfilledAt = new Date(),
+    scope = "account:read,posts:read,insights:read,offline_access",
   }: {
     accessToken?: string;
     refreshToken?: string;
     expiresAt?: Date | null;
     /** When older posts' results were last read; null makes the next sync read them. */
     metricsBackfilledAt?: Date | null;
+    /** The grant's scopes, as Better Auth stores them. */
+    scope?: string;
   } = {},
 ) {
   const userId = randomUUID();
@@ -45,7 +48,7 @@ export async function createConnection(
     accessToken: await symmetricEncrypt({ key: TEST_SECRET, data: accessToken }),
     refreshToken: await symmetricEncrypt({ key: TEST_SECRET, data: refreshToken }),
     accessTokenExpiresAt: expiresAt,
-    scope: "account:read posts:read offline_access",
+    scope,
     updatedAt: new Date(),
   });
   if (metricsBackfilledAt) {

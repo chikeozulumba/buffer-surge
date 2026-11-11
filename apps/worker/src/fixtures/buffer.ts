@@ -177,7 +177,7 @@ export function createFakeBuffer() {
         refresh_token: refresh,
         expires_in: 3600,
         token_type: "Bearer",
-        scope: "account:read posts:read offline_access",
+        scope: "account:read posts:read insights:read offline_access",
       });
     }),
 

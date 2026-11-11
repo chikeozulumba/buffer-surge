@@ -56,6 +56,7 @@ describe("Sign in with Buffer", () => {
     expect(p.get("redirect_uri")).toBe(`${TEST_ORIGIN}/api/auth/callback/buffer`);
     expect(p.get("scope")?.split(" ").sort()).toEqual([
       "account:read",
+      "insights:read",
       "offline_access",
       "posts:read",
     ]);

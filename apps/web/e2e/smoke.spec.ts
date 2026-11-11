@@ -263,7 +263,9 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   // Buffer's authorize page: approve at once and send the browser back with a code.
   await page.route("https://auth.buffer.com/**", async (route) => {
     const u = new URL(route.request().url());
-    expect(u.searchParams.get("scope")).toBe("account:read posts:read offline_access");
+    expect(u.searchParams.get("scope")).toBe(
+      "account:read posts:read insights:read offline_access",
+    );
     expect(u.searchParams.get("code_challenge_method")).toBe("S256");
     const back = new URL(u.searchParams.get("redirect_uri") ?? "");
     back.searchParams.set("code", "valid-code");

@@ -53,7 +53,7 @@ export function AccuracyPage({ data }: { data: AccuracyResponse }) {
       {!o.posts ? (
         <div className={card()}>
           <StateView art="no-forecast" title="No results to compare yet">
-            A post counts once it's a week old and Forecast made its forecast before it went out.
+            A post counts once it's a week old and Forecast made its prediction before it went out.
             {data.pending > 0 &&
               ` ${data.pending} ${data.pending === 1 ? "post is" : "posts are"} in their first week now.`}
           </StateView>
@@ -160,7 +160,11 @@ export function AccuracyPage({ data }: { data: AccuracyResponse }) {
                       </td>
                       <td className={cn(num, "tabular-nums")}>{signedPercent(p.error)}</td>
                       <td>
-                        <span className={badge(VERDICT[p.verdict].tone, { dot: false })}>
+                        <span
+                          className={badge(VERDICT[p.verdict].tone, {
+                            dot: false,
+                          })}
+                        >
                           {VERDICT[p.verdict].label}
                         </span>
                       </td>

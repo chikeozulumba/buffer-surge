@@ -1,5 +1,6 @@
 import { type Db, schema } from "@surge/db";
 import {
+  type AlertCheckPayload,
   AUDIENCE_SYNC_EVERY_MS,
   type AudienceSyncPayload,
   BENCHMARKS_CRON,
@@ -454,4 +455,81 @@ export async function reconcileForecastRules(
     })),
   );
   return stale.length;
+}
+
+const alertSchedulerId = (alertId: string) => `alert-${alertId}`;
+
+/**
+ * Alerts: end the ones whose post went out, was deleted or moved past the
+ * alert's end (or whose end passed), then keep one `alert-check` scheduler
+ * per active alert at its interval and remove the rest. Idempotent.
+ */
+export async function reconcileAlerts(
+  db: Db,
+  queue: Queue<AlertCheckPayload>,
+  now: () => Date = () => new Date(),
+): Promise<{ ended: number; scheduled: number }> {
+  const a = schema.alerts;
+  const p = schema.posts;
+  const at = now();
+  const live = await db
+    .select({
+      id: a.id,
+      userId: a.userId,
+      status: a.status,
+      intervalMinutes: a.intervalMinutes,
+      endsAt: a.endsAt,
+      postStatus: p.status,
+      deletedAt: p.deletedAt,
+      sentAt: p.sentAt,
+      dueAt: p.dueAt,
+    })
+    .from(a)
+    .innerJoin(p, eq(p.id, a.postId))
+    .where(sql`${a.status} <> 'ended'`);
+
+  let ended = 0;
+  const active = new Map<string, number>();
+  for (const r of live) {
+    // Without a set end, an alert follows its post's time (a reschedule moves it too).
+    const end = r.endsAt ?? r.dueAt;
+    const reason = r.deletedAt
+      ? "deleted"
+      : r.postStatus === "sent" || r.sentAt
+        ? "sent"
+        : end && end <= at
+          ? "expired"
+          : null;
+    if (reason) {
+      await db.update(a).set({ status: "ended", endedReason: reason }).where(eq(a.id, r.id));
+      await db
+        .insert(schema.alertEvents)
+        .values({ alertId: r.id, userId: r.userId, kind: "ended", data: { reason }, at });
+      ended++;
+      continue;
+    }
+    if (r.status === "active") active.set(r.id, r.intervalMinutes);
+  }
+
+  for (const s of await queue.getJobSchedulers()) {
+    const id = s.key.startsWith("alert-") ? s.key.slice("alert-".length) : null;
+    if (id && !active.has(id)) await queue.removeJobScheduler(s.key);
+  }
+  for (const [id, minutes] of active) {
+    await queue.upsertJobScheduler(
+      alertSchedulerId(id),
+      { every: minutes * 60_000 },
+      {
+        name: "check",
+        data: { alertId: id },
+        opts: {
+          attempts: 2,
+          backoff: { type: "fixed", delay: 30_000 },
+          removeOnComplete: { age: 24 * 3600, count: 500 },
+          removeOnFail: { age: 7 * 24 * 3600 },
+        },
+      },
+    );
+  }
+  return { ended, scheduled: active.size };
 }

@@ -6,6 +6,7 @@ import { readdir } from "node:fs/promises";
 import { BufferApiError, BufferReauthRequiredError } from "@surge/buffer-client";
 import { createDb } from "@surge/db";
 import {
+  type AlertCheckPayload,
   type AudienceSyncPayload,
   audienceSyncPayload,
   type BufferSyncPayload,
@@ -37,6 +38,7 @@ import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
   recheckEnqueuer,
+  reconcileAlerts,
   reconcileAudience,
   reconcileBackups,
   reconcileBenchmarks,
@@ -212,6 +214,7 @@ const audienceApps = {
     : {}),
 };
 const audienceQueue = new Queue<AudienceSyncPayload>(QUEUES.audienceSync, { connection });
+const alertCheckQueue = new Queue<AlertCheckPayload>(QUEUES.alertCheck, { connection });
 const audienceSync = new Worker<AudienceSyncPayload>(
   QUEUES.audienceSync,
   async (job) =>
@@ -293,6 +296,12 @@ async function reconcile() {
     console.error("country-context reconcile failed", err);
   }
   try {
+    const { ended } = await reconcileAlerts(db, alertCheckQueue);
+    if (ended) console.log(`alerts: ended ${ended}`);
+  } catch (err) {
+    console.error("alerts reconcile failed", err);
+  }
+  try {
     const queued = await reconcileForecastRules(db, forecastQueue);
     if (queued) console.log(`forecast rules: re-forecasting ${queued} unsent post(s)`);
   } catch (err) {
@@ -372,6 +381,7 @@ const closables: { close: () => Promise<void> }[] = [
   countryContext,
   audienceQueue,
   audienceSync,
+  alertCheckQueue,
   benchmarksQueue,
   benchmarksWorker,
   ...(xTrends ? [xTrends] : []),

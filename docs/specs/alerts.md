@@ -126,8 +126,8 @@ Keyword score per country: `K(k,c) = round(0.5·P(m) + 0.3·P(s) + 0.2·P(n))`. 
 
 - Per keyword, the best country: `K(k) = max over c of K(k,c)`. The breakdown keeps which country.
 - Ranks weight the keywords: rank `r` (1 = top) has weight `w_r = 0.75^(r−1)` (1, 0.75, 0.56, …, 0.10 for rank 9).
-- **Alert score** `A = round( max( K(top), Σ w_r·K(k_r) / Σ w_r ) )`, clamped to 0–99.
-  The `max` lets one keyword that's genuinely spiking fire the alert even when the others are quiet; the weighted mean rewards broad momentum.
+- **Alert score** `A = round( max( max_r K(k_r)·(0.75 + 0.25·w_r), Σ w_r·K(k_r) / Σ w_r ) )`, clamped to 0–99.
+  The first term lets one keyword that's genuinely spiking fire the alert even when the others are quiet, discounted for lower ranks (rank 1 counts in full, rank 9 at about 78%); the weighted mean rewards broad momentum. (An earlier draft used `max(K(top), mean)`, which ignores ranks because the mean can never exceed the top keyword.)
 - Each check stores `A`, every `K(k,c)`, every signal (raw and percentile), and the top 3 contributors.
 
 ### 6.4 Accuracy and evaluation

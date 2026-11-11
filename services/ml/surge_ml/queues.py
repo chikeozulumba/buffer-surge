@@ -18,6 +18,8 @@ class Queues:
     COUNTRY_CONTEXT = "country-context"
     AUDIENCE_SYNC = "audience-sync"
     BENCHMARKS = "benchmarks"
+    ALERT_CHECK = "alert-check"
+    ALERT_ACTION = "alert-action"
 
 
 Source = Literal["google_trends", "channel_history", "x"]
@@ -109,3 +111,7 @@ class ForecastPayload(BaseModel):
 
 class TrainPayload(BaseModel):
     triggered_by: Literal["schedule", "manual"] = Field(alias="triggeredBy")
+
+
+class AlertCheckPayload(BaseModel):
+    alert_id: str = Field(alias="alertId", min_length=1)

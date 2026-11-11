@@ -121,8 +121,12 @@ export type AlertCheckBreakdown = {
     signals: { trend: number | null; search: number | null; news: number | null };
     raw: { trend: number | null; search: number | null; news: number | null };
     momentum: "rising" | "steady" | "falling" | null;
+    /** The same per target country (the ML worker's percentile history reads these). */
+    perCountry?: Record<string, unknown>;
   }[];
   sensitiveReason: string | null;
+  /** Trend terms the sensitivity flag was last asked about. */
+  trendTerms?: string[];
 };
 
 /** One check per alert per run. A TimescaleDB hypertable on checked_at, kept 90 days (sql/post). */

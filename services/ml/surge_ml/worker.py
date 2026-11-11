@@ -1,4 +1,4 @@
-"""BullMQ consumer for the `forecast` and `train` queues."""
+"""BullMQ consumer for the `forecast`, `train` and `alert-check` queues."""
 
 import asyncio
 import logging
@@ -8,15 +8,17 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
-from bullmq import Job, Worker
+from bullmq import Job, Queue, Worker
+from redis import Redis
 
+from surge_ml.alerts import KEYWORD_LOOKUPS_PER_DAY, check_alert
 from surge_ml.captions import suggest_captions
 from surge_ml.compare import compare_trends
 from surge_ml.country import analyze_country
 from surge_ml.embeddings import create_embedder
 from surge_ml.llm import create_llm
 from surge_ml.pipeline import PipelineContext, forecast_post
-from surge_ml.queues import ForecastPayload, Queues, TrainPayload
+from surge_ml.queues import AlertCheckPayload, ForecastPayload, Queues, TrainPayload
 from surge_ml.settings import Settings, load_settings
 from surge_ml.storage import housekeeping
 from surge_ml.train import run_training
@@ -64,8 +66,22 @@ def build_context(settings: Settings) -> PipelineContext:
     )
 
 
-def make_handlers(settings: Settings) -> tuple[Any, Any]:
+def make_handlers(settings: Settings) -> tuple[Any, Any, Any]:
     ctx = build_context(settings)
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    actions = Queue(Queues.ALERT_ACTION, {"connection": settings.redis_url})
+    lookups = Queue(Queues.TRENDS_KEYWORD, {"connection": settings.redis_url})
+
+    def cache_get(key: str) -> str | None:
+        value = redis.get(key)
+        return value if isinstance(value, str) else None
+
+    def reserve_lookup(user_id: str) -> bool:
+        """Count a keyword-interest lookup against the user's daily cap."""
+        key = f"surge:alerts:kw:{user_id}:{ctx.now():%Y-%m-%d}"
+        n = int(redis.incr(key))
+        redis.expire(key, 2 * 86400)
+        return n <= KEYWORD_LOOKUPS_PER_DAY
 
     def run_forecast(payload: ForecastPayload) -> dict[str, Any]:
         with psycopg.connect(settings.database_url) as conn:
@@ -106,6 +122,40 @@ def make_handlers(settings: Settings) -> tuple[Any, Any]:
         )
         return result
 
+    def run_alert_check(payload: AlertCheckPayload) -> Any:
+        with psycopg.connect(settings.database_url) as conn:
+            return check_alert(
+                conn, ctx, payload.alert_id, cache_get=cache_get, reserve_lookup=reserve_lookup
+            )
+
+    async def handle_alert_check(job: Job, _token: str) -> dict[str, Any]:
+        payload = AlertCheckPayload.model_validate(job.data)
+        try:
+            result = await asyncio.to_thread(run_alert_check, payload)
+        except Exception as err:
+            report_final(job, err)
+            raise
+        # The Node worker carries out fired actions and fetches search interest.
+        for a in result.actions:
+            await actions.add(
+                "act",
+                a,
+                {
+                    "jobId": f"{a['triggerId']}-{a['checkedAt']}-{a['action']}".replace(":", "_"),
+                    "attempts": 3,
+                    "backoff": {"type": "exponential", "delay": 30_000},
+                    "removeOnComplete": {"age": 7 * 86400},
+                    "removeOnFail": {"age": 7 * 86400},
+                },
+            )
+        for k in result.keyword_lookups:
+            await lookups.add(
+                "fetch",
+                {"term": k["term"], "country": k["country"]},
+                {"jobId": k["jobId"], "attempts": 2, "removeOnComplete": {"age": 3600}},
+            )
+        return {"status": result.status, "score": result.score, "reason": result.reason}
+
     async def handle_train(job: Job, _token: str) -> dict[str, Any]:
         payload = TrainPayload.model_validate(job.data)
         log.info("training requested (%s)", payload.triggered_by)
@@ -117,7 +167,7 @@ def make_handlers(settings: Settings) -> tuple[Any, Any]:
         log.info("training %s", result["status"])
         return result
 
-    return handle_forecast, handle_train
+    return handle_forecast, handle_train, handle_alert_check
 
 
 async def main() -> None:
@@ -126,11 +176,12 @@ async def main() -> None:
     settings = load_settings()
     hf_home = os.environ.get("HF_HOME")
     housekeeping(Path(settings.model_dir), Path(hf_home) if hf_home else None)
-    handle_forecast, handle_train = make_handlers(settings)
+    handle_forecast, handle_train, handle_alert_check = make_handlers(settings)
     opts = {"connection": settings.redis_url}
     workers = [
         Worker(Queues.FORECAST, handle_forecast, {**opts, "concurrency": 2}),
         Worker(Queues.TRAIN, handle_train, opts),
+        Worker(Queues.ALERT_CHECK, handle_alert_check, {**opts, "concurrency": 2}),
     ]
     log.info("ml worker started (llm %s, embedder %s)", settings.llm_mode, settings.embedder)
 

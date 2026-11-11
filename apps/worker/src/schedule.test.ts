@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { schema } from "@surge/db";
 import {
+  type AlertCheckPayload,
   type BufferSyncPayload,
   type ForecastPayload,
   forecastPayload,
@@ -18,6 +19,7 @@ import {
   forecastEnqueuer,
   metricSnapshotEnqueuer,
   recheckEnqueuer,
+  reconcileAlerts,
   reconcileBufferSync,
   reconcileForecastRules,
   reconcileTraining,
@@ -31,17 +33,20 @@ const syncQueue = new Queue<BufferSyncPayload>(QUEUES.bufferSync, { connection, 
 const forecastQueue = new Queue<ForecastPayload>(QUEUES.forecast, { connection, prefix });
 const metricQueue = new Queue<MetricSnapshotPayload>(QUEUES.metricSnapshot, { connection, prefix });
 const trainQueue = new Queue<TrainPayload>(QUEUES.train, { connection, prefix });
+const alertQueue = new Queue<AlertCheckPayload>(QUEUES.alertCheck, { connection, prefix });
 
 afterAll(async () => {
   await syncQueue.obliterate({ force: true });
   await forecastQueue.obliterate({ force: true });
   await metricQueue.obliterate({ force: true });
   await trainQueue.obliterate({ force: true });
+  await alertQueue.obliterate({ force: true });
   await Promise.all([
     syncQueue.close(),
     forecastQueue.close(),
     metricQueue.close(),
     trainQueue.close(),
+    alertQueue.close(),
   ]);
   connection.disconnect();
   await cleanup(db);
@@ -170,6 +175,95 @@ describe("reconcileForecastRules", () => {
     );
     expect(after).not.toContain(stale);
     expect(after).toContain(draft);
+  });
+});
+
+describe("reconcileAlerts", () => {
+  it("schedules active alerts at their interval and ends ones whose post is done", async () => {
+    const { userId } = await createConnection(db);
+    const [channel] = await db
+      .insert(schema.bufferChannels)
+      .values({
+        userId,
+        bufferChannelId: randomUUID(),
+        organizationId: "o",
+        name: "s",
+        service: "instagram",
+      })
+      .returning();
+    const now = new Date("2026-11-11T12:00:00Z");
+    const post = async (status: string, dueAt: Date | null, deleted = false) => {
+      const [p] = await db
+        .insert(schema.posts)
+        .values({
+          userId,
+          channelId: channel?.id ?? "",
+          bufferPostId: randomUUID(),
+          organizationId: "o",
+          status,
+          service: "instagram",
+          text: status,
+          contentHash: "h",
+          dueAt,
+          sentAt: status === "sent" ? dueAt : null,
+          deletedAt: deleted ? now : null,
+          bufferCreatedAt: now,
+          bufferUpdatedAt: now,
+        })
+        .returning();
+      return p?.id ?? "";
+    };
+    const alert = async (postId: string, status = "active", endsAt: Date | null = null) => {
+      const [a] = await db
+        .insert(schema.alerts)
+        .values({
+          userId,
+          postId,
+          status,
+          intervalMinutes: 60,
+          countries: ["GB"],
+          sources: ["google"],
+          endsAt,
+        })
+        .returning();
+      return a?.id ?? "";
+    };
+    const later = new Date(now.getTime() + 86_400_000);
+    const watching = await alert(await post("scheduled", later));
+    const paused = await alert(await post("scheduled", later), "paused");
+    const sent = await alert(await post("sent", new Date(now.getTime() - 3_600_000)));
+    const deleted = await alert(await post("scheduled", later, true));
+    const expired = await alert(
+      await post("scheduled", later),
+      "active",
+      new Date(now.getTime() - 60_000),
+    );
+    const pastDue = await alert(await post("scheduled", new Date(now.getTime() - 60_000)));
+
+    const result = await reconcileAlerts(db, alertQueue, () => now);
+    expect(result.ended).toBeGreaterThanOrEqual(4);
+    const status = async (id: string) =>
+      (await db.select().from(schema.alerts).where(eq(schema.alerts.id, id)))[0];
+    expect((await status(sent))?.endedReason).toBe("sent");
+    expect((await status(deleted))?.endedReason).toBe("deleted");
+    expect((await status(expired))?.endedReason).toBe("expired");
+    expect((await status(pastDue))?.endedReason).toBe("expired");
+    expect((await status(watching))?.status).toBe("active");
+    expect((await status(paused))?.status).toBe("paused");
+    expect(await alertQueue.getJobScheduler(`alert-${watching}`)).toMatchObject({
+      every: 3_600_000,
+    });
+    expect(await alertQueue.getJobScheduler(`alert-${paused}`)).toBeUndefined();
+    expect(await alertQueue.getJobScheduler(`alert-${sent}`)).toBeUndefined();
+    const ended = await db
+      .select()
+      .from(schema.alertEvents)
+      .where(eq(schema.alertEvents.alertId, sent));
+    expect(ended.map((e) => [e.kind, e.data])).toEqual([["ended", { reason: "sent" }]]);
+    // Pausing removes the scheduler on the next pass.
+    await db.update(schema.alerts).set({ status: "paused" }).where(eq(schema.alerts.id, watching));
+    await reconcileAlerts(db, alertQueue, () => now);
+    expect(await alertQueue.getJobScheduler(`alert-${watching}`)).toBeUndefined();
   });
 });
 

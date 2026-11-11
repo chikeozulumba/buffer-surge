@@ -6,7 +6,7 @@ import {
   type CaptionVariant,
 } from "@surge/shared/captions";
 import type { PostDetail } from "@surge/shared/posts";
-import { badge, button, card, cardTitle } from "@surge/ui";
+import { badge, button, card, cardTitle, panelCell } from "@surge/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { compact, metricName, relativeTime, serviceName, signedPercent } from "@/lib/format";
@@ -98,7 +98,16 @@ function Idea({ idea, metric, best }: { idea: CaptionVariant; metric: string; be
  * the one it has. Forecast can't edit posts, so the user copies the one they
  * like into Buffer.
  */
-export function CaptionIdeas({ post }: { post: PostDetail }) {
+export function CaptionIdeas({
+  post,
+  flat = false,
+  className,
+}: {
+  post: PostDetail;
+  /** A section of a panel rather than its own card. */
+  flat?: boolean;
+  className?: string;
+}) {
   const [set, setSet] = useState<CaptionSet | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [waiting, setWaiting] = useState<{ jobId: string; since: number } | null>(null);
@@ -189,7 +198,7 @@ export function CaptionIdeas({ post }: { post: PostDetail }) {
   return (
     <section
       aria-label="Caption ideas"
-      className={cn(card(), "flex scroll-mt-24 flex-col gap-4")}
+      className={cn(flat ? panelCell : card(), "flex scroll-mt-24 flex-col gap-4", className)}
       id={CAPTIONS_ID}
     >
       <div className="flex flex-wrap items-center gap-2">

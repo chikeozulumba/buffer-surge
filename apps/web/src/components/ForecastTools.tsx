@@ -17,7 +17,7 @@ import {
   RECHECK_LEADS_MIN,
   type RecheckSettings,
 } from "@surge/shared/preferences";
-import { badge, button, card, cardTitle } from "@surge/ui";
+import { badge, button, card, cardTitle, panelCell } from "@surge/ui";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -488,11 +488,14 @@ export function ForecastsSection({
   post,
   data,
   showRecommendation = true,
+  flat = false,
 }: {
   post: PostDetail;
   data: PostForecastResponse;
   /** False where the recommendation is shown elsewhere (the post page's Recommendations tab). */
   showRecommendation?: boolean;
+  /** A section of a panel rather than its own card. */
+  flat?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -567,7 +570,10 @@ export function ForecastsSection({
 
   const sent = post.statusGroup === "sent";
   return (
-    <section aria-label="Forecasts" className={cn(card(), "flex flex-col gap-4")}>
+    <section
+      aria-label="Forecasts"
+      className={cn(flat ? panelCell : card(), "flex flex-col gap-4")}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <h2 className={cn(cardTitle, "mr-auto")}>Forecasts</h2>
         {data.pending && (

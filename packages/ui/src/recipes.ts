@@ -149,6 +149,11 @@ export function card({ flush = false }: { flush?: boolean } = {}) {
   return cx("rounded-card border border-line bg-paper", flush ? "overflow-hidden" : "px-6 py-5");
 }
 export const cardTitle = "font-display text-md font-bold";
+
+// One card split into sections by hairlines. The grid's 1px gaps show the line colour
+// through, so dividers line up whatever the layout; each section is a panelCell.
+export const panel = "grid gap-px overflow-hidden rounded-card border border-line bg-line";
+export const panelCell = "min-w-0 bg-paper px-6 py-5 max-[640px]:px-4";
 export const cardHead = "flex items-center gap-3 border-b border-line px-6 py-4";
 
 // ── Status ───────────────────────────────────────────────────────────

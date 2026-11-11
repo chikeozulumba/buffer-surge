@@ -2,7 +2,7 @@ import type { AlertEvent, AlertView, KeywordScore } from "@surge/shared/alerts";
 import { ALERT_ACTION_NAMES } from "@surge/shared/alerts";
 import { countryName } from "@surge/shared/countries";
 import { trendSourceName } from "@surge/shared/trends";
-import { badge, button, card, cardTitle } from "@surge/ui";
+import { badge, button, cardTitle, panel, panelCell } from "@surge/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
   CartesianGrid,
@@ -194,7 +194,7 @@ function Activity({ alertId, refreshKey }: { alertId: string; refreshKey: number
     setCursor(r.nextCursor);
   };
   return (
-    <section aria-label="Activity" className={cn(card(), "flex flex-col gap-4")}>
+    <section aria-label="Activity" className={cn(panelCell, "col-span-full flex flex-col gap-4")}>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className={cn(cardTitle, "mr-auto")}>Activity</h2>
         <Segmented
@@ -283,22 +283,24 @@ export function AlertPanel({
 
   if (!alert) {
     return (
-      <div className={card()}>
-        <StateView
-          actions={
-            canCreate && (
-              <button className={button({ variant: "primary" })} onClick={onCreate} type="button">
-                Create alert
-              </button>
-            )
-          }
-          art="no-trends"
-          title="No alert on this post"
-        >
-          {canCreate
-            ? "Pick keywords from the post and Forecast watches the trends for them, telling you when to post."
-            : "Alerts are for scheduled posts whose time hasn't passed."}
-        </StateView>
+      <div className={panel}>
+        <div className={panelCell}>
+          <StateView
+            actions={
+              canCreate && (
+                <button className={button({ variant: "primary" })} onClick={onCreate} type="button">
+                  Create alert
+                </button>
+              )
+            }
+            art="no-trends"
+            title="No alert on this post"
+          >
+            {canCreate
+              ? "Pick keywords from the post and Forecast watches the trends for them, telling you when to post."
+              : "Alerts are for scheduled posts whose time hasn't passed."}
+          </StateView>
+        </div>
       </div>
     );
   }
@@ -327,8 +329,8 @@ export function AlertPanel({
 
   const latest = alert.latest;
   return (
-    <div className="flex flex-col gap-4">
-      <section aria-label="Alert" className={cn(card(), "flex flex-col gap-4")}>
+    <div className={cn(panel, "grid-cols-[minmax(0,3fr)_minmax(0,2fr)] max-[960px]:grid-cols-1")}>
+      <section aria-label="Alert" className={cn(panelCell, "col-span-full flex flex-col gap-4")}>
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2">
@@ -407,32 +409,30 @@ export function AlertPanel({
         )}
       </section>
 
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-4 max-[960px]:grid-cols-1">
-        <section aria-label="Score over time" className={cn(card(), "flex flex-col gap-3")}>
-          <h2 className={cardTitle}>Score over time</h2>
-          {points === null ? <Spinner /> : <ScoreChart alert={alert} points={points} />}
-        </section>
-        <section aria-label="Keywords" className={cn(card(), "flex flex-col gap-3")}>
-          <h2 className={cardTitle}>Keywords</h2>
-          {latest ? (
-            <KeywordRows keywords={latest.keywords} />
-          ) : (
-            <ol className="flex flex-col gap-1.5 text-sm">
-              {alert.keywords.map((k) => (
-                <li className="flex gap-3 rounded-tile bg-fill px-3 py-2" key={k.keyword}>
-                  <span className="font-bold tabular-nums">{k.rank}</span>
-                  {k.keyword}
-                </li>
-              ))}
-            </ol>
-          )}
-          {latest && (
-            <p className="text-ink-3 text-xs">
-              From {latest.sourcesUsed.map((s) => SOURCE_LABEL[s] ?? s).join(", ") || "no sources"}.
-            </p>
-          )}
-        </section>
-      </div>
+      <section aria-label="Score over time" className={cn(panelCell, "flex flex-col gap-3")}>
+        <h2 className={cardTitle}>Score over time</h2>
+        {points === null ? <Spinner /> : <ScoreChart alert={alert} points={points} />}
+      </section>
+      <section aria-label="Keywords" className={cn(panelCell, "flex flex-col gap-3")}>
+        <h2 className={cardTitle}>Keywords</h2>
+        {latest ? (
+          <KeywordRows keywords={latest.keywords} />
+        ) : (
+          <ol className="flex flex-col gap-1.5 text-sm">
+            {alert.keywords.map((k) => (
+              <li className="flex gap-3 rounded-tile bg-fill px-3 py-2" key={k.keyword}>
+                <span className="font-bold tabular-nums">{k.rank}</span>
+                {k.keyword}
+              </li>
+            ))}
+          </ol>
+        )}
+        {latest && (
+          <p className="text-ink-3 text-xs">
+            From {latest.sourcesUsed.map((s) => SOURCE_LABEL[s] ?? s).join(", ") || "no sources"}.
+          </p>
+        )}
+      </section>
 
       <Activity alertId={alert.id} refreshKey={refreshKey} />
     </div>

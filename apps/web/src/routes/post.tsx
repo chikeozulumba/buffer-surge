@@ -3,7 +3,7 @@ import type { CountryCode } from "@surge/shared/countries";
 import { type ForecastView, type PostForecastResponse, recommend } from "@surge/shared/forecasts";
 import type { PostDetail } from "@surge/shared/posts";
 import type { RecheckSettings } from "@surge/shared/preferences";
-import { alert, badge, button, card, cardTitle, tab, tabs } from "@surge/ui";
+import { alert, badge, button, cardTitle, panel, panelCell, tab, tabs } from "@surge/ui";
 import { Link, useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { AlertPanel } from "@/components/alerts/AlertPanel";
@@ -267,47 +267,57 @@ function InsightsPanel({
   };
   if (country) {
     return (
-      <section aria-label="Country analysis" className={card()}>
-        <CountryAnalysis country={country} onBack={back} postId={post.id} />
-      </section>
+      <div className={panel}>
+        <section aria-label="Country analysis" className={panelCell}>
+          <CountryAnalysis country={country} onBack={back} postId={post.id} />
+        </section>
+      </div>
     );
   }
+  const fit = (
+    <section
+      aria-label="Trend fit by country"
+      className={cn(
+        panelCell,
+        f && "min-[961px]:col-start-2 min-[961px]:row-span-2 min-[961px]:row-start-1",
+      )}
+    >
+      <h2 className={cn(cardTitle, "mb-1")}>Trend fit by country</h2>
+      <CountryFitGrid
+        forecast={f}
+        onOpen={setCountry}
+        onUpdateRequested={() => void router.invalidate()}
+        postId={post.id}
+        targetCountries={targetCountries}
+      />
+    </section>
+  );
+  if (!f) return <div className={panel}>{fit}</div>;
+  // Drivers above the map on the left, trend fit down the right; stacked on narrow screens.
   return (
-    <div className="grid grid-cols-2 items-start gap-4 max-[960px]:grid-cols-1">
-      <div className="flex min-w-0 flex-col gap-4">
-        {f && (
-          <section aria-label="What drives it" className={card()}>
-            <h2 className={cn(cardTitle, "mb-3")}>What drives it</h2>
-            <Drivers forecast={f} />
-            {f.topics.length > 0 && (
-              <>
-                <h3 className="mt-5 mb-2 font-semibold text-sm">Topics</h3>
-                <ul className="flex flex-wrap gap-1.5">
-                  {f.topics.map((t) => (
-                    <li className={badge("brand", { dot: false })} key={t}>
-                      {t}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
+    <div className={cn(panel, "grid-cols-2 max-[960px]:grid-cols-1")}>
+      <section aria-label="What drives it" className={cn(panelCell, "min-[961px]:col-start-1")}>
+        <h2 className={cn(cardTitle, "mb-3")}>What drives it</h2>
+        <Drivers forecast={f} />
+        {f.topics.length > 0 && (
+          <>
+            <h3 className="mt-5 mb-2 font-semibold text-sm">Topics</h3>
+            <ul className="flex flex-wrap gap-1.5">
+              {f.topics.map((t) => (
+                <li className={badge("brand", { dot: false })} key={t}>
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-        {f && (
-          <section className={card()}>
-            <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
-          </section>
-        )}
-      </div>
-      <section aria-label="Trend fit by country" className={cn(card(), "min-w-0")}>
-        <h2 className={cn(cardTitle, "mb-1")}>Trend fit by country</h2>
-        <CountryFitGrid
-          forecast={f}
-          onOpen={setCountry}
-          onUpdateRequested={() => void router.invalidate()}
-          postId={post.id}
-          targetCountries={targetCountries}
-        />
+      </section>
+      {fit}
+      <section
+        aria-label="Where it's trending"
+        className={cn(panelCell, "min-[961px]:col-start-1")}
+      >
+        <CountryMap forecast={f} home={f.matchedTrends[0]?.country ?? null} />
       </section>
     </div>
   );
@@ -317,24 +327,22 @@ function InsightsPanel({
 function RecommendationsPanel({ post, forecast: f }: { post: PostDetail; forecast: ForecastView }) {
   const rec = recommend(f, post);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-4 max-[960px]:grid-cols-1">
-        <section aria-label="What would help most" className={card()}>
-          <h2 className={cn(cardTitle, "mb-3")}>What would help most</h2>
-          {rec ? (
-            <RecommendationPanel forecast={f} post={post} />
-          ) : (
-            <p className="text-ink-2 text-sm">
-              Nothing to change: the forecast doesn't expect a different time or edit to do
-              noticeably better.
-            </p>
-          )}
-        </section>
-        <section className={card()}>
-          <BestSlots dueAt={post.dueAt} forecast={f} />
-        </section>
-      </div>
-      <CaptionIdeas post={post} />
+    <div className={cn(panel, "grid-cols-[minmax(0,3fr)_minmax(0,2fr)] max-[960px]:grid-cols-1")}>
+      <section aria-label="What would help most" className={panelCell}>
+        <h2 className={cn(cardTitle, "mb-3")}>What would help most</h2>
+        {rec ? (
+          <RecommendationPanel forecast={f} post={post} />
+        ) : (
+          <p className="text-ink-2 text-sm">
+            Nothing to change: the forecast doesn't expect a different time or edit to do noticeably
+            better.
+          </p>
+        )}
+      </section>
+      <section aria-label="Best times to post" className={panelCell}>
+        <BestSlots dueAt={post.dueAt} forecast={f} />
+      </section>
+      <CaptionIdeas className="col-span-full" flat post={post} />
     </div>
   );
 }
@@ -468,9 +476,9 @@ export function PostPage({
           role="tabpanel"
         >
           {selected === "overview" && (
-            <div className="grid grid-cols-[minmax(0,1fr)_380px] items-start gap-4 max-[1023px]:grid-cols-1">
-              <ForecastsSection data={forecast} post={post} showRecommendation={false} />
-              <section aria-label="This post" className={card()}>
+            <div className={cn(panel, "grid-cols-[minmax(0,1fr)_380px] max-[1023px]:grid-cols-1")}>
+              <ForecastsSection data={forecast} flat post={post} showRecommendation={false} />
+              <section aria-label="This post" className={panelCell}>
                 <h2 className={cn(cardTitle, "mb-3")}>Post</h2>
                 <PostContent post={post} />
               </section>
@@ -490,9 +498,11 @@ export function PostPage({
             />
           )}
           {selected === "history" && (
-            <section className={cn(card(), "max-w-[720px]")}>
-              <Timeline post={post} />
-            </section>
+            <div className={cn(panel, "max-w-[720px]")}>
+              <section className={panelCell}>
+                <Timeline post={post} />
+              </section>
+            </div>
           )}
         </div>
       </div>

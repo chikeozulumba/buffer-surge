@@ -58,3 +58,178 @@
   color: var(--color-pitch);
   font-weight: 700;
 }
+
+/* ---- Landing page ---- */
+
+/* The headline's second line sits on a mint block that sweeps in once. */
+.hero-mark {
+  position: relative;
+  padding: 0.06em 0.26em 0.12em;
+  color: #0f172a;
+  white-space: nowrap;
+  isolation: isolate;
+}
+.hero-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0.16em;
+  background: var(--color-accent);
+  transform-origin: left center;
+  animation: mark-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 280ms both;
+}
+@keyframes mark-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 420px) {
+  .hero-mark {
+    white-space: normal;
+  }
+}
+
+/* The forecast band moves when a country is picked. */
+.band,
+.dot {
+  transition:
+    left 360ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 150ms,
+    color 150ms,
+    background 150ms;
+}
+.chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--color-pitch);
+  background: var(--color-pitch);
+  color: var(--color-on-pitch);
+}
+.chip:focus-visible,
+.site-foot a:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* The example queue: a table on wide screens, cards on phones. */
+.queue {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.queue th {
+  background: var(--color-canvas);
+  color: var(--color-ink-3);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-line);
+}
+.queue td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink-2);
+  vertical-align: middle;
+}
+.queue tr:last-child td {
+  border-bottom: 0;
+}
+.queue .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.queue b {
+  color: var(--color-pitch);
+}
+.pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid;
+}
+.pill-in {
+  color: var(--color-success);
+  border-color: var(--color-success-line);
+}
+.pill-low {
+  color: var(--color-warn);
+  border-color: var(--color-warn-line);
+}
+@media (max-width: 639px) {
+  .queue,
+  .queue tbody,
+  .queue tr,
+  .queue td {
+    display: block;
+  }
+  .queue {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .queue thead {
+    display: none;
+  }
+  .queue tr {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-tile);
+    padding: 6px 0;
+    margin-bottom: 10px;
+  }
+  .queue td,
+  .queue tr:last-child td {
+    border: 0;
+    padding: 6px 16px;
+  }
+  .queue td.num {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .queue td.num::before {
+    content: attr(data-label);
+    color: var(--color-ink-3);
+  }
+}
+
+/* Footer stays dark in both themes. */
+.site-foot {
+  background: #0f172a;
+  color: #fff;
+}
+:root[data-theme="dark"] .site-foot {
+  background: #070b16;
+  border-top: 1px solid var(--color-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-mark::before {
+    animation: none;
+  }
+  .band,
+  .dot {
+    transition: none;
+  }
+}

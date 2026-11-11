@@ -468,7 +468,7 @@ export async function reconcileAlerts(
   db: Db,
   queue: Queue<AlertCheckPayload>,
   now: () => Date = () => new Date(),
-): Promise<{ ended: number; scheduled: number }> {
+): Promise<{ ended: number; scheduled: number; purged: number }> {
   const a = schema.alerts;
   const p = schema.posts;
   const at = now();
@@ -511,6 +511,17 @@ export async function reconcileAlerts(
     if (r.status === "active") active.set(r.id, r.intervalMinutes);
   }
 
+  // Ended alerts (and their checks and events) go 7 days after they end.
+  const purged = await db
+    .delete(a)
+    .where(
+      and(
+        eq(a.status, "ended"),
+        sql`${a.updatedAt} < ${new Date(at.getTime() - 7 * 86_400_000).toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: a.id });
+
   for (const s of await queue.getJobSchedulers()) {
     const id = s.key.startsWith("alert-") ? s.key.slice("alert-".length) : null;
     if (id && !active.has(id)) await queue.removeJobScheduler(s.key);
@@ -531,5 +542,5 @@ export async function reconcileAlerts(
       },
     );
   }
-  return { ended, scheduled: active.size };
+  return { ended, scheduled: active.size, purged: purged.length };
 }

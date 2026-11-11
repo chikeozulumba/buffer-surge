@@ -92,7 +92,7 @@ async function liveTrendTerms(db: Db, countries: readonly string[]): Promise<str
 }
 
 /** A keyword matches a trend when every word of the shorter is in the longer. */
-function lexicalMatch(keyword: string, terms: readonly string[]): boolean {
+export function lexicalMatch(keyword: string, terms: readonly string[]): boolean {
   const kw = normalizeTerm(keyword).split(" ");
   return terms.some((t) => {
     const tw = t.split(" ");

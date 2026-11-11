@@ -260,6 +260,16 @@ describe("reconcileAlerts", () => {
       .from(schema.alertEvents)
       .where(eq(schema.alertEvents.alertId, sent));
     expect(ended.map((e) => [e.kind, e.data])).toEqual([["ended", { reason: "sent" }]]);
+    // Ended a week ago: deleted with its history.
+    const old = await alert(await post("sent", new Date(now.getTime() - 9 * 86_400_000)), "ended");
+    await db
+      .update(schema.alerts)
+      .set({ updatedAt: new Date(now.getTime() - 8 * 86_400_000) })
+      .where(eq(schema.alerts.id, old));
+    const purge = await reconcileAlerts(db, alertQueue, () => now);
+    expect(purge.purged).toBeGreaterThanOrEqual(1);
+    expect(await status(old)).toBeUndefined();
+    expect((await status(sent))?.status).toBe("ended"); // ended today: kept
     // Pausing removes the scheduler on the next pass.
     await db.update(schema.alerts).set({ status: "paused" }).where(eq(schema.alerts.id, watching));
     await reconcileAlerts(db, alertQueue, () => now);

@@ -21,6 +21,7 @@ import { ApiError, api } from "@/lib/api";
 import { authClient, type SessionData } from "@/lib/auth-client";
 import { pageTitle, postTitle } from "@/lib/page-title";
 import { clearPreferences, getPreferences } from "@/lib/preferences";
+import { AlertAccuracySection } from "./components/alerts/AlertAccuracy";
 import { AccuracyPage } from "./routes/accuracy";
 import { AlertsPage } from "./routes/alerts";
 import { ExportsPage } from "./routes/exports";
@@ -398,7 +399,13 @@ const accuracyRoute = createRoute({
   errorComponent: LoadError,
   head: () => pageTitle("Forecast accuracy"),
   component: function Accuracy() {
-    return <AccuracyPage data={accuracyRoute.useLoaderData()} />;
+    const data = accuracyRoute.useLoaderData();
+    return (
+      <>
+        <AccuracyPage data={data} />
+        <AlertAccuracySection data={data.alerts} />
+      </>
+    );
   },
 });
 const exportsRoute = createRoute({

@@ -119,6 +119,80 @@ describe("accuracy", () => {
     expect(body.unforecast).toBe(1);
   });
 
+  it("measures how well alert scores anticipated trends", async () => {
+    const [u] = await db.select().from(schema.user).where(eq(schema.user.email, OWNER.email));
+    const userId = u?.id ?? "";
+    const [post] = await db
+      .select()
+      .from(schema.posts)
+      .where(eq(schema.posts.userId, userId))
+      .limit(1);
+    const [alert] = await db
+      .insert(schema.alerts)
+      .values({
+        userId,
+        postId: post?.id ?? "",
+        countries: ["GB"],
+        sources: ["google"],
+        status: "ended",
+      })
+      .returning();
+    const alertId = alert?.id ?? "";
+    await db
+      .insert(schema.alertKeywords)
+      .values({
+        alertId,
+        rank: 1,
+        keyword: "autumn knitwear",
+        normalized: "autumn knitwear",
+        origin: "user",
+      });
+    const t0 = Date.now() - 2 * DAY;
+    const at = (h: number) => new Date(t0 + h * 3_600_000);
+    // 80 at 0h (the trend comes at 2h: a hit), 75 at 10h (nothing follows: a miss), 40 at 20h.
+    await db.insert(schema.alertChecks).values(
+      [
+        [0, 80],
+        [10, 75],
+        [20, 40],
+      ].map(([h, score]) => ({
+        alertId,
+        checkedAt: at(h ?? 0),
+        score: score ?? 0,
+        breakdown: { keywords: [], sensitiveReason: null },
+        sourcesUsed: ["google"],
+      })),
+    );
+    const trend = (term: string, h: number) => ({
+      source: "accuracy-test",
+      country: "GB",
+      term,
+      normalizedTerm: term,
+      startedAt: at(h),
+      firstSeenAt: at(h),
+      lastSeenAt: at(h + 1),
+      expiresAt: at(h + 3),
+    });
+    // Two appearances while it watched: the first flagged in time, the second not.
+    await db
+      .insert(schema.trends)
+      .values([trend("autumn knitwear sale", 2), trend("autumn knitwear", 18)]);
+    try {
+      const res = await app.request("/api/accuracy", { headers: { cookie } });
+      const body = accuracyResponse.parse(await res.json());
+      expect(body.alerts).toEqual({
+        checks: 3,
+        flagged: 2,
+        precision: 0.5,
+        appearances: 2,
+        caught: 1,
+        recall: 0.5,
+      });
+    } finally {
+      await db.delete(schema.trends).where(eq(schema.trends.source, "accuracy-test"));
+    }
+  });
+
   it("needs a session", async () => {
     expect((await app.request("/api/accuracy")).status).toBe(401);
   });

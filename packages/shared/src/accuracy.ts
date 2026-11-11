@@ -40,6 +40,22 @@ const summary = z.object({
 });
 export type AccuracySummary = z.infer<typeof summary>;
 
+/** How well alert scores anticipated trends (docs/specs/alerts.md §6.4). */
+export const alertAccuracy = z.object({
+  /** Checks in the window, and those that scored ALERT_ACCURACY_THRESHOLD or more. */
+  checks: z.number().int(),
+  flagged: z.number().int(),
+  /** Share of flagged checks with a keyword trending in the alert's countries within 6 h. */
+  precision: z.number().nullable(),
+  /** Keyword trend appearances while an alert watched, and those it flagged in time. */
+  appearances: z.number().int(),
+  caught: z.number().int(),
+  recall: z.number().nullable(),
+});
+export type AlertAccuracy = z.infer<typeof alertAccuracy>;
+export const ALERT_ACCURACY_THRESHOLD = 70;
+export const ALERT_ACCURACY_DAYS = 30;
+
 export const accuracyResponse = z.object({
   overall: summary,
   byMethod: z.array(summary.extend({ method: forecastMethod })),
@@ -49,6 +65,8 @@ export const accuracyResponse = z.object({
   unforecast: z.number().int(),
   /** Newest first, up to 50. */
   recent: z.array(accuracyPost),
+  /** Null until the user's alerts have run checks. */
+  alerts: alertAccuracy.nullable().default(null),
 });
 export type AccuracyResponse = z.infer<typeof accuracyResponse>;
 

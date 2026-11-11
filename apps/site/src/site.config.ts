@@ -19,7 +19,7 @@ export const SITE = {
   siteUrl: "https://bufferforecast.live",
   appUrl: "https://app.bufferforecast.live",
   /** When the current terms and privacy policy took effect. */
-  effectiveDate: "9 November 2026",
+  effectiveDate: "11 November 2026",
 } as const;
 
 /** The operator as the pages name it; a visible placeholder until it's set. */

@@ -93,6 +93,7 @@ describe("/api/preferences", () => {
       recheck: { enabled: true, leadMinutes: 30, dropAlertPct: 20 },
       toursSeen: [],
       shareBenchmarks: false,
+      notifications: { alertEmails: true, quietStart: 22, quietEnd: 7 },
     });
   });
 

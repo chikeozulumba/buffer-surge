@@ -138,15 +138,13 @@ describe("accuracy", () => {
       })
       .returning();
     const alertId = alert?.id ?? "";
-    await db
-      .insert(schema.alertKeywords)
-      .values({
-        alertId,
-        rank: 1,
-        keyword: "autumn knitwear",
-        normalized: "autumn knitwear",
-        origin: "user",
-      });
+    await db.insert(schema.alertKeywords).values({
+      alertId,
+      rank: 1,
+      keyword: "autumn knitwear",
+      normalized: "autumn knitwear",
+      origin: "user",
+    });
     const t0 = Date.now() - 2 * DAY;
     const at = (h: number) => new Date(t0 + h * 3_600_000);
     // 80 at 0h (the trend comes at 2h: a hit), 75 at 10h (nothing follows: a miss), 40 at 20h.

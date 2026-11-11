@@ -228,10 +228,29 @@ describe("news (GDELT)", () => {
     const url = new URL(String(f.mock.calls[0]?.[0]));
     expect(url.origin + url.pathname).toBe(GDELT_URL);
     expect(url.searchParams.get("query")).toBe(
-      "sourcecountry:unitedkingdom (theme:NATURAL_DISASTER OR theme:TERROR OR theme:ARMEDCONFLICT OR theme:KILL OR theme:MANMADE_DISASTER) (sourcelang:english)",
+      // One language goes bare: GDELT rejects parentheses that aren't around ORs.
+      "sourcecountry:unitedkingdom (theme:NATURAL_DISASTER OR theme:TERROR OR theme:ARMEDCONFLICT OR theme:KILL OR theme:MANMADE_DISASTER) sourcelang:english",
     );
     expect(url.searchParams.get("timespan")).toBe("48h");
     expect(gdeltCountry("Côte d’Ivoire")).toBe("cotedivoire");
+  });
+
+  it("ORs several languages in parentheses, and leaves languages out when there are none", async () => {
+    const query = async (languages: string[]) => {
+      const f = vi.fn<typeof fetch>(async () => new Response(await text()));
+      await fetchNews("Canada", "politics", { languages, fetch: f });
+      return new URL(String(f.mock.calls[0]?.[0])).searchParams.get("query") ?? "";
+    };
+    expect(await query(["English", "French"])).toMatch(
+      / \(sourcelang:english OR sourcelang:french\)$/,
+    );
+    expect(await query([])).toMatch(/GENERAL_GOVERNMENT\)$/);
+  });
+
+  it("says what GDELT objected to when it answers with a notice", () => {
+    expect(() => parseGdelt("Parentheses may only be used around OR'd statements.")).toThrow(
+      /non-JSON response: Parentheses may only/,
+    );
   });
 });
 

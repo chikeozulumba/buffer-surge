@@ -77,7 +77,7 @@ describe("refreshNews", () => {
     const r = await refreshNews({ db, now }, C, "politics");
     expect(r.articles).toBeGreaterThan(3);
     expect(queries[0]).toMatch(/theme:ELECTION/);
-    expect(queries[0]).toMatch(/\(sourcelang:english\)$/);
+    expect(queries[0]).toMatch(/\) sourcelang:english$/);
     await refreshNews({ db, now }, C, "politics");
     const rows = await db.select().from(schema.newsEvents).where(eq(schema.newsEvents.country, C));
     expect(rows).toHaveLength(r.articles);

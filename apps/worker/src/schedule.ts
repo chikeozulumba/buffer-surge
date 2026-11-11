@@ -279,12 +279,12 @@ export async function reconcileCountryContext(
       await queue.upsertJobScheduler(
         `ctx-${code}-${category}`,
         { every: NEWS_REFRESH_EVERY_MS },
-        { name: "news", data: job, opts: trendsJobOptions },
+        { name: "news", data: job, opts: newsJobOptions },
       );
       if (due(news[category].get(code), NEWS_REFRESH_EVERY_MS)) {
         const slot = Math.floor(t / NEWS_REFRESH_EVERY_MS);
         await queue.add("news", job, {
-          ...trendsJobOptions,
+          ...newsJobOptions,
           jobId: `ctx-${code}-${category}-s${slot}`,
         });
         queuedNow++;
@@ -313,6 +313,17 @@ export async function reconcileAudience(db: Db, queue: Queue<AudienceSyncPayload
   }
   return { connections: ids.size };
 }
+
+/**
+ * GDELT is often overloaded and answers 429 even to one request every few
+ * seconds, so news jobs retry more, and further apart, within their 3-hour slot.
+ */
+export const newsJobOptions = {
+  attempts: 5,
+  backoff: { type: "exponential", delay: 5 * 60_000 },
+  removeOnComplete: { age: 24 * 3600, count: 500 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
 
 export const trendsJobOptions = {
   attempts: 3,

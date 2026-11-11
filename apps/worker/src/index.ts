@@ -60,6 +60,13 @@ import { pollXTrends } from "./x-trends.ts";
 
 const env = loadEnv();
 
+/** " (UND_ERR_CONNECT_TIMEOUT)" for a network error, so "fetch failed" says why. */
+function causeOf(err: Error): string {
+  const cause = err.cause as { code?: unknown; message?: unknown } | undefined;
+  const why = cause?.code ?? cause?.message;
+  return typeof why === "string" ? ` (${why})` : "";
+}
+
 /** Report a job's failure to Sentry once its retries are used up (not every attempt). */
 function reportFinal(queue: string, job: Job | undefined, err: Error) {
   if (err instanceof DelayedError) return;
@@ -226,7 +233,7 @@ countryContext.on("completed", (job, r) =>
 );
 countryContext.on("failed", (job, err) => {
   console.error(
-    `country-context ${job?.name ?? "?"} ${job?.data.country ?? "?"} failed: ${err.message}`,
+    `country-context ${job?.name ?? "?"} ${job?.data.country ?? "?"} failed: ${err.message}${causeOf(err)}`,
   );
   reportFinal(QUEUES.countryContext, job, err);
 });

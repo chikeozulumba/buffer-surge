@@ -1,3 +1,4 @@
+import https from "node:https";
 import { z } from "zod";
 
 // News from the GDELT 2.0 DOC API (free, no key): https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/
@@ -63,9 +64,12 @@ export function parseGdelt(text: string): NewsArticle[] {
     json = JSON.parse(text);
   } catch {
     const limited = /limit requests/i.test(text);
-    throw new GdeltError(limited ? "GDELT rate limit" : "GDELT returned a non-JSON response", {
-      rateLimited: limited,
-    });
+    // GDELT answers a bad query with a short plain-text notice (and a 200).
+    const notice = text.trim().slice(0, 120);
+    throw new GdeltError(
+      limited ? "GDELT rate limit" : `GDELT returned a non-JSON response: ${notice}`,
+      { rateLimited: limited },
+    );
   }
   const parsed = body.safeParse(json);
   if (!parsed.success) throw new GdeltError("Not a GDELT article list");
@@ -84,6 +88,35 @@ export function parseGdelt(text: string): NewsArticle[] {
   return out;
 }
 
+/**
+ * A GET over node:https, as a fetch Response. GDELT's TLS handshake often
+ * takes 9-10 s, and fetch (undici) gives up connecting after a fixed 10 s
+ * ("fetch failed", UND_ERR_CONNECT_TIMEOUT), so most fetches to GDELT fail.
+ * node:https has no connect timeout of its own; the caller's signal bounds it.
+ */
+export function httpsGet(
+  url: string,
+  { headers = {}, signal }: { headers?: Record<string, string>; signal?: AbortSignal } = {},
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      url,
+      { method: "GET", headers, ...(signal ? { signal } : {}) },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("error", reject);
+        res.on("end", () => {
+          const status = res.statusCode && res.statusCode >= 200 ? res.statusCode : 502;
+          resolve(new Response(Buffer.concat(chunks), { status }));
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 /** The most relevant recent articles from one country's media on one kind of news. */
 export async function fetchNews(
   countryName: string,
@@ -92,21 +125,27 @@ export async function fetchNews(
     hours = 48,
     max = 10,
     languages = [],
-    fetch: f = fetch,
+    fetch: f,
     signal,
   }: {
     hours?: number;
     max?: number;
     /** GDELT language names ("English"); empty: any language. */
     languages?: string[];
+    /** Defaults to httpsGet (see why there). */
     fetch?: typeof fetch;
     signal?: AbortSignal;
   } = {},
 ): Promise<NewsArticle[]> {
   const themes = NEWS_THEMES[category].map((t) => `theme:${t}`).join(" OR ");
-  const langs = languages.length
-    ? ` (${languages.map((l) => `sourcelang:${gdeltCountry(l)}`).join(" OR ")})`
-    : "";
+  // GDELT allows parentheses only around OR'd terms: one language goes bare.
+  const langTerms = languages.map((l) => `sourcelang:${gdeltCountry(l)}`);
+  const langs =
+    langTerms.length > 1
+      ? ` (${langTerms.join(" OR ")})`
+      : langTerms.length
+        ? ` ${langTerms[0]}`
+        : "";
   const query = `sourcecountry:${gdeltCountry(countryName)} (${themes})${langs}`;
   const params = new URLSearchParams({
     query,
@@ -116,10 +155,9 @@ export async function fetchNews(
     timespan: `${hours}h`,
     sort: "hybridrel",
   });
-  const res = await f(`${GDELT_URL}?${params}`, {
-    headers: { accept: "application/json" },
-    ...(signal ? { signal } : {}),
-  });
+  const init = { headers: { accept: "application/json" }, ...(signal ? { signal } : {}) };
+  const url = `${GDELT_URL}?${params}`;
+  const res = f ? await f(url, init) : await httpsGet(url, init);
   if (!res.ok) throw new GdeltError(`GDELT responded ${res.status}`, { status: res.status });
   return parseGdelt(await res.text());
 }

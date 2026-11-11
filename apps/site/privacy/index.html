@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light" style="color-scheme: light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,27 +8,15 @@
     <link rel="canonical" href="{{SITE_URL}}/privacy" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <script>
-      (() => {
-        const m = matchMedia("(prefers-color-scheme: dark)");
-        const set = () => {
-          document.documentElement.dataset.theme = m.matches ? "dark" : "light";
-          document.documentElement.style.colorScheme = m.matches ? "dark" : "light";
-        };
-        set();
-        m.addEventListener("change", set);
-      })();
-    </script>
     <link rel="stylesheet" href="/src/site.css" />
   </head>
   <body class="bg-canvas font-sans text-ink antialiased">
     <header class="mx-auto flex max-w-[1120px] items-center gap-6 px-4 py-5 sm:px-6">
       <a href="/" aria-label="Forecast home" class="flex-none">
-        <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[30px] w-auto dark:hidden" />
-        <img src="/logo-dark.png" alt="forecast" width="136" height="34" class="hidden h-[30px] w-auto dark:block" />
+        <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[30px] w-auto" />
       </a>
       <nav aria-label="Site" class="ml-auto flex items-center gap-1 text-sm">
-        <a class="rounded-full px-3 py-2 font-semibold text-ink-2 hover:bg-fill" href="/terms">Terms</a>
+        <a class="rounded-full px-3 py-2 font-semibold text-ink-2 hover:bg-fill" href="/sources/">Data sources</a>
         <a class="ml-1 inline-flex h-10 items-center rounded-full bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover" href="{{APP_URL}}/login">Sign in</a>
       </nav>
     </header>

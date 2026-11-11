@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light" style="color-scheme: light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Forecast · know how a post will do before it goes out</title>
     <meta
       name="description"
-      content="Forecast reads your Buffer posts and gives each one a 7-day reach forecast, how it fits what's trending in each of your countries, and what would help it most. Read-only."
+      content="Plan social posts ahead instead of reacting after. Forecast reads your Buffer queue and predicts how each post will do over 7 days, where it fits what's trending in each of your countries, and what would lift it, before it goes out. Read-only."
     />
     <link rel="canonical" href="{{SITE_URL}}/" />
     <meta property="og:title" content="Forecast: 7-day reach forecasts that integrate with Buffer" />
@@ -17,21 +17,9 @@
     <meta property="og:image" content="{{SITE_URL}}/mark.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
-    <script>
-      // Follow the device's light or dark setting, before first paint.
-      (() => {
-        const m = matchMedia("(prefers-color-scheme: dark)");
-        const set = () => {
-          document.documentElement.dataset.theme = m.matches ? "dark" : "light";
-          document.documentElement.style.colorScheme = m.matches ? "dark" : "light";
-        };
-        set();
-        m.addEventListener("change", set);
-      })();
-    </script>
+    <meta name="theme-color" content="#ffffff" />
     <link rel="stylesheet" href="/src/site.css" />
+    <script type="module" src="/src/landing.ts"></script>
   </head>
   <body class="bg-paper font-sans text-ink antialiased">
     <a
@@ -43,15 +31,12 @@
     <header class="sticky top-0 z-40 border-line border-b bg-paper/90 backdrop-blur">
       <div class="mx-auto flex h-16 max-w-[1120px] items-center gap-6 px-4 sm:px-6">
         <a href="/" aria-label="Forecast home" class="flex-none">
-          <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[28px] w-auto dark:hidden" />
-          <img src="/logo-dark.png" alt="forecast" width="136" height="34" class="hidden h-[28px] w-auto dark:block" />
+          <img src="/logo-light.png" alt="forecast" width="136" height="34" class="h-[28px] w-auto" />
         </a>
         <nav aria-label="Site" class="ml-auto flex items-center gap-1 text-[15px]">
-          <a class="hidden rounded-full px-3 py-2 font-medium text-ink-2 hover:text-primary md:inline-block" href="#examples">Examples</a>
-          <a class="hidden rounded-full px-3 py-2 font-medium text-ink-2 hover:text-primary md:inline-block" href="#how">How it works</a>
-          <a class="hidden rounded-full px-3 py-2 font-medium text-ink-2 hover:text-primary md:inline-block" href="/privacy">Privacy</a>
+          <a class="rounded-full px-3 py-2 font-medium text-ink-2 hover:text-primary" href="/sources/">Data sources</a>
           <a
-            class="ml-2 inline-flex h-10 items-center rounded-full bg-primary px-5 font-semibold text-on-primary text-sm hover:bg-primary-hover"
+            class="ml-1 inline-flex h-10 items-center rounded-full bg-primary px-5 font-semibold text-on-primary text-sm hover:bg-primary-hover"
             href="{{APP_URL}}/login"
             >Sign in</a
           >
@@ -60,24 +45,27 @@
     </header>
 
     <main id="main">
-      <!-- Opening: the promise, centred, then the thing itself -->
-      <section class="px-4 pt-14 pb-16 sm:px-6 sm:pt-20 sm:pb-24" aria-labelledby="hero-title">
-        <div class="mx-auto flex max-w-[940px] flex-col items-center text-center">
+      <!-- Opening: the promise, typed; then the thing itself -->
+      <section class="px-4 pt-14 pb-16 sm:px-6 sm:pt-20 sm:pb-20" aria-labelledby="hero-title">
+        <div class="mx-auto flex max-w-[960px] flex-col items-center text-center">
           <h1
             id="hero-title"
-            class="font-bold font-display text-[clamp(2.4rem,7vw,4.4rem)] text-pitch leading-[1.08] tracking-[-0.03em]"
+            class="font-bold font-display text-[clamp(2.3rem,6.6vw,4.3rem)] text-pitch leading-[1.08] tracking-[-0.03em]"
           >
-            <span class="block">Know how a post will do</span>
-            <span class="hero-mark mt-[0.12em] inline-block">before it goes out.</span>
+            <span class="sr-only">Know how a post will do before it goes out.</span>
+            <span aria-hidden="true" class="block">Know how a post will do</span>
+            <span aria-hidden="true" class="hero-mark mt-[0.12em] inline-block"
+              ><span data-typed>before it goes out.</span><span class="caret"></span
+            ></span>
           </h1>
-          <p class="mt-6 max-w-[46ch] text-[clamp(1rem,2.2vw,1.15rem)] text-ink-2 leading-relaxed">
-            Forecast reads the posts in your Buffer queue and gives each one a 7-day reach forecast, checked against
-            what people are searching for in every country you post to.
+          <p class="mt-6 max-w-[50ch] text-[clamp(1rem,2.2vw,1.15rem)] text-ink-2 leading-relaxed">
+            Stop finding out a week later. Forecast reads your Buffer queue and predicts how each post will do, where it fits
+            the conversation in every country you post to, and what would lift it, so you can fix a weak post before it
+            goes out instead of explaining it after.
           </p>
 
-          <!-- The example: a post as the app shows it, re-read for each country -->
+          <!-- The example: a post as the app shows it, read for each country -->
           <figure class="m-0 mt-10 w-full max-w-[600px] text-left" aria-labelledby="example-caption">
-
             <fieldset class="mb-4 flex flex-wrap items-center justify-center gap-2 border-0 p-0">
               <legend class="float-left mr-1 text-ink-3 text-sm">Read it for</legend>
               <button type="button" class="chip" data-country="GB" aria-pressed="true">United Kingdom</button>
@@ -96,7 +84,6 @@
               <p class="mt-3 text-[15px] leading-relaxed">
                 Autumn knitwear drops Friday, made in Leeds. Which colour are you after? #autumn #knitwear
               </p>
-
               <div class="mt-4 rounded-tile bg-fill p-4" aria-live="polite">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <p class="flex items-baseline font-display text-pitch leading-none tabular-nums">
@@ -119,9 +106,7 @@
                     <dd class="mt-0.5 font-semibold text-pitch" data-field="time">Friday 10:00, a busy hour</dd>
                   </div>
                 </dl>
-                <p class="mt-3 border-line border-t pt-3 text-ink-2 text-sm" data-field="tip">
-                  Strong match for this country. Keep the time.
-                </p>
+                <p class="mt-3 border-line-strong border-t pt-3 text-ink-2 text-sm" data-field="tip">Strong match here. Keep the time.</p>
               </div>
             </div>
             <figcaption id="example-caption" class="mt-3 text-center text-ink-3 text-xs">
@@ -135,104 +120,223 @@
               href="{{APP_URL}}/login"
               >Sign in with Buffer</a
             >
-            <p class="text-ink-3 text-sm">Read-only. Forecast can't post, edit or delete anything in Buffer.</p>
+            <p class="text-ink-3 text-sm">Read-only: Forecast can't post, edit or delete anything in Buffer.</p>
           </div>
         </div>
       </section>
 
-      <!-- What it watches -->
-      <section aria-labelledby="sources-title" class="border-line border-y">
-        <div class="mx-auto flex max-w-[1120px] flex-col items-center gap-4 px-4 py-6 sm:flex-row sm:gap-10 sm:px-6">
-          <h2 id="sources-title" class="flex-none text-ink-3 text-sm">Checks each post against</h2>
-          <ul class="flex flex-wrap items-center justify-center gap-x-7 gap-y-2 font-display font-semibold text-[17px] text-ink-2 sm:flex-1 sm:justify-between">
-            <li>Google Trends</li>
-            <li>X trends</li>
-            <li>Google News</li>
-            <li>Wikipedia</li>
-            <li>YouTube</li>
-            <li>Mastodon</li>
-            <li>Public holidays</li>
+      <!-- What it reads -->
+      <section aria-labelledby="sources-title" class="border-line border-y bg-canvas">
+        <div class="mx-auto flex max-w-[1120px] flex-col items-center gap-5 px-4 py-7 sm:px-6 lg:flex-row lg:gap-10">
+          <div class="flex-none text-center lg:text-left">
+            <h2 id="sources-title" class="font-semibold text-pitch text-sm">Checks each post against</h2>
+            <a class="text-primary text-sm underline-offset-4 hover:underline" href="/sources/">See every source and what it reads</a>
+          </div>
+          <ul class="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 lg:flex-1 lg:justify-between" data-logos>
+            <li class="logo-item"><span class="brand" style="--icon: url(/brands/google.svg); --c: #4285f4"></span>Google Trends</li>
+            <li class="logo-item"><span class="brand" style="--icon: url(/brands/x.svg); --c: #000"></span>X</li>
+            <li class="logo-item"><span class="brand" style="--icon: url(/brands/googlenews.svg); --c: #174ea6"></span>Google News</li>
+            <li class="logo-item"><span class="brand" style="--icon: url(/brands/wikipedia.svg); --c: #000"></span>Wikipedia</li>
+            <li class="logo-item"><span class="brand" style="--icon: url(/brands/youtube.svg); --c: #ff0000"></span>YouTube</li>
+            <li class="logo-item"><span class="brand" style="--icon: url(/brands/mastodon.svg); --c: #6364ff"></span>Mastodon</li>
           </ul>
         </div>
       </section>
 
-      <!-- Example forecasts, as a queue reads in the app -->
-      <section id="examples" class="px-4 py-16 sm:px-6 sm:py-20" aria-labelledby="examples-title">
-        <div class="mx-auto max-w-[940px]">
-          <div class="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 id="examples-title" class="font-bold font-display text-[clamp(1.6rem,3.5vw,2.1rem)] text-pitch tracking-tight">
-                A week of posts, forecast
-              </h2>
-              <p class="mt-1 text-ink-3 text-sm">An example queue. Sent posts show how they did against their forecast.</p>
-            </div>
-          </div>
+      <!-- The problem, plainly -->
+      <section class="px-4 py-20 sm:px-6 sm:py-28">
+        <p class="mx-auto max-w-[30ch] text-balance text-center font-display font-semibold text-[clamp(1.5rem,3.6vw,2.4rem)] text-pitch leading-[1.25] tracking-tight">
+          Analytics tell you what went wrong last week. By then the trend has moved, the slot has passed and the moment is
+          gone. <span class="text-ink-3">Forecast tells you what's likely this week, while you can still act on it.</span>
+        </p>
+      </section>
 
-          <table class="queue mt-6 w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th scope="col">Post</th>
-                <th scope="col">Channel</th>
-                <th scope="col" class="num">Forecast, 7 days</th>
-                <th scope="col" class="num">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td data-label="Post">
-                  <span class="block font-semibold text-pitch">Autumn knitwear drops Friday</span>
-                  <span class="text-ink-3 text-xs">Scheduled, Fri 10:00</span>
-                </td>
-                <td data-label="Channel">Instagram</td>
-                <td data-label="Forecast, 7 days" class="num"><b>3.2K</b> <span class="text-ink-3">/ 6.4K</span></td>
-                <td data-label="Result" class="num"><span class="text-ink-3">Not out yet</span></td>
-              </tr>
-              <tr>
-                <td data-label="Post">
-                  <span class="block font-semibold text-pitch">Five ways to wear a cardigan</span>
-                  <span class="text-ink-3 text-xs">Draft</span>
-                </td>
-                <td data-label="Channel">TikTok</td>
-                <td data-label="Forecast, 7 days" class="num"><b>5.1K</b> <span class="text-ink-3">/ 12K</span></td>
-                <td data-label="Result" class="num"><span class="text-ink-3">Not out yet</span></td>
-              </tr>
-              <tr>
-                <td data-label="Post">
-                  <span class="block font-semibold text-pitch">Behind the scenes at the dye works</span>
-                  <span class="text-ink-3 text-xs">Sent, Tue 18:30</span>
-                </td>
-                <td data-label="Channel">Instagram</td>
-                <td data-label="Forecast, 7 days" class="num"><b>2.4K</b> <span class="text-ink-3">/ 4.8K</span></td>
-                <td data-label="Result" class="num"><span class="pill pill-in">2.9K, in range</span></td>
-              </tr>
-              <tr>
-                <td data-label="Post">
-                  <span class="block font-semibold text-pitch">Meet the knitters: Ama</span>
-                  <span class="text-ink-3 text-xs">Scheduled, Thu 08:00</span>
-                </td>
-                <td data-label="Channel">LinkedIn</td>
-                <td data-label="Forecast, 7 days" class="num"><b>1.1K</b> <span class="text-ink-3">/ 2.0K</span></td>
-                <td data-label="Result" class="num"><span class="text-ink-3">Not out yet</span></td>
-              </tr>
-              <tr>
-                <td data-label="Post">
-                  <span class="block font-semibold text-pitch">Winter opening hours</span>
-                  <span class="text-ink-3 text-xs">Sent, Mon 12:00</span>
-                </td>
-                <td data-label="Channel">Facebook</td>
-                <td data-label="Forecast, 7 days" class="num"><b>900</b> <span class="text-ink-3">/ 1.7K</span></td>
-                <td data-label="Result" class="num"><span class="pill pill-low">640, below</span></td>
-              </tr>
-            </tbody>
-          </table>
+      <!-- Features, told on scroll: a question, then the chart that answers it -->
+      <section class="px-4 pb-20 sm:px-6" aria-labelledby="questions-title">
+        <div class="mx-auto max-w-[1120px]">
+          <h2 id="questions-title" class="max-w-[22ch] font-bold font-display text-[clamp(1.7rem,3.8vw,2.4rem)] text-pitch tracking-tight">
+            Act before you publish, not after the numbers come in
+          </h2>
+
+          <div class="fgrid mt-10">
+            <article class="fcard" data-theme-tint="violet" data-fcard>
+              <p class="fcard-label">Forecast</p>
+              <h3 class="fcard-title">See which posts will land</h3>
+              <div class="fcard-art" data-chart>
+                <svg class="chart" viewBox="0 0 480 300" role="img" aria-label="Forecast for 7 days: most likely 3.2K, up to 6.4K impressions">
+                  <g class="grid-lines"><line x1="40" y1="260" x2="450" y2="260" /><line x1="40" y1="180" x2="450" y2="180" /><line x1="40" y1="100" x2="450" y2="100" /></g>
+                  <path data-fade fill="#7c4ddf" fill-opacity="0.16" d="M40,215 L107,130 L173,85 L240,62 L307,52 L373,47 L440,44 L440,152 L373,154 L307,158 L240,165 L173,180 L107,205 L40,245 Z" />
+                  <path data-draw fill="none" stroke="#7c4ddf" stroke-width="3" stroke-linecap="round" d="M40,230 L107,170 L173,135 L240,115 L307,104 L373,98 L440,95" />
+                  <circle data-pop cx="440" cy="95" r="6" fill="#7c4ddf" />
+                  <g data-pop><text x="440" y="34" text-anchor="end" class="lbl-strong">Up to 6.4K</text><text x="430" y="124" text-anchor="end" class="lbl-strong">Most likely 3.2K</text></g>
+                  <g class="axis"><text x="40" y="285">Day 0</text><text x="240" y="285" text-anchor="middle">Day 3</text><text x="440" y="285" text-anchor="end">Day 6</text></g>
+                </svg>
+              </div>
+              <p class="fcard-text">Every draft and scheduled post gets a 7-day reach forecast: the most likely figure and the most it's likely to get, learned from how your own channel's posts have done. Put your best slots and any boost budget behind the posts that will carry them, and rework the ones that won't.</p>
+            </article>
+            <article class="fcard" data-theme-tint="mint" data-fcard>
+              <p class="fcard-label">Trends</p>
+              <h3 class="fcard-title">Catch the trend while it's rising</h3>
+              <div class="fcard-art" data-chart>
+                <svg class="chart" viewBox="0 0 480 300" role="img" aria-label="Trend fit by country: United Kingdom 60%, United States 48%, Germany 41%, Nigeria 22%">
+                  <text x="20" y="34" class="lbl-strong">Trend fit with “autumn knitwear”</text>
+                  <g class="axis-l"><text x="20" y="92">United Kingdom</text><text x="20" y="146">United States</text><text x="20" y="200">Germany</text><text x="20" y="254">Nigeria</text></g>
+                  <rect class="track-bar" x="150" y="76" width="280" height="22" rx="11" /><rect class="track-bar" x="150" y="130" width="280" height="22" rx="11" />
+                  <rect class="track-bar" x="150" y="184" width="280" height="22" rx="11" /><rect class="track-bar" x="150" y="238" width="280" height="22" rx="11" />
+                  <rect data-grow x="150" y="76" width="168" height="22" rx="11" fill="#2dd4bf" />
+                  <rect data-grow x="150" y="130" width="134" height="22" rx="11" fill="#7c4ddf" fill-opacity="0.75" />
+                  <rect data-grow x="150" y="184" width="115" height="22" rx="11" fill="#7c4ddf" fill-opacity="0.55" />
+                  <rect data-grow x="150" y="238" width="62" height="22" rx="11" fill="#7c4ddf" fill-opacity="0.35" />
+                  <g data-pop class="lbl-strong"><text x="326" y="92">60%</text><text x="292" y="146">48%</text><text x="273" y="200">41%</text><text x="220" y="254">22%</text></g>
+                </svg>
+              </div>
+              <p class="fcard-text">Forecast matches each post to live searches, trends and headlines in every country you post to, so you can lean into a wave before it peaks, or rethink a post that will land flat. Connect Instagram or YouTube and it weighs each country by where your followers really are.</p>
+            </article>
+            <article class="fcard" data-theme-tint="butter" data-fcard>
+              <p class="fcard-label">Timing</p>
+              <h3 class="fcard-title">Pick the slot before it passes</h3>
+              <div class="fcard-art" data-chart>
+                <svg class="chart" viewBox="0 0 480 300" role="img" aria-label="Expected reach by posting hour; best at 13:00 London time">
+                  <text x="20" y="34" class="lbl-strong">Reach by posting hour, London time</text>
+                  <g fill="#cfd8d5">
+                    <rect data-rise x="30" y="230" width="22" height="30" rx="4" /><rect data-rise x="65" y="238" width="22" height="22" rx="4" />
+                    <rect data-rise x="100" y="214" width="22" height="46" rx="4" /><rect data-rise x="135" y="170" width="22" height="90" rx="4" />
+                    <rect data-rise x="170" y="140" width="22" height="120" rx="4" /><rect data-rise x="205" y="120" width="22" height="140" rx="4" />
+                    <rect data-rise x="240" y="80" width="22" height="180" rx="4" fill="#7c4ddf" />
+                    <rect data-rise x="275" y="104" width="22" height="156" rx="4" /><rect data-rise x="310" y="128" width="22" height="132" rx="4" />
+                    <rect data-rise x="345" y="150" width="22" height="110" rx="4" /><rect data-rise x="380" y="186" width="22" height="74" rx="4" />
+                    <rect data-rise x="415" y="216" width="22" height="44" rx="4" />
+                  </g>
+                  <g data-pop><rect x="198" y="46" width="108" height="24" rx="12" fill="#ece6fe" /><text x="252" y="63" text-anchor="middle" class="lbl-violet">Best: 13:00</text></g>
+                  <g class="axis"><text x="41" y="285" text-anchor="middle">00</text><text x="146" y="285" text-anchor="middle">06</text><text x="251" y="285" text-anchor="middle">12</text><text x="356" y="285" text-anchor="middle">18</text><text x="426" y="285" text-anchor="middle">22</text></g>
+                </svg>
+              </div>
+              <p class="fcard-text">The best slots in each country's local time, from when your own audience actually responds. Move a post before it goes out at 5am in New York, not after.</p>
+            </article>
+            <article class="fcard" data-theme-tint="sky" data-fcard>
+              <p class="fcard-label">Captions</p>
+              <h3 class="fcard-title">Fix the caption before it flops</h3>
+              <div class="fcard-art" data-chart>
+                <svg class="chart" viewBox="0 0 480 300" role="img" aria-label="Caption variants forecast: your caption 3.2K, question first 3.9K, local hashtag 3.6K">
+                  <text x="20" y="34" class="lbl-strong">Most likely impressions in 7 days</text>
+                  <g class="axis-l"><text x="20" y="84">Your caption</text><text x="20" y="160">Question first</text><text x="20" y="236">With a local hashtag</text></g>
+                  <rect data-grow x="20" y="96" width="300" height="26" rx="8" fill="#cfd8d5" />
+                  <rect data-grow x="20" y="172" width="366" height="26" rx="8" fill="#2dd4bf" />
+                  <rect data-grow x="20" y="248" width="338" height="26" rx="8" fill="#7c4ddf" fill-opacity="0.55" />
+                  <g data-pop class="lbl-strong"><text x="330" y="115">3.2K</text><text x="396" y="191">3.9K</text><text x="368" y="267">3.6K</text></g>
+                </svg>
+              </div>
+              <p class="fcard-text">Caption rewrites, each with its own forecast next to yours. Choose the strongest before publishing and copy it into Buffer, with the numbers to back the choice.</p>
+            </article>
+            <article class="fcard" data-theme-tint="rose" data-fcard>
+              <p class="fcard-label">Pre-publish check</p>
+              <h3 class="fcard-title">Hold a post before the moment turns</h3>
+              <div class="fcard-art" data-chart>
+                <svg class="chart" viewBox="0 0 480 300" role="img" aria-label="News about a breaking story spikes an hour before the post goes out, and Forecast flags it">
+                  <text x="20" y="34" class="lbl-strong">News volume in the United Kingdom, last 6 hours</text>
+                  <g class="grid-lines"><line x1="20" y1="230" x2="460" y2="230" /></g>
+                  <path data-draw fill="none" stroke="#b42318" stroke-width="3" stroke-linecap="round" d="M20,222 L80,220 L140,223 L200,218 L250,214 L290,190 L320,140 L350,120 L380,126 L410,130" />
+                  <line x1="440" y1="60" x2="440" y2="230" stroke="#0f172a" stroke-dasharray="4 5" />
+                  <text x="440" y="254" text-anchor="end" class="axis-t">Goes out</text>
+                  <g data-pop>
+                    <rect x="40" y="58" width="236" height="52" rx="12" fill="#fff" stroke="#f1b8b1" />
+                    <text x="56" y="80" class="lbl-danger">Sensitive moment</text>
+                    <text x="56" y="98" class="axis-t">Forecast down 30%. Hold the post?</text>
+                  </g>
+                </svg>
+              </div>
+              <p class="fcard-text">Shortly before a scheduled post publishes, Forecast checks it again against breaking news and public holidays. If the moment turns sensitive or the forecast drops, you're alerted in the app or by email, with time to hold it or change it.</p>
+            </article>
+            <article class="fcard" data-theme-tint="teal" data-fcard>
+              <p class="fcard-label">Results</p>
+              <h3 class="fcard-title">Plan next week on better numbers</h3>
+              <div class="fcard-art" data-chart>
+                <svg class="chart" viewBox="0 0 480 300" role="img" aria-label="Actual impressions tracked inside the forecast range over 7 days">
+                  <g class="grid-lines"><line x1="40" y1="260" x2="450" y2="260" /><line x1="40" y1="180" x2="450" y2="180" /><line x1="40" y1="100" x2="450" y2="100" /></g>
+                  <path data-fade fill="#7c4ddf" fill-opacity="0.14" d="M40,215 L107,130 L173,85 L240,62 L307,52 L373,47 L440,44 L440,152 L373,154 L307,158 L240,165 L173,180 L107,205 L40,245 Z" />
+                  <path data-draw fill="none" stroke="#0d9488" stroke-width="3" stroke-linecap="round" d="M40,226 L107,158 L173,118 L240,96 L307,86 L373,81 L440,79" />
+                  <g fill="#0d9488">
+                    <circle data-pop cx="40" cy="226" r="5" /><circle data-pop cx="107" cy="158" r="5" /><circle data-pop cx="173" cy="118" r="5" />
+                    <circle data-pop cx="240" cy="96" r="5" /><circle data-pop cx="307" cy="86" r="5" /><circle data-pop cx="373" cy="81" r="5" /><circle data-pop cx="440" cy="79" r="5" />
+                  </g>
+                  <g data-pop><rect x="300" y="12" width="150" height="26" rx="13" fill="#fff" stroke="#a6dcbf" /><text x="375" y="30" text-anchor="middle" class="lbl-success">3.6K, in range</text></g>
+                  <g class="axis"><text x="40" y="285">Day 0</text><text x="240" y="285" text-anchor="middle">Day 3</text><text x="440" y="285" text-anchor="end">Day 6</text></g>
+                </svg>
+              </div>
+              <p class="fcard-text">When results come in, each post shows how it did against its forecast, and forecasts sharpen as your history grows. Export the lot as CSV or PDF and plan the next week from what's ahead, not only what's behind.</p>
+            </article>
+          </div>
         </div>
       </section>
 
-      <!-- How it works: a real sequence, so numbered -->
-      <section id="how" class="bg-canvas px-4 py-16 sm:px-6 sm:py-20" aria-labelledby="how-title">
-        <div class="mx-auto max-w-[940px]">
+      <!-- Every channel in the queue: previews slide past and get their forecast -->
+      <section class="channels" data-channels aria-labelledby="channels-title">
+        <div class="channels-inner">
+          <div class="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
+            <h2 id="channels-title" class="max-w-[24ch] font-bold font-display text-[clamp(1.7rem,3.8vw,2.4rem)] text-pitch tracking-tight">
+              Every network you schedule to with Buffer
+            </h2>
+            <p class="mt-3 max-w-[56ch] text-ink-2 leading-relaxed">
+              Whatever your queue holds, each post gets its own forecast, counted the way its network counts reach. See the
+              whole week ahead across every channel in one view, instead of checking a dashboard for each after the fact.
+            </p>
+          </div>
+
+          <ul class="track" data-track>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/instagram.svg); --c: #ff0069"></span><b>studio.leeds</b><span>Instagram</span></div>
+              <div class="art art-knit aspect-square"></div>
+              <p class="card-text">Autumn knitwear drops Friday, made in Leeds. Which colour are you after?</p>
+              <p class="badge" data-badge>Forecast <b data-count="3200">3.2K</b> in 7 days</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/tiktok.svg); --c: #000"></span><b>@studioleeds</b><span>TikTok</span></div>
+              <div class="art art-mint aspect-[4/5]"><span class="play"></span></div>
+              <p class="card-text">Five ways to wear one cardigan, in 30 seconds.</p>
+              <p class="badge" data-badge>Forecast <b data-count="5100">5.1K</b> views</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/x.svg); --c: #000"></span><b>@studioleeds</b><span>X</span></div>
+              <p class="card-text card-text-lg">Restock: the oatmeal crewneck is back, in every size. It went in four days last time.</p>
+              <p class="badge" data-badge>Forecast <b data-count="2300">2.3K</b> impressions</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/youtube.svg); --c: #ff0000"></span><b>Studio Leeds</b><span>YouTube</span></div>
+              <div class="art art-butter aspect-video"><span class="play"></span></div>
+              <p class="card-text">How a jumper is made, start to finish</p>
+              <p class="badge" data-badge>Forecast <b data-count="7800">7.8K</b> views</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/facebook.svg); --c: #0866ff"></span><b>Studio Leeds</b><span>Facebook</span></div>
+              <p class="card-text card-text-lg">Winter opening hours start 1 December. The shop's open late on Thursdays until Christmas.</p>
+              <p class="badge" data-badge>Forecast <b data-count="900">900</b> reach</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/pinterest.svg); --c: #bd081c"></span><b>Studio Leeds</b><span>Pinterest</span></div>
+              <div class="art art-violet aspect-[4/5]"></div>
+              <p class="card-text">Autumn layering, three ways</p>
+              <p class="badge" data-badge>Forecast <b data-count="4200">4.2K</b> impressions</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/threads.svg); --c: #000"></span><b>studio.leeds</b><span>Threads</span></div>
+              <p class="card-text card-text-lg">Which colour sells out first: rust, moss or oatmeal? Wrong answers welcome.</p>
+              <p class="badge" data-badge>Forecast <b data-count="1400">1.4K</b> views</p>
+            </li>
+            <li class="card" data-card>
+              <div class="card-head"><span class="brand sm" style="--icon: url(/brands/bluesky.svg); --c: #1185fe"></span><b>@studioleeds</b><span>Bluesky</span></div>
+              <p class="card-text card-text-lg">Every batch is dyed by hand, so no two runs match. Here's this week's.</p>
+              <p class="badge" data-badge>Forecast <b data-count="650">650</b> views</p>
+            </li>
+          </ul>
+          <p class="mx-auto w-full max-w-[1120px] px-4 text-ink-3 text-xs sm:px-6">Example posts with illustrative forecasts.</p>
+        </div>
+      </section>
+
+      <!-- Getting started: a real sequence, so numbered -->
+      <section class="bg-canvas px-4 py-16 sm:px-6 sm:py-20" aria-labelledby="how-title">
+        <div class="mx-auto max-w-[1120px]">
           <h2 id="how-title" class="max-w-[22ch] font-bold font-display text-[clamp(1.6rem,3.5vw,2.1rem)] text-pitch tracking-tight">
-            From your Buffer queue to a forecast in a few minutes
+            From reacting to planning in a few minutes
           </h2>
           <ol class="mt-10 grid gap-8 md:grid-cols-3">
             <li class="border-line-strong border-t pt-5">
@@ -246,69 +350,23 @@
               <span class="font-bold font-display text-primary">2</span>
               <h3 class="mt-1 font-bold text-lg text-pitch">Pick your countries</h3>
               <p class="mt-2 text-ink-2 leading-relaxed">
-                Choose up to five countries your audience is in. Forecast watches what's trending in each.
+                Choose up to five countries your audience is in. Forecast starts watching what's trending in each.
               </p>
             </li>
             <li class="border-line-strong border-t pt-5">
               <span class="font-bold font-display text-primary">3</span>
-              <h3 class="mt-1 font-bold text-lg text-pitch">Read every post's forecast</h3>
+              <h3 class="mt-1 font-bold text-lg text-pitch">Plan ahead with the numbers</h3>
               <p class="mt-2 text-ink-2 leading-relaxed">
-                Drafts, scheduled and sent posts appear with their forecast. New and edited posts update on their own.
+                Drafts and scheduled posts appear with their forecast, and update on their own as you edit in Buffer. Plan the
+                week with the numbers in front of you.
               </p>
             </li>
           </ol>
         </div>
       </section>
 
-      <!-- What you get -->
-      <section class="px-4 py-16 sm:px-6 sm:py-20" aria-labelledby="get-title">
-        <div class="mx-auto max-w-[940px]">
-          <h2 id="get-title" class="max-w-[24ch] font-bold font-display text-[clamp(1.6rem,3.5vw,2.1rem)] text-pitch tracking-tight">
-            What Forecast tells you about a post
-          </h2>
-          <dl class="mt-10 grid gap-x-10 gap-y-9 md:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <dt class="font-bold text-pitch">A 7-day forecast with its range</dt>
-              <dd class="mt-2 text-ink-2 leading-relaxed">
-                The most likely reach and the most it's likely to get, learned from how your channel's posts have actually done.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-bold text-pitch">How it fits each country</dt>
-              <dd class="mt-2 text-ink-2 leading-relaxed">
-                Live trends, searches for the post's topic, local posting time, public holidays and what's in the news.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-bold text-pitch">Where your audience is</dt>
-              <dd class="mt-2 text-ink-2 leading-relaxed">
-                Connect Instagram or YouTube to see your own followers and viewers by country, age and gender. Optional.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-bold text-pitch">What would help most</dt>
-              <dd class="mt-2 text-ink-2 leading-relaxed">
-                A better time to post, or caption rewrites forecast against the one you have, to copy into Buffer.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-bold text-pitch">A check before it goes out</dt>
-              <dd class="mt-2 text-ink-2 leading-relaxed">
-                Shortly before a scheduled post publishes, Forecast checks it again and flags a sensitive moment or a drop.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-bold text-pitch">Forecast against results</dt>
-              <dd class="mt-2 text-ink-2 leading-relaxed">
-                Once a post is out, see how it did against its forecast, and export the lot as CSV or PDF.
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
       <!-- Trust, and the last ask -->
-      <section class="px-4 pb-20 sm:px-6" aria-labelledby="trust-title">
+      <section class="px-4 py-20 sm:px-6" aria-labelledby="trust-title">
         <div class="mx-auto flex max-w-[940px] flex-col items-center rounded-card bg-highlight px-6 py-12 text-center sm:px-12">
           <h2 id="trust-title" class="font-bold font-display text-[clamp(1.5rem,3vw,2rem)] text-pitch tracking-tight">
             Read-only, by design
@@ -335,16 +393,16 @@
       <div class="mx-auto max-w-[1120px] px-4 pt-14 pb-10 sm:px-6">
         <div class="grid gap-10 sm:grid-cols-[1.4fr_1fr_1fr]">
           <div>
-            <p class="font-bold font-display text-xl text-white">forecast</p>
-            <p class="mt-3 max-w-[34ch] text-sm text-white/70 leading-relaxed">
-              Reach forecasts for the posts in your Buffer queue, checked against what's trending where your audience is.
+            <a href="/" aria-label="Forecast home"><img src="/logo-dark.png" alt="forecast" width="136" height="34" class="h-[28px] w-auto" /></a>
+            <p class="mt-4 max-w-[34ch] text-sm text-white/70 leading-relaxed">
+              Predict how the posts in your Buffer queue will do, before they go out, against what's trending where your
+              audience is.
             </p>
           </div>
           <nav aria-label="Product">
             <p class="text-sm text-white/45">Product</p>
             <ul class="mt-3 space-y-2.5 text-sm">
-              <li><a class="text-white/75 hover:text-white" href="#examples">Examples</a></li>
-              <li><a class="text-white/75 hover:text-white" href="#how">How it works</a></li>
+              <li><a class="text-white/75 hover:text-white" href="/sources/">Data sources</a></li>
               <li><a class="text-white/75 hover:text-white" href="{{APP_URL}}/login">Sign in</a></li>
             </ul>
           </nav>
@@ -360,38 +418,11 @@
         <div class="mt-12 border-white/10 border-t pt-6 text-white/45 text-xs leading-relaxed">
           <p>© {{YEAR}} {{OPERATOR}}</p>
           <p class="mt-2 max-w-[90ch]">
-            Forecast is an independent product. It isn't made, endorsed or sponsored by Buffer, Meta, Google or X.
-            Buffer, Instagram, YouTube and X are trademarks of their owners.
+            Forecast is an independent product. It isn't made, endorsed or sponsored by Buffer, Meta, Google, X or any other
+            service named here. All names and logos are trademarks of their owners, shown only to identify their services.
           </p>
         </div>
       </div>
     </footer>
-
-    <script>
-      // The hero example: the same post, read for another country. Illustrative numbers.
-      (() => {
-        const EXAMPLES = {
-          GB: { likely: "3.2K", upto: "6.4K", band: [18, 82], dot: 50, fit: "60% with “autumn knitwear”", time: "Friday 10:00, a busy hour", tip: "Strong match for this country. Keep the time." },
-          NG: { likely: "2.1K", upto: "4.0K", band: [12, 64], dot: 34, fit: "22%, no matching trend", time: "Friday 11:00, daytime there", tip: "18% of your followers are here. A local hashtag would help most." },
-          US: { likely: "1.4K", upto: "3.1K", band: [8, 52], dot: 24, fit: "48% with “fall sweaters”", time: "Friday 05:00 in New York", tip: "Most followers here are asleep. 13:00 London time reaches them at 8:00." },
-          DE: { likely: "1.9K", upto: "3.6K", band: [10, 58], dot: 30, fit: "41% with “Herbstmode”", time: "Friday 11:00, a busy hour", tip: "Fair match. A German caption variant would reach further." },
-        };
-        const field = (name) => document.querySelector(`[data-field="${name}"]`);
-        const show = (code) => {
-          const e = EXAMPLES[code];
-          for (const k of ["likely", "upto", "fit", "time", "tip"]) field(k).textContent = e[k];
-          field("band").style.left = `${e.band[0]}%`;
-          field("band").style.width = `${e.band[1] - e.band[0]}%`;
-          field("dot").style.left = `${e.dot}%`;
-          for (const chip of document.querySelectorAll(".chip")) {
-            chip.setAttribute("aria-pressed", String(chip.dataset.country === code));
-          }
-        };
-        for (const chip of document.querySelectorAll(".chip")) {
-          chip.addEventListener("click", () => show(chip.dataset.country));
-        }
-        show("GB");
-      })();
-    </script>
   </body>
 </html>

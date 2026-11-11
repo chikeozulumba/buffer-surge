@@ -15,6 +15,7 @@ export function Dialog({
   children,
   footer,
   closeOnBackdrop = false,
+  wide = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -26,6 +27,8 @@ export function Dialog({
   footer?: ReactNode;
   /** Close on a click outside the dialog (for views with nothing to lose). */
   closeOnBackdrop?: boolean;
+  /** 720px wide instead of 520px, for multi-step forms. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -39,7 +42,10 @@ export function Dialog({
     // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click mirrors Escape, which onCancel handles.
     <dialog
       aria-labelledby={titleId}
-      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-dialog bg-paper p-0 text-ink shadow-[0_24px_64px_-12px_rgb(15_23_42/0.35)] backdrop:bg-pitch/40 open:animate-menu-in motion-reduce:open:animate-none"
+      className={cn(
+        "m-auto rounded-dialog bg-paper p-0 text-ink shadow-[0_24px_64px_-12px_rgb(15_23_42/0.35)] backdrop:bg-pitch/40 open:animate-menu-in motion-reduce:open:animate-none",
+        wide ? "w-[min(720px,calc(100vw-32px))]" : "w-[min(520px,calc(100vw-32px))]",
+      )}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

@@ -1,3 +1,4 @@
+import type { AlertView } from "@surge/shared/alerts";
 import type { CountryCode } from "@surge/shared/countries";
 import { type ForecastView, type PostForecastResponse, recommend } from "@surge/shared/forecasts";
 import type { PostDetail } from "@surge/shared/posts";
@@ -5,6 +6,8 @@ import type { RecheckSettings } from "@surge/shared/preferences";
 import { alert, badge, button, card, cardTitle, tab, tabs } from "@surge/ui";
 import { Link, useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { AlertPanel } from "@/components/alerts/AlertPanel";
+import { CreateAlertDialog } from "@/components/alerts/CreateAlertDialog";
 import { CaptionIdeas } from "@/components/CaptionIdeas";
 import { CountryAnalysis } from "@/components/CountryAnalysis";
 import { CountryFitGrid } from "@/components/CountryFit";
@@ -13,6 +16,7 @@ import { BestSlots, CountryMap, Drivers, SensitiveFlag } from "@/components/fore
 import { GrowthCards } from "@/components/GrowthCards";
 import { ChannelAvatar, StatusPill } from "@/components/posts";
 import { useTour } from "@/components/Tour";
+import { api } from "@/lib/api";
 import { fullTime, postTime, relativeTime, serviceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -169,13 +173,14 @@ function Timeline({ post }: { post: PostDetail }) {
   );
 }
 
-export const POST_TABS = ["overview", "insights", "recommendations", "history"] as const;
+export const POST_TABS = ["overview", "insights", "recommendations", "alerts", "history"] as const;
 export type PostTab = (typeof POST_TABS)[number];
 
 const TAB_NAMES: Record<PostTab, string> = {
   overview: "Overview",
   insights: "Insights",
   recommendations: "Recommendations",
+  alerts: "Alerts",
   history: "History",
 };
 
@@ -362,10 +367,29 @@ export function PostPage({
       : null;
   // Recommendations are for posts still to go out; a link to it otherwise shows the overview.
   const available = POST_TABS.filter(
-    (t) => t !== "recommendations" || (f && unsent && !post.deletedAt),
+    (t) =>
+      (t !== "recommendations" || (f && unsent && !post.deletedAt)) &&
+      (t !== "alerts" || unsent || !!post.alert),
   );
   const selected = available.includes(requested) ? requested : "overview";
   const idFor = (t: PostTab, part: "tab" | "panel") => `${baseId}-${part}-${t}`;
+  // Alerts: for posts with a time that hasn't passed (and any post that had one).
+  const canAlert = unsent && !post.deletedAt && !!post.dueAt && Date.parse(post.dueAt) > Date.now();
+  const [alertView, setAlertView] = useState<AlertView | null>(null);
+  const [alertLoaded, setAlertLoaded] = useState(false);
+  const [alertDialog, setAlertDialog] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void api
+      .postAlert(post.id)
+      .then((r) => live && setAlertView(r.alert))
+      .catch(() => {})
+      .finally(() => live && setAlertLoaded(true));
+    return () => {
+      live = false;
+    };
+  }, [post.id]);
+  const liveAlert = alertView && alertView.status !== "ended" ? alertView : null;
   return (
     <>
       <Link className="mb-3 inline-flex text-ink-2 text-sm" to="/posts">
@@ -393,6 +417,26 @@ export function PostPage({
             </p>
           </div>
           <StatusPill status={post.status} />
+          {alertLoaded &&
+            (liveAlert ? (
+              <button
+                className={button({ variant: "secondary", size: "sm" })}
+                onClick={() => onTabChange("alerts")}
+                type="button"
+              >
+                Alert{liveAlert.lastScore !== null ? ` · ${liveAlert.lastScore}` : ""}
+              </button>
+            ) : (
+              canAlert && (
+                <button
+                  className={button({ variant: "primary", size: "sm" })}
+                  onClick={() => setAlertDialog(true)}
+                  type="button"
+                >
+                  Create alert
+                </button>
+              )
+            ))}
           {post.externalLink && (
             <a
               className={button({ variant: "secondary", size: "sm" })}
@@ -436,6 +480,15 @@ export function PostPage({
             <InsightsPanel forecast={f} post={post} targetCountries={targetCountries} />
           )}
           {selected === "recommendations" && f && <RecommendationsPanel forecast={f} post={post} />}
+          {selected === "alerts" && (
+            <AlertPanel
+              alert={alertView}
+              canCreate={canAlert}
+              onChanged={setAlertView}
+              onCreate={() => setAlertDialog(true)}
+              onEdit={() => setAlertDialog(true)}
+            />
+          )}
           {selected === "history" && (
             <section className={cn(card(), "max-w-[720px]")}>
               <Timeline post={post} />
@@ -443,6 +496,18 @@ export function PostPage({
           )}
         </div>
       </div>
+      <CreateAlertDialog
+        existing={liveAlert}
+        onClose={() => setAlertDialog(false)}
+        onSaved={(a) => {
+          setAlertView(a);
+          setAlertDialog(false);
+          onTabChange("alerts");
+        }}
+        open={alertDialog}
+        postId={post.id}
+        targetCountries={[...targetCountries]}
+      />
     </>
   );
 }

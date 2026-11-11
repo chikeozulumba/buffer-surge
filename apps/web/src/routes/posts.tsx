@@ -26,6 +26,8 @@ export type PostsSearch = {
   channel?: string | undefined;
   /** The post whose summary is open in a modal. */
   post?: string | undefined;
+  /** Only posts with a live alert. */
+  alerts?: boolean | undefined;
 };
 
 export type PostsData = {
@@ -36,7 +38,11 @@ export type PostsData = {
 
 export async function loadPosts(search: Omit<PostsSearch, "post">): Promise<PostsData> {
   const [page, { channels }, sync] = await Promise.all([
-    api.posts({ status: search.status, channelId: search.channel }),
+    api.posts({
+      status: search.status,
+      channelId: search.channel,
+      alerts: search.alerts ? "1" : undefined,
+    }),
     api.channels(),
     api.syncStatus(),
   ]);
@@ -104,7 +110,12 @@ export function PostsPage({
     if (!cursor) return;
     setLoadingMore(true);
     try {
-      const next = await api.posts({ status: search.status, channelId: search.channel, cursor });
+      const next = await api.posts({
+        status: search.status,
+        channelId: search.channel,
+        alerts: search.alerts ? "1" : undefined,
+        cursor,
+      });
       setPosts((prev) => [...prev, ...next.posts]);
       setCursor(next.nextCursor);
     } catch {
@@ -215,6 +226,26 @@ export function PostsPage({
             </select>
           </label>
         )}
+        <button
+          aria-pressed={search.alerts === true}
+          className={cn(
+            "h-8 rounded-full px-3.5 font-semibold text-sm transition-colors",
+            search.alerts ? "bg-highlight text-pitch" : "bg-fill text-ink-2 hover:bg-fill-hover",
+          )}
+          onClick={() =>
+            void navigate({
+              to: "/posts",
+              search: (prev: PostsSearch) => ({
+                ...prev,
+                alerts: prev.alerts ? undefined : true,
+                post: undefined,
+              }),
+            })
+          }
+          type="button"
+        >
+          With alerts
+        </button>
         {sync.status !== "reauth_required" && <SyncButton lastSucceededAt={sync.lastSucceededAt} />}
       </div>
 

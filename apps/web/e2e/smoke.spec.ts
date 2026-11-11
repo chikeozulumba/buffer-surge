@@ -616,6 +616,56 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(page).toHaveTitle("Autumn knitwear drops Friday #autumn · forecast");
   await expect(page.getByRole("heading", { name: "Pre-publish check" })).toBeVisible();
 
+  // Alerts: create one on the scheduled post, keywords ranked by keyboard drag.
+  await page.goto(`/posts/${postId}`);
+  await page.getByRole("button", { name: "Create alert" }).click();
+  const alertDialog = page.getByRole("dialog", { name: "Create alert" });
+  const suggested = alertDialog.getByRole("region", { name: "Suggested keywords" });
+  await suggested
+    .getByRole("button", { name: /^autumn/ })
+    .first()
+    .click();
+  await suggested
+    .getByRole("button", { name: /^knitwear/ })
+    .first()
+    .click();
+  await alertDialog.getByLabel("Add a keyword").fill("cosy season");
+  await alertDialog.getByRole("button", { name: "Add", exact: true }).click();
+  const ranked = alertDialog.getByRole("list", { name: "Your keywords, most important first" });
+  await expect(ranked.getByRole("listitem")).toHaveCount(3);
+  // Move "cosy season" to the top with the keyboard (Space, ↑ ↑, Space).
+  await ranked.getByRole("button", { name: "Drag “cosy season” to reorder" }).focus();
+  for (const key of ["Space", "ArrowUp", "ArrowUp", "Space"]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(150); // dnd-kit measures between moves
+  }
+  await expect(ranked.getByRole("listitem").first()).toContainText("cosy season");
+  // And "knitwear" up one with its button.
+  await ranked.getByRole("button", { name: "Move “knitwear” up" }).click();
+  await expect(ranked.getByRole("listitem").nth(1)).toContainText("knitwear");
+  await shot(page, "alert-keywords");
+  await alertDialog.getByRole("button", { name: "Next" }).click();
+  await alertDialog.getByText("1 h", { exact: true }).click();
+  await alertDialog.getByRole("button", { name: "Next" }).click();
+  await alertDialog.getByLabel("Threshold", { exact: true }).fill("65");
+  await shot(page, "alert-triggers");
+  await alertDialog.getByRole("button", { name: "Create alert" }).click();
+  await expect(page.getByText("Alert created")).toBeVisible();
+  await expect(page).toHaveURL(/tab=alerts/);
+  const alertCard = page.getByRole("region", { name: "Alert" });
+  await expect(alertCard.getByText("Watching")).toBeVisible();
+  await expect(alertCard).toContainText("When the score reaches 65");
+  await expect(page.getByRole("region", { name: "Keywords" })).toContainText("cosy season");
+  await expect(page.getByRole("region", { name: "Activity" })).toContainText("Alert created");
+  // The card on Posts says so, and the filter finds it.
+  await page.goto("/posts");
+  const alertedCard = page.getByRole("listitem").filter({ hasText: "Autumn knitwear drops" });
+  await expect(alertedCard.getByText(/^Watching/)).toBeVisible();
+  await page.getByRole("button", { name: "With alerts" }).click();
+  await expect(page).toHaveURL(/alerts=true/);
+  await expect(page.getByRole("list", { name: "Posts" }).getByRole("listitem")).toHaveCount(1);
+  await shot(page, "posts-alerts");
+
   // Trends: grouped by source, with Compare.
   const at = new Date();
   const [xTrend] = await db

@@ -1,4 +1,13 @@
 import { accuracyResponse } from "@surge/shared/accuracy";
+import {
+  type AlertInput,
+  alertChecksResponse,
+  alertEventsResponse,
+  alertResponse,
+  alertSuggestionsResponse,
+  alertsResponse,
+  notificationsResponse,
+} from "@surge/shared/alerts";
 import { type AudiencePlatform, integrationsResponse } from "@surge/shared/audience";
 import { benchmarkResponse } from "@surge/shared/benchmarks";
 import {
@@ -203,6 +212,37 @@ export const api = {
     getJson(`/api/posts/${encodeURIComponent(id)}/forecast`, postForecastResponse),
   channels: () => getJson("/api/channels", channelsResponse),
   accuracy: () => getJson("/api/accuracy", accuracyResponse),
+  // ── Alerts ──
+  alertSuggestions: (postId: string) =>
+    getJson(`/api/posts/${encodeURIComponent(postId)}/alert-suggestions`, alertSuggestionsResponse),
+  postAlert: (postId: string) =>
+    getJson(`/api/posts/${encodeURIComponent(postId)}/alert`, alertResponse),
+  createAlert: (postId: string, body: AlertInput) =>
+    postJson(`/api/posts/${encodeURIComponent(postId)}/alert`, body, alertResponse),
+  async updateAlert(id: string, body: AlertInput) {
+    return putJson(`/api/alerts/${encodeURIComponent(id)}`, body, alertResponse);
+  },
+  pauseAlert: (id: string) =>
+    postJson(`/api/alerts/${encodeURIComponent(id)}/pause`, {}, alertResponse),
+  resumeAlert: (id: string) =>
+    postJson(`/api/alerts/${encodeURIComponent(id)}/resume`, {}, alertResponse),
+  async deleteAlert(id: string) {
+    const res = await fetch(`/api/alerts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) throw new ApiError(res.status, `DELETE /api/alerts/${id} → ${res.status}`);
+  },
+  alerts: () => getJson("/api/alerts", alertsResponse),
+  alertChecks: (id: string) =>
+    getJson(`/api/alerts/${encodeURIComponent(id)}/checks`, alertChecksResponse),
+  alertEvents: (id: string, kind = "all", cursor?: string) =>
+    getJson(
+      `/api/alerts/${encodeURIComponent(id)}/events?kind=${kind}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      alertEventsResponse,
+    ),
+  notifications: () => getJson("/api/notifications", notificationsResponse),
+  readNotifications: (ids?: string[]) => post("/api/notifications/read", ids ? { ids } : {}),
   syncStatus: () => getJson("/api/sync-status", syncStatusResponse),
   trends: (country: CountryCode) =>
     getJson(`/api/trends?country=${encodeURIComponent(country)}`, trendsResponse),

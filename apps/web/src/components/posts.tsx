@@ -3,6 +3,7 @@ import { pill, type Tone } from "@surge/ui";
 import { Link } from "@tanstack/react-router";
 import { compact, metricName, postTime, postWhen, serviceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { AlertPill } from "./alerts/AlertPill";
 import { MediaStack } from "./MediaStack";
 import { ServiceIcon } from "./ServiceIcon";
 
@@ -302,6 +303,7 @@ export function PostCard({
   const multi = group.length > 1;
   const when = postWhen(post);
   const sameStatus = group.every((p) => p.status === post.status);
+  const withAlert = group.find((p) => p.alert);
   return (
     <li className="group relative flex flex-col gap-3 rounded-card border border-line bg-paper p-4 transition-colors has-[a:hover]:bg-fill/60 has-[a:focus-visible]:shadow-[var(--shadow-focus)]">
       <div className="flex items-center gap-3">
@@ -314,6 +316,7 @@ export function PostCard({
             {when.label} {postTime(when.at)}
           </p>
         </div>
+        {withAlert?.alert && <AlertPill alert={withAlert.alert} />}
         <StatusPill status={sameStatus ? post.status : "mixed"} />
       </div>
       <Link

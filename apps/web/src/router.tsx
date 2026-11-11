@@ -235,9 +235,14 @@ const postsRoute = createRoute({
     status: postStatusGroup.optional().catch(undefined),
     channel: z.uuid().optional().catch(undefined),
     post: z.uuid().optional().catch(undefined),
+    alerts: z.boolean().optional().catch(undefined),
   }),
   // Selecting a post for the panel doesn't refetch the list.
-  loaderDeps: ({ search }) => ({ status: search.status, channel: search.channel }),
+  loaderDeps: ({ search }) => ({
+    status: search.status,
+    channel: search.channel,
+    alerts: search.alerts,
+  }),
   loader: ({ deps, location }) => authed(() => loadPosts(deps), location.href),
   errorComponent: LoadError,
   head: () => pageTitle("Posts"),

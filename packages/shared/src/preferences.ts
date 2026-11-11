@@ -40,6 +40,19 @@ export const tourId = z.enum(TOURS);
 export type TourId = z.infer<typeof tourId>;
 export const tourSeenUpdate = z.object({ tour: tourId });
 
+/** Alert notifications: emails on or off, and quiet hours (local, 0–23; start > end spans midnight). */
+export const notificationSettings = z.object({
+  alertEmails: z.boolean(),
+  quietStart: z.number().int().min(0).max(23),
+  quietEnd: z.number().int().min(0).max(23),
+});
+export type NotificationSettings = z.infer<typeof notificationSettings>;
+export const DEFAULT_NOTIFICATIONS: NotificationSettings = {
+  alertEmails: true,
+  quietStart: 22,
+  quietEnd: 7,
+};
+
 export const preferencesResponse = z.object({
   /** Null until the user has picked them (the welcome step). */
   targetCountries: targetCountries.nullable(),
@@ -48,6 +61,7 @@ export const preferencesResponse = z.object({
   toursSeen: z.array(tourId),
   /** Opted in to anonymised benchmarks (off by default). */
   shareBenchmarks: z.boolean(),
+  notifications: notificationSettings.default(DEFAULT_NOTIFICATIONS),
 });
 export type PreferencesResponse = z.infer<typeof preferencesResponse>;
 

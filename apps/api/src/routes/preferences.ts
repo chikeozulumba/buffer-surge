@@ -1,7 +1,9 @@
 import { type Db, schema } from "@surge/db";
 import {
   benchmarkSettings,
+  DEFAULT_NOTIFICATIONS,
   DEFAULT_RECHECK,
+  notificationSettings,
   POST_STATUS_GROUPS,
   type PreferencesResponse,
   preferencesUpdate,
@@ -51,6 +53,9 @@ export function preferencesRoutes(
       (TOURS as readonly string[]).includes(t),
     ),
     shareBenchmarks: row?.shareBenchmarks ?? false,
+    notifications: row
+      ? { alertEmails: row.alertEmails, quietStart: row.quietStart, quietEnd: row.quietEnd }
+      : DEFAULT_NOTIFICATIONS,
   });
 
   // Re-make a post's default forecast (e.g. one made before trend fit existed).
@@ -106,6 +111,19 @@ export function preferencesRoutes(
     const [row] = await db
       .update(prefs)
       .set({ shareBenchmarks: parsed.data.share, updatedAt: now() })
+      .where(eq(prefs.userId, c.var.user.id))
+      .returning();
+    if (!row) return c.json({ error: "pick target countries first" }, 409);
+    return c.json(respond(row));
+  });
+
+  // Alert notifications: email on/off and quiet hours.
+  app.put("/preferences/notifications", async (c) => {
+    const parsed = notificationSettings.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const [row] = await db
+      .update(prefs)
+      .set({ ...parsed.data, updatedAt: now() })
       .where(eq(prefs.userId, c.var.user.id))
       .returning();
     if (!row) return c.json({ error: "pick target countries first" }, 409);

@@ -23,6 +23,11 @@ export const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
   // Nightly pg_dump target (a volume). Unset: no backups (local dev, tests).
   BACKUP_DIR: z.string().optional(),
+  // Alert emails (Resend). Without a key, alert emails are recorded as skipped.
+  EMAIL_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(3).default("Forecast <alerts@bufferforecast.live>"),
+  // The app's public origin, for links in alert messages.
+  APP_URL: z.url().default("https://app.bufferforecast.live"),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -22,6 +22,7 @@ import { authClient, type SessionData } from "@/lib/auth-client";
 import { pageTitle, postTitle } from "@/lib/page-title";
 import { clearPreferences, getPreferences } from "@/lib/preferences";
 import { AccuracyPage } from "./routes/accuracy";
+import { AlertsPage } from "./routes/alerts";
 import { ExportsPage } from "./routes/exports";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/placeholder";
@@ -32,6 +33,7 @@ import {
   BenchmarksCard,
   BufferConnectionCard,
   DeleteAccountCard,
+  NotificationsCard,
   TargetCountriesCard,
 } from "./routes/settings";
 import { TrendsPage } from "./routes/trends";
@@ -379,6 +381,16 @@ const trendsRoute = createRoute({
     );
   },
 });
+const alertsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/alerts",
+  loader: ({ location }) => authed(() => api.alerts(), location.href),
+  errorComponent: LoadError,
+  head: () => pageTitle("Alerts"),
+  component: function Alerts() {
+    return <AlertsPage data={alertsRoute.useLoaderData()} />;
+  },
+});
 const accuracyRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/accuracy",
@@ -408,6 +420,7 @@ const settingsRoute = createRoute({
     return (
       <SettingsPage description="Your name and email come from your Buffer account.">
         <TargetCountriesCard initial={targetCountries} />
+        <NotificationsCard />
         <BenchmarksCard />
         <DeleteAccountCard />
       </SettingsPage>
@@ -428,6 +441,7 @@ const routeTree = rootRoute.addChildren([
     trendsRoute,
     exportsRoute,
     accuracyRoute,
+    alertsRoute,
     settingsRoute,
   ]),
 ]);

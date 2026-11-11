@@ -25,6 +25,8 @@ export const envSchema = z.object({
   INSTAGRAM_CONFIG_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  // Resend's webhook signing secret (whsec_…), for alert email delivery status.
+  EMAIL_WEBHOOK_SECRET: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -6,8 +6,10 @@ import { readdir } from "node:fs/promises";
 import { BufferApiError, BufferReauthRequiredError } from "@surge/buffer-client";
 import { createDb } from "@surge/db";
 import {
+  type AlertActionPayload,
   type AlertCheckPayload,
   type AudienceSyncPayload,
+  alertActionPayload,
   audienceSyncPayload,
   type BufferSyncPayload,
   bufferSyncPayload,
@@ -25,12 +27,14 @@ import {
 } from "@surge/shared";
 import { createTrendVendor } from "@surge/sources";
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from "bullmq";
+import { runAlertAction } from "./alert-actions.ts";
 import { syncAudience } from "./audience-sync.ts";
 import { rebuildBenchmarks } from "./benchmarks.ts";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { refreshHolidays, refreshNews } from "./country-context.ts";
 import { backupDatabase, backupName } from "./db-backup.ts";
+import { resendSender } from "./email.ts";
 import { loadEnv } from "./env.ts";
 import { takeMetricSnapshot } from "./metric-snapshot.ts";
 import { createRedis } from "./redis.ts";
@@ -244,6 +248,52 @@ benchmarksWorker.on("failed", (job, err) => {
   reportFinal(QUEUES.benchmarks, job, err);
 });
 
+// ── Alert actions ────────────────────────────────────────────────────
+// What a fired trigger does: in-app notes, emails (Resend), a suggested time,
+// caption ideas tied to the trend, hold warnings. Queued by the ML worker.
+const alertActionQueue = new Queue<AlertActionPayload>(QUEUES.alertAction, { connection });
+const sendEmail = env.EMAIL_API_KEY ? resendSender(env.EMAIL_API_KEY, env.EMAIL_FROM) : null;
+const alertActions = new Worker<AlertActionPayload>(
+  QUEUES.alertAction,
+  async (job) => {
+    const payload = alertActionPayload.parse(job.data);
+    const result = await runAlertAction(
+      {
+        db,
+        sendEmail,
+        appUrl: env.APP_URL,
+        requestCaptions: async (postId, jobId) => {
+          await forecastQueue.add(
+            "forecast",
+            { postId, reason: "captions" },
+            { jobId, attempts: 2, removeOnComplete: { age: 24 * 3600 } },
+          );
+        },
+      },
+      payload,
+    );
+    if (result.status === "deferred") {
+      // Quiet hours: try again when they end.
+      await alertActionQueue.add("act", payload, {
+        jobId: `${job.id}-later`,
+        delay: Math.max(0, result.until.getTime() - Date.now()),
+        attempts: 3,
+        backoff: { type: "exponential", delay: 30_000 },
+        removeOnComplete: { age: 7 * 24 * 3600 },
+      });
+    }
+    return result;
+  },
+  { connection, concurrency: 4 },
+);
+alertActions.on("completed", (job, r) =>
+  console.log(`alert-action ${job.data.action}: ${JSON.stringify(r)}`),
+);
+alertActions.on("failed", (job, err) => {
+  console.error(`alert-action ${job?.data.action ?? "?"} failed: ${err.message}`);
+  reportFinal(QUEUES.alertAction, job, err);
+});
+
 // ── Database backups ─────────────────────────────────────────────────
 // Nightly pg_dump to the backup volume (BACKUP_DIR); off when it isn't set.
 const backupQueue = new Queue<Record<string, never>>(QUEUES.dbBackup, { connection });
@@ -382,6 +432,8 @@ const closables: { close: () => Promise<void> }[] = [
   audienceQueue,
   audienceSync,
   alertCheckQueue,
+  alertActionQueue,
+  alertActions,
   benchmarksQueue,
   benchmarksWorker,
   ...(xTrends ? [xTrends] : []),

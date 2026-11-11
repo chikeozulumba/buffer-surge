@@ -665,6 +665,102 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await expect(page).toHaveURL(/alerts=true/);
   await expect(page.getByRole("list", { name: "Posts" }).getByRole("listitem")).toHaveCount(1);
   await shot(page, "posts-alerts");
+  // The alert's history, with checks and a fired trigger as the workers would write them.
+  const [alertRow] = await db.select().from(schema.alerts).where(eq(schema.alerts.postId, postId));
+  const alertId = alertRow?.id ?? "";
+  const kw = (keyword: string, rank: number, score: number) => ({
+    keyword,
+    rank,
+    score,
+    country: "GB",
+    trend:
+      rank === 1
+        ? { term: "cosy season", source: "google_rss", country: "GB", volume: 20000, fit: 0.9 }
+        : null,
+    signals: { trend: score, search: null, news: 40 },
+    raw: { trend: 0.8, search: null, news: 1 },
+    momentum: rank === 1 ? ("rising" as const) : null,
+  });
+  const checkAt = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000);
+  await db.insert(schema.alertChecks).values(
+    [41, 58, 72, 78].map((score, i) => ({
+      alertId,
+      checkedAt: checkAt(180 - i * 60),
+      score,
+      breakdown: {
+        keywords: [kw("cosy season", 1, score), kw("knitwear", 2, 35), kw("autumn", 3, 20)],
+        sensitiveReason: null,
+      },
+      sourcesUsed: ["google", "news"],
+    })),
+  );
+  await db
+    .update(schema.alerts)
+    .set({ lastScore: 78, lastCheckedAt: checkAt(0) })
+    .where(eq(schema.alerts.id, alertId));
+  const [trigger] = await db
+    .select()
+    .from(schema.alertTriggers)
+    .where(eq(schema.alertTriggers.alertId, alertId));
+  await db
+    .update(schema.alertTriggers)
+    .set({ lastFiredAt: checkAt(1), armed: false })
+    .where(eq(schema.alertTriggers.alertId, alertId));
+  await db.insert(schema.alertEvents).values([
+    {
+      alertId,
+      userId: user?.id ?? "",
+      kind: "fired",
+      data: { score: 72, threshold: 65, direction: "rising" },
+      triggerId: trigger?.id ?? null,
+      at: checkAt(1),
+    },
+    {
+      alertId,
+      userId: user?.id ?? "",
+      kind: "notified",
+      data: { action: "email", status: "email sent" },
+      at: checkAt(1),
+    },
+  ]);
+  await db.insert(schema.notifications).values({
+    userId: user?.id ?? "",
+    alertId,
+    channel: "in_app",
+    title: "“cosy season” is trending in United Kingdom",
+    body: "Alert score 78 of 99. Consider posting it now.",
+    link: `/posts/${postId}?tab=alerts`,
+    deliveryStatus: "delivered",
+  });
+  await page.goto(`/posts/${postId}?tab=alerts`);
+  await expect(page.getByRole("region", { name: "Alert" })).toContainText("78");
+  await expect(page.getByRole("region", { name: "Keywords" })).toContainText(
+    "Closest trend: “cosy season”",
+  );
+  const activity = page.getByRole("region", { name: "Activity" });
+  await expect(activity).toContainText("Trigger fired: score 72 reached 65");
+  await activity.getByText("Notifications", { exact: true }).click();
+  await expect(activity).toContainText("Email me: email sent");
+  await expect(activity).not.toContainText("Trigger fired");
+  await shot(page, "alert-history");
+  // The bell: one unread, opened and read.
+  const bell = page.getByRole("button", { name: "Notifications, 1 unread" });
+  await bell.click();
+  await expect(page.getByRole("menuitem", { name: /cosy season” is trending/ })).toBeVisible();
+  await shot(page, "notifications");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+  // Every alert on one page.
+  await page.goto("/alerts");
+  await expect(page.getByRole("list", { name: "Alerts" })).toContainText(
+    "Autumn knitwear drops Friday",
+  );
+  await expect(page.getByRole("list", { name: "Alerts" }).getByText(/^Fired/)).toBeVisible();
+  // Notification settings.
+  await page.goto("/settings");
+  const notifySettings = page.getByRole("region", { name: "Notifications" });
+  await notifySettings.getByRole("checkbox", { name: "Email me when an alert fires" }).click();
+  await expect(page.getByText("Notification settings saved")).toBeVisible();
 
   // Trends: grouped by source, with Compare.
   const at = new Date();

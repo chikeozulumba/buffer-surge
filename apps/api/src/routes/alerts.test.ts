@@ -9,6 +9,7 @@ import {
   alertsResponse,
   notificationsResponse,
   postsResponse,
+  preferencesResponse,
 } from "@surge/shared";
 import { eq, inArray } from "drizzle-orm";
 import { setupServer } from "msw/node";
@@ -306,6 +307,24 @@ describe("alerts", () => {
       await (await req("/api/notifications", { c: otherCookie })).json(),
     );
     expect(theirs.notifications).toEqual([]);
+  });
+
+  it("saves notification settings", async () => {
+    const res = await req("/api/preferences/notifications", {
+      method: "PUT",
+      body: { alertEmails: false, quietStart: 23, quietEnd: 6 },
+    });
+    expect(res.status).toBe(200);
+    expect(preferencesResponse.parse(await res.json()).notifications).toEqual({
+      alertEmails: false,
+      quietStart: 23,
+      quietEnd: 6,
+    });
+    const bad = await req("/api/preferences/notifications", {
+      method: "PUT",
+      body: { alertEmails: true, quietStart: 24, quietEnd: 6 },
+    });
+    expect(bad.status).toBe(400);
   });
 
   it("deletes an alert and its history", async () => {

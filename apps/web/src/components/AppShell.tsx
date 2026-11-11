@@ -6,6 +6,7 @@ import type { SessionData } from "@/lib/auth-client";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/site";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
+import { NotificationBell } from "./alerts/NotificationBell";
 import { IconExports, IconPosts, IconSettings, IconSignOut, IconTour, IconTrends } from "./icons";
 import { ThemePicker } from "./ThemePicker";
 import { replayTours } from "./Tour";
@@ -165,7 +166,10 @@ export function AppShell({
               </Link>
             ))}
           </nav>
-          <div className="relative ml-auto flex-none" data-tour="account" ref={menuRef}>
+          <div className="ml-auto">
+            <NotificationBell />
+          </div>
+          <div className="-ml-4 relative flex-none" data-tour="account" ref={menuRef}>
             <button
               aria-expanded={menuOpen}
               aria-haspopup="menu"

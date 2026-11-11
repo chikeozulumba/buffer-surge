@@ -42,6 +42,7 @@ import {
   syncStatusResponse,
 } from "@surge/shared/posts";
 import {
+  type NotificationSettings,
   type PreferencesUpdate,
   preferencesResponse,
   type RecheckSettings,
@@ -198,6 +199,8 @@ export const api = {
   /** How similar posts did (anonymised), and whether this user shares their results. */
   benchmark: (postId: string) =>
     getJson(`/api/posts/${encodeURIComponent(postId)}/benchmark`, benchmarkResponse),
+  saveNotifications: (body: NotificationSettings) =>
+    putJson("/api/preferences/notifications", body, preferencesResponse),
   saveBenchmarks: (share: boolean) =>
     putJson("/api/preferences/benchmarks", { share }, preferencesResponse),
   savePreferences: (body: PreferencesUpdate) =>

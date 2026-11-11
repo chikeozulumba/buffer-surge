@@ -10,6 +10,7 @@ import { benchmarkRoutes } from "./routes/benchmarks.ts";
 import { captionRoutes } from "./routes/captions.ts";
 import { compareRoutes } from "./routes/compare.ts";
 import { countryRoutes } from "./routes/countries.ts";
+import { emailWebhookRoutes } from "./routes/email-webhook.ts";
 import { exportRoutes } from "./routes/exports.ts";
 import { forecastRoutes } from "./routes/forecasts.ts";
 import { integrationRoutes } from "./routes/integrations.ts";
@@ -39,6 +40,7 @@ export function createApp({
   requestForecast = async () => {},
   forecastJobState = async () => null,
   requestAlertCheck = async () => {},
+  emailWebhookSecret = null,
   integrations = null,
   log = true,
 }: {
@@ -50,6 +52,8 @@ export function createApp({
   requestForecast?: RequestForecast;
   forecastJobState?: ForecastJobState;
   requestAlertCheck?: RequestAlertCheck;
+  /** Resend's webhook secret; null leaves the delivery webhook out. */
+  emailWebhookSecret?: string | null;
   /** Audience connections; null (tests, no secret) leaves the routes out. */
   integrations?: Parameters<typeof integrationRoutes>[1] | null;
   log?: boolean;
@@ -80,6 +84,9 @@ export function createApp({
       metaCallbackRoutes(db, { appSecret: instagram.clientSecret, baseUrl: integrations.baseUrl }),
     );
   }
+
+  // Alert email delivery events: signed by Resend, so no session.
+  if (emailWebhookSecret) app.route("/", emailWebhookRoutes(db, emailWebhookSecret));
 
   // Every other /api/* route requires a session; handlers scope queries to c.var.user.id.
   app.use("*", async (c, next) => {

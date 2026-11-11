@@ -7,6 +7,7 @@ import {
 } from "@surge/shared/audience";
 import { BENCHMARK_MAX_POSTS, BENCHMARK_MIN_ACCOUNTS } from "@surge/shared/benchmarks";
 import type { CountryCode } from "@surge/shared/countries";
+import { DEFAULT_NOTIFICATIONS, type NotificationSettings } from "@surge/shared/preferences";
 import { button, card, cardTitle, field, fieldHint, input } from "@surge/ui";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
@@ -202,6 +203,91 @@ export function AudienceCard() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
+/** Settings → notifications: alert emails and quiet hours. */
+export function NotificationsCard() {
+  const [settings, setSettings] = useState<NotificationSettings | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    void getPreferences()
+      .then((p) => setSettings(p.notifications))
+      .catch(() => setSettings(DEFAULT_NOTIFICATIONS));
+  }, []);
+  async function save(next: NotificationSettings) {
+    setSettings(next);
+    setSaving(true);
+    try {
+      const res = await api.saveNotifications(next);
+      setCachedPreferences(res);
+      toast.success("Notification settings saved");
+    } catch {
+      toast.error("Couldn't save that", { description: "Try again in a moment." });
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section aria-label="Notifications" className={cn(card(), "mt-5")}>
+      <h2 className={cn(cardTitle, "mb-1")}>Notifications</h2>
+      <p className="mb-4 max-w-[62ch] text-ink-2 text-sm">
+        When an alert fires, Forecast notifies you in the app and, if you like, by email. In quiet
+        hours emails wait until morning, unless the post is due within two hours.
+      </p>
+      {settings === null ? (
+        <Spinner />
+      ) : (
+        <div className="flex max-w-[560px] flex-col gap-3">
+          <label className="flex items-center justify-between gap-4 rounded-tile bg-fill px-4 py-3">
+            <span className="font-semibold text-sm">Email me when an alert fires</span>
+            <input
+              checked={settings.alertEmails}
+              className="size-5 accent-primary"
+              disabled={saving}
+              onChange={(e) => void save({ ...settings, alertEmails: e.target.checked })}
+              type="checkbox"
+            />
+          </label>
+          <fieldset className="flex flex-wrap items-center gap-2 rounded-tile bg-fill px-4 py-3 text-sm">
+            <legend className="sr-only">Quiet hours</legend>
+            <span className="font-semibold">Quiet hours</span>
+            <span className="text-ink-2">from</span>
+            <select
+              aria-label="Quiet hours start"
+              className={cn(input({ size: "sm" }), "w-auto pr-8")}
+              disabled={saving}
+              onChange={(e) => void save({ ...settings, quietStart: Number(e.target.value) })}
+              value={settings.quietStart}
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {hourLabel(h)}
+                </option>
+              ))}
+            </select>
+            <span className="text-ink-2">to</span>
+            <select
+              aria-label="Quiet hours end"
+              className={cn(input({ size: "sm" }), "w-auto pr-8")}
+              disabled={saving}
+              onChange={(e) => void save({ ...settings, quietEnd: Number(e.target.value) })}
+              value={settings.quietEnd}
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {hourLabel(h)}
+                </option>
+              ))}
+            </select>
+            <span className="text-ink-3 text-xs">in each channel's timezone</span>
+          </fieldset>
+        </div>
+      )}
     </section>
   );
 }

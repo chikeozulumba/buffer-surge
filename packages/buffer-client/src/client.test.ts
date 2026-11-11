@@ -152,3 +152,20 @@ describe("rate-limit headers", () => {
     expect(seen[0]?.[0]?.remaining).toBe(98);
   });
 });
+
+describe("bufferScopes", () => {
+  it("drops only insights:read when insights is off", async () => {
+    const { bufferScopes } = await import("./oauth.ts");
+    expect(bufferScopes({ insights: true })).toEqual([
+      "account:read",
+      "posts:read",
+      "insights:read",
+      "offline_access",
+    ]);
+    expect(bufferScopes({ insights: false })).toEqual([
+      "account:read",
+      "posts:read",
+      "offline_access",
+    ]);
+  });
+});

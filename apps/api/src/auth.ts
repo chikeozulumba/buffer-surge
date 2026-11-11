@@ -9,7 +9,8 @@ import type { Env } from "./env.ts";
 type AuthEnv = Pick<
   Env,
   "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "BUFFER_CLIENT_ID" | "BUFFER_CLIENT_SECRET"
->;
+> &
+  Partial<Pick<Env, "BUFFER_INSIGHTS_SCOPE">>;
 
 export function createAuth(
   db: Db,
@@ -50,6 +51,7 @@ export function createAuth(
           bufferProvider({
             clientId: env.BUFFER_CLIENT_ID,
             clientSecret: env.BUFFER_CLIENT_SECRET,
+            insights: env.BUFFER_INSIGHTS_SCOPE !== "off",
             ...(opts.fetch ? { fetch: opts.fetch } : {}),
           }),
         ],

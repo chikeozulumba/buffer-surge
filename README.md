@@ -35,7 +35,7 @@ Surge has no passwords. Users sign in with their Buffer account through OAuth 2.
 
 **One-time setup**
 
-1. In Buffer, open **Settings → API → App Clients → New Client**. Choose **Private**, select the scopes `account:read`, `posts:read`, `insights:read` and `offline_access`, and add the redirect URI `https://localhost:5173/api/auth/callback/buffer` (and your production origin's equivalent).
+1. In Buffer, open **Settings → API → App Clients → New Client**. Choose **Private**, select the scopes `account:read`, `posts:read`, `insights:read` and `offline_access`, and add the redirect URI `https://localhost:5173/api/auth/callback/buffer` (and your production origin's equivalent). If Buffer answers `invalid_scope` ("requested scope is not allowed"), the client isn't allowed `insights:read` yet: set `BUFFER_INSIGHTS_SCOPE=off` on the api until it is. Sign-in then works, and syncs skip posts' results.
 2. Put the client ID and secret in `.env` as `BUFFER_CLIENT_ID` and `BUFFER_CLIENT_SECRET`.
 3. Buffer only redirects to HTTPS, even on localhost. Run `pnpm --filter @surge/web certs` once to create a self-signed certificate. Vite then serves https://localhost:5173. Accept the browser warning, or trust `apps/web/.certs/cert.pem` in Keychain Access.
 

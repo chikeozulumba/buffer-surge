@@ -94,7 +94,10 @@ const checks: Check[] = [
         `redirect_uri ${p.get("redirect_uri")} (BETTER_AUTH_URL must be ${base})`,
       );
       assert(
-        p.get("scope") === "account:read posts:read insights:read offline_access",
+        [
+          "account:read posts:read insights:read offline_access",
+          "account:read posts:read offline_access",
+        ].includes(p.get("scope") ?? ""),
         `scope ${p.get("scope")}`,
       );
       assert(p.get("code_challenge_method") === "S256", "no PKCE S256");

@@ -13,6 +13,9 @@ export const envSchema = z.object({
     .string()
     .min(1, "Register an app client in Buffer: Settings → API → App Clients"),
   BUFFER_CLIENT_SECRET: z.string().min(1),
+  // Ask Buffer for insights:read at sign-in (posts' results). "off" while the app
+  // client isn't allowed the scope: Buffer would refuse every sign-in.
+  BUFFER_INSIGHTS_SCOPE: z.enum(["on", "off"]).default("on"),
   // A separate BullMQ key prefix (the Playwright API server), so test jobs never
   // reach a worker running against the same Redis.
   BULLMQ_PREFIX: z.string().optional(),

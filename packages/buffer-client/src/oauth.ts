@@ -17,6 +17,10 @@ export const BUFFER_SCOPES = [
   "offline_access",
 ] as const;
 
+/** BUFFER_SCOPES without insights:read, for an app client that isn't allowed it yet. */
+export const bufferScopes = ({ insights }: { insights: boolean }): string[] =>
+  BUFFER_SCOPES.filter((s) => insights || s !== "insights:read");
+
 const tokenResponse = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1).optional(),

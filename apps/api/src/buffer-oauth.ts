@@ -2,6 +2,7 @@ import {
   BUFFER_AUTHORIZE_URL,
   BUFFER_SCOPES,
   BUFFER_TOKEN_URL,
+  bufferScopes,
   createBufferClient,
   USER_AGENT,
 } from "@surge/buffer-client";
@@ -14,6 +15,9 @@ export { BUFFER_AUTHORIZE_URL, BUFFER_SCOPES, BUFFER_TOKEN_URL };
 export function bufferProvider(opts: {
   clientId: string;
   clientSecret: string;
+  /** Ask for insights:read (posts' results). Buffer refuses the whole sign-in
+   * with invalid_scope if the app client isn't allowed it. Default true. */
+  insights?: boolean;
   fetch?: typeof fetch;
 }): GenericOAuthConfig<"buffer"> {
   return {
@@ -26,7 +30,7 @@ export function bufferProvider(opts: {
     authentication: "post",
     // Sent with the code-for-token exchange; Buffer asks requests to identify the app.
     authorizationHeaders: { "user-agent": USER_AGENT },
-    scopes: [...BUFFER_SCOPES],
+    scopes: bufferScopes({ insights: opts.insights ?? true }),
     pkce: true,
     prompt: "consent",
     // Keep name and avatar in step with Buffer on every sign-in.

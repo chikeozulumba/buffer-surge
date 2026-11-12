@@ -224,3 +224,26 @@ export const postMetricsDailyRelations = relations(postMetricsDaily, ({ one }) =
 export const postChangeRelations = relations(postChanges, ({ one }) => ({
   post: one(posts, { fields: [postChanges.postId], references: [posts.id] }),
 }));
+
+/**
+ * A user's own Buffer personal API key, given in Settings → Integrations.
+ * Buffer serves post results (metrics) only to personal keys, never to app
+ * clients, so the sync reads results with this key and everything else with
+ * the Sign in with Buffer grant. Encrypted with BETTER_AUTH_SECRET.
+ */
+export const bufferApiKeys = pgTable("buffer_api_keys", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  encryptedKey: text("encrypted_key").notNull(),
+  /** The key's last four characters, to show which key is saved. */
+  last4: text("last4").notNull(),
+  /** The Buffer account the key belongs to (must match the signed-in one). */
+  bufferAccountId: text("buffer_account_id").notNull(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
+  /** Set when Buffer later rejects the key; the sync stops using it. */
+  lastError: text("last_error"),
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});

@@ -6,6 +6,7 @@ import {
   type IntegrationStatus,
 } from "@surge/shared/audience";
 import { BENCHMARK_MAX_POSTS, BENCHMARK_MIN_ACCOUNTS } from "@surge/shared/benchmarks";
+import type { BufferKeyStatus } from "@surge/shared/buffer-key";
 import type { CountryCode } from "@surge/shared/countries";
 import { DEFAULT_NOTIFICATIONS, type NotificationSettings } from "@surge/shared/preferences";
 import { button, card, cardTitle, field, fieldHint, input } from "@surge/ui";
@@ -80,6 +81,143 @@ export function BufferConnectionCard() {
         Forecast is an independent product built on the Buffer API. It isn't made, endorsed or
         sponsored by Buffer.
       </p>
+    </section>
+  );
+}
+
+/**
+ * Settings → Integrations: the user's own Buffer API key. Buffer shares post
+ * results only with personal keys, so this is what turns on forecast vs
+ * actual, accuracy and channel ratings. Linked as #api-key.
+ */
+export function BufferApiKeyCard() {
+  const [status, setStatus] = useState<BufferKeyStatus | null>(null);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"save" | "remove" | null>(null);
+  const inputId = useId();
+  const hintId = useId();
+
+  useEffect(() => {
+    void api
+      .bufferKey()
+      .then(setStatus)
+      .catch(() => setStatus({ connected: false, last4: null, verifiedAt: null, error: null }));
+  }, []);
+
+  // Arriving from the "Add your API key" notice: bring the card into view.
+  useEffect(() => {
+    if (status && window.location.hash === "#api-key") {
+      document.getElementById("api-key")?.scrollIntoView({ block: "start" });
+      if (!status.connected || status.error) document.getElementById(inputId)?.focus();
+    }
+  }, [status, inputId]);
+
+  async function save() {
+    setBusy("save");
+    setError(null);
+    try {
+      setStatus(await api.saveBufferKey(value));
+      setValue("");
+      toast.success("API key saved", {
+        description:
+          "Forecast is reading your post results. They show on posts within a few minutes.",
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save the key. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    setBusy("remove");
+    try {
+      setStatus(await api.removeBufferKey());
+      toast.success("API key removed");
+    } catch {
+      toast.error("Couldn't remove the key. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const working = status?.connected && !status.error;
+  return (
+    <section
+      aria-labelledby={`${inputId}-title`}
+      className={cn(card(), "mt-5 scroll-mt-24")}
+      id="api-key"
+    >
+      <h2 className={cn(cardTitle, "mb-1")} id={`${inputId}-title`}>
+        Buffer API key
+      </h2>
+      <p className="max-w-[62ch] text-ink-2 text-sm">
+        Buffer shares how your posts actually did (impressions, reach, engagement) only with your
+        own personal API key, not with apps you sign in to. Add it so Forecast can compare forecasts
+        with results, track its accuracy and rate your channels. Forecast only reads with it.
+      </p>
+      {status?.connected && (
+        <p className={cn("mt-3 text-sm", status.error ? "text-warn" : "text-ink-2")}>
+          {status.error
+            ? status.error
+            : `Key ending ${status.last4} saved${status.verifiedAt ? `, checked ${relativeTime(status.verifiedAt)}` : ""}.`}
+        </p>
+      )}
+      {status && !working && (
+        <form
+          className="mt-4 flex max-w-[560px] flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <label className={field} htmlFor={inputId}>
+            Personal API key
+            <span className={fieldHint} id={hintId}>
+              In Buffer, open Settings, then API, and create a personal key. Use the Buffer account
+              you sign in to Forecast with.
+            </span>
+          </label>
+          <input
+            aria-describedby={hintId}
+            aria-invalid={!!error}
+            autoComplete="off"
+            className={input()}
+            id={inputId}
+            onChange={(e) => setValue(e.target.value)}
+            spellCheck={false}
+            type="password"
+            value={value}
+          />
+          {error && (
+            <p className="text-danger text-sm" role="alert">
+              {error}
+            </p>
+          )}
+          <div>
+            <button
+              className={button({ variant: "primary" })}
+              disabled={busy !== null || value.trim().length === 0}
+              type="submit"
+            >
+              {busy === "save" ? <Spinner /> : "Save key"}
+            </button>
+          </div>
+        </form>
+      )}
+      {status?.connected && (
+        <div className="mt-4">
+          <button
+            className={button({ variant: "secondary", size: "sm" })}
+            disabled={busy !== null}
+            onClick={() => void remove()}
+            type="button"
+          >
+            {busy === "remove" ? <Spinner /> : "Remove key"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

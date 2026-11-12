@@ -147,6 +147,8 @@ export function createFakeBuffer() {
     issued: 0,
     tokenRequests: [] as Record<string, string>[],
     graphql: [] as { query: string; variables: Record<string, unknown> }[],
+    /** The bearer token of each GraphQL request, in order. */
+    tokensUsed: [] as string[],
     /** Delay token responses so concurrent refreshes overlap. */
     tokenDelayMs: 0,
     /** Make the SentPostMetrics read fail. */
@@ -188,6 +190,7 @@ export function createFakeBuffer() {
       };
       state.graphql.push(body);
       const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+      state.tokensUsed.push(token);
       if (!state.accessTokens.has(token)) {
         return HttpResponse.json(
           { errors: [{ message: "Unauthorized", extensions: { code: "UNAUTHENTICATED" } }] },

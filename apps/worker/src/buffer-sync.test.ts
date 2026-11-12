@@ -129,6 +129,54 @@ describe("buffer-sync", () => {
     ]);
   });
 
+  it("reads results with the user's own API key when the grant can't", async () => {
+    const { accountId } = await createConnection(db, {
+      scope: "account:read,posts:read,offline_access",
+      metricsBackfilledAt: null,
+    });
+    buffer.state.accessTokens.add("personal-key");
+    const rejected: string[] = [];
+    const result = await syncBufferConnection(
+      {
+        ...deps(),
+        metricsKey: async () => "personal-key",
+        onMetricsKeyRejected: async (_u, m) => void rejected.push(m),
+      },
+      accountId,
+    );
+    expect(result).toMatchObject({ status: "ok" });
+    const calls = buffer.state.graphql.map((g, i) => [
+      g.query.split(/[\s({]/, 2)[1],
+      buffer.state.tokensUsed[i] === "personal-key" ? "key" : "grant",
+    ]);
+    // Posts with the grant; results (snapshot window and backfill) with the key.
+    expect(calls.filter(([, t]) => t === "key").map(([q]) => q)).toEqual(
+      expect.arrayContaining(["SentPostMetrics"]),
+    );
+    expect(calls.filter(([q]) => q !== "SentPostMetrics").every(([, t]) => t === "grant")).toBe(
+      true,
+    );
+    expect(rejected).toEqual([]);
+  });
+
+  it("stops using a personal key Buffer turns down, without failing the sync", async () => {
+    const { accountId } = await createConnection(db, {
+      scope: "account:read,posts:read,offline_access",
+      metricsBackfilledAt: null,
+    });
+    const rejected: string[] = [];
+    const result = await syncBufferConnection(
+      {
+        ...deps(),
+        metricsKey: async () => "revoked-key",
+        onMetricsKeyRejected: async (_u, m) => void rejected.push(m),
+      },
+      accountId,
+    );
+    expect(result).toMatchObject({ status: "ok" });
+    expect(rejected[0]).toMatch(/stopped accepting your API key/);
+  });
+
   it("records changes, deletions and re-forecasts only when the content changes", async () => {
     const { userId, accountId } = await createConnection(db);
     await syncBufferConnection(deps(), accountId);

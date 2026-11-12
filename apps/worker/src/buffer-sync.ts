@@ -61,6 +61,14 @@ export type SyncDeps = {
   onRateLimit?: (windows: RateLimitWindow[]) => void;
   now?: () => Date;
   maxPagesPerOrg?: number;
+  /**
+   * The user's own Buffer API key, if they gave one and it still works.
+   * Buffer serves post results only to personal keys, so results are read
+   * with it; everything else uses the Sign in with Buffer grant.
+   */
+  metricsKey?: (userId: string) => Promise<string | null>;
+  /** Buffer turned the personal key down: stop using it and tell the user. */
+  onMetricsKeyRejected?: (userId: string, message: string) => Promise<void>;
 };
 
 export type SyncResult =
@@ -309,6 +317,36 @@ async function runSync(
     }
   }
 
+  // Post results: with the user's personal key when there is one.
+  const metricsKey = deps.metricsKey ? await deps.metricsKey(userId) : null;
+  if (metricsKey) insights = true;
+  async function readMetrics(
+    organizationId: string,
+    after: string | null | undefined,
+  ): Promise<QueryResult<"sentPostMetrics">> {
+    if (!metricsKey) return buffer("sentPostMetrics", { organizationId, after });
+    try {
+      // Its own rate limits, so it doesn't feed the app client's budget.
+      return await createBufferClient({
+        accessToken: metricsKey,
+        ...(deps.fetch ? { fetch: deps.fetch } : {}),
+      }).query("sentPostMetrics", { organizationId, after });
+    } catch (err) {
+      const rejected =
+        err instanceof BufferApiError &&
+        !err.isRateLimited &&
+        (err.isUnauthorized || err.status === 403 || err.code === "FORBIDDEN");
+      if (rejected) {
+        await deps.onMetricsKeyRejected?.(
+          userId,
+          "Buffer stopped accepting your API key. Add a new one to keep seeing post results.",
+        );
+      }
+      // Best-effort, like any results read: never fails the post sync.
+      throw new Error(`personal API key: ${String(err)}`);
+    }
+  }
+
   const backfillDue =
     insights &&
     (!metricsBackfilledAt ||
@@ -352,7 +390,7 @@ async function runSync(
     let after: string | null | undefined;
     try {
       for (let page = 0; page < MAX_METRICS_PAGES; page++) {
-        const { posts } = await buffer("sentPostMetrics", { organizationId, after });
+        const { posts } = await readMetrics(organizationId, after);
         let pastWindow = false;
         for (const { node } of posts.edges) {
           if (node.sentAt && Date.parse(node.sentAt) < cutoff.getTime()) {
@@ -402,7 +440,7 @@ async function runSync(
     let after: string | null | undefined;
     try {
       for (let page = 0; page < METRICS_BACKFILL_PAGES; page++) {
-        const { posts } = await buffer("sentPostMetrics", { organizationId, after });
+        const { posts } = await readMetrics(organizationId, after);
         let tooOld = false;
         for (const { node } of posts.edges) {
           if (node.sentAt && Date.parse(node.sentAt) < oldest) {

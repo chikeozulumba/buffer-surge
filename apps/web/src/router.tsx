@@ -32,6 +32,7 @@ import { loadPosts, PostsPage } from "./routes/posts";
 import {
   AudienceCard,
   BenchmarksCard,
+  BufferApiKeyCard,
   BufferConnectionCard,
   DeleteAccountCard,
   NotificationsCard,
@@ -151,6 +152,7 @@ const integrationsRoute = createRoute({
   component: () => (
     <SettingsPage description="The accounts Forecast reads from. Every connection is read-only: Forecast can't post, edit or delete anything.">
       <BufferConnectionCard />
+      <BufferApiKeyCard />
       <AudienceCard />
     </SettingsPage>
   ),

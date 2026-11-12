@@ -22,5 +22,7 @@ export const userPreferences = pgTable("user_preferences", {
   /** Quiet hours for alert messages, local hours 0–23 (start > end spans midnight). */
   quietStart: integer("quiet_start").default(22).notNull(),
   quietEnd: integer("quiet_end").default(7).notNull(),
+  /** In-app notices the user has dismissed ("buffer-api-key"). */
+  dismissedNotices: text("dismissed_notices").array().default([]).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

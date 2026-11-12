@@ -3,6 +3,7 @@ export * from "./accuracy.ts";
 export * from "./alerts.ts";
 export * from "./audience.ts";
 export * from "./benchmarks.ts";
+export * from "./buffer-key.ts";
 export * from "./captions.ts";
 export * from "./channels.ts";
 export * from "./compare.ts";

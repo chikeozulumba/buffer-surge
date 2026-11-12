@@ -27,8 +27,8 @@ export default defineConfig({
         BETTER_AUTH_URL: WEB,
         NODE_ENV: "test",
         BULLMQ_PREFIX: "e2e",
-        // The mocked Buffer accepts every scope, whatever the local .env says.
-        BUFFER_INSIGHTS_SCOPE: "on",
+        // As in production, whatever the local .env says.
+        BUFFER_INSIGHTS_SCOPE: "off",
       },
       reuseExistingServer: false,
       timeout: 60_000,

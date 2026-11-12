@@ -66,6 +66,7 @@ export function createTestApp({
       ...(forecastJobState ? { forecastJobState } : {}),
       ...(requestAlertCheck ? { requestAlertCheck } : {}),
       ...(emailWebhookSecret ? { emailWebhookSecret } : {}),
+      bufferKeySecret: TEST_SECRET,
       ...(integrations
         ? { integrations: { ...integrations, secret: TEST_SECRET, baseUrl: TEST_ORIGIN } }
         : {}),

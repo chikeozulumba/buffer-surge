@@ -40,6 +40,12 @@ export const tourId = z.enum(TOURS);
 export type TourId = z.infer<typeof tourId>;
 export const tourSeenUpdate = z.object({ tour: tourId });
 
+/** Dismissible in-app notices. */
+export const NOTICES = ["buffer-api-key"] as const;
+export const noticeId = z.enum(NOTICES);
+export type NoticeId = z.infer<typeof noticeId>;
+export const noticeDismissal = z.object({ notice: noticeId });
+
 /** Alert notifications: emails on or off, and quiet hours (local, 0–23; start > end spans midnight). */
 export const notificationSettings = z.object({
   alertEmails: z.boolean(),
@@ -59,6 +65,8 @@ export const preferencesResponse = z.object({
   recheck: recheckSettings,
   /** Tours finished or dismissed; the rest start on their page. */
   toursSeen: z.array(tourId),
+  /** Notices the user has dismissed. */
+  dismissedNotices: z.array(noticeId).default([]),
   /** Opted in to anonymised benchmarks (off by default). */
   shareBenchmarks: z.boolean(),
   notifications: notificationSettings.default(DEFAULT_NOTIFICATIONS),

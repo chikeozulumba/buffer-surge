@@ -8,7 +8,9 @@ export const BUFFER_TOKEN_URL = "https://auth.buffer.com/token";
 // Read-only by design: Surge never writes to Buffer. offline_access returns a
 // refresh token so the sync worker can keep reading after the hour-long
 // access token expires.
-// insights:read covers posts' results (the SentPostMetrics query); it is
+// insights:read would cover posts' results, but Buffer doesn't let app clients
+// ask for it (post metrics need a personal API key), so it stays off: see
+// BUFFER_INSIGHTS_SCOPE. It is
 // read-only too.
 export const BUFFER_SCOPES = [
   "account:read",

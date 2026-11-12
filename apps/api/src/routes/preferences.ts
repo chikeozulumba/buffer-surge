@@ -3,6 +3,9 @@ import {
   benchmarkSettings,
   DEFAULT_NOTIFICATIONS,
   DEFAULT_RECHECK,
+  NOTICES,
+  type NoticeId,
+  noticeDismissal,
   notificationSettings,
   POST_STATUS_GROUPS,
   type PreferencesResponse,
@@ -52,6 +55,9 @@ export function preferencesRoutes(
     toursSeen: (row?.toursSeen ?? []).filter((t): t is TourId =>
       (TOURS as readonly string[]).includes(t),
     ),
+    dismissedNotices: (row?.dismissedNotices ?? []).filter((n): n is NoticeId =>
+      (NOTICES as readonly string[]).includes(n),
+    ),
     shareBenchmarks: row?.shareBenchmarks ?? false,
     notifications: row
       ? { alertEmails: row.alertEmails, quietStart: row.quietStart, quietEnd: row.quietEnd }
@@ -86,6 +92,24 @@ export function preferencesRoutes(
       .set({
         toursSeen: sql`case when ${tour} = any(${prefs.toursSeen}) then ${prefs.toursSeen}
           else array_append(${prefs.toursSeen}, ${tour}) end`,
+        updatedAt: now(),
+      })
+      .where(eq(prefs.userId, c.var.user.id))
+      .returning();
+    if (!row) return c.json({ error: "pick target countries first" }, 409);
+    return c.json(respond(row));
+  });
+
+  // A notice dismissed (idempotent). Like tours, it needs the preferences row.
+  app.put("/preferences/notices", async (c) => {
+    const parsed = noticeDismissal.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "unknown notice" }, 400);
+    const { notice } = parsed.data;
+    const [row] = await db
+      .update(prefs)
+      .set({
+        dismissedNotices: sql`case when ${notice} = any(${prefs.dismissedNotices}) then ${prefs.dismissedNotices}
+          else array_append(${prefs.dismissedNotices}, ${notice}) end`,
         updatedAt: now(),
       })
       .where(eq(prefs.userId, c.var.user.id))

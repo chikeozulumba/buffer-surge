@@ -345,9 +345,7 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   // Buffer's authorize page: approve at once and send the browser back with a code.
   await page.route("https://auth.buffer.com/**", async (route) => {
     const u = new URL(route.request().url());
-    expect(u.searchParams.get("scope")).toBe(
-      "account:read posts:read insights:read offline_access",
-    );
+    expect(u.searchParams.get("scope")).toBe("account:read posts:read offline_access");
     expect(u.searchParams.get("code_challenge_method")).toBe("S256");
     const back = new URL(u.searchParams.get("redirect_uri") ?? "");
     back.searchParams.set("code", "valid-code");
@@ -588,7 +586,6 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "light";
   });
-
 
   await page.goto(`/posts/${postId}`);
   await expect(page.getByRole("heading", { name: "7-day forecast" }).first()).toBeVisible();
@@ -853,6 +850,23 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.waitForTimeout(1600);
   await shot(page, "post-channels-raw");
 
+  // The Buffer API key notice: it links to the key card, and "Not now" sticks.
+  await page.goto("/posts");
+  const keyNotice = page.getByRole("complementary", { name: "Buffer API key" });
+  await expect(keyNotice).toContainText("See how your posts actually did");
+  await shot(page, "buffer-key-notice");
+  await keyNotice.getByRole("link", { name: "Add your API key" }).click();
+  await expect(page).toHaveURL(/\/settings\/integrations#api-key$/);
+  await expect(page.getByRole("heading", { name: "Buffer API key" })).toBeVisible();
+  await expect(page.getByLabel(/Personal API key/)).toBeFocused();
+  await shot(page, "buffer-key-card");
+  await page.goto("/posts");
+  await keyNotice.getByRole("button", { name: "Not now" }).click();
+  await expect(keyNotice).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Posts", level: 1 })).toBeVisible();
+  await expect(keyNotice).toBeHidden();
+
   await page.goto("/alerts");
   await expect(page.getByRole("list", { name: "Alerts" })).toContainText(
     "Autumn knitwear drops Friday",
@@ -1069,7 +1083,9 @@ test("sign in with Buffer, open a forecast, download an export", async ({ page }
   await page.getByRole("link", { name: "Integrations" }).click();
   await expect(page).toHaveURL(/\/settings\/integrations$/);
   await expect(page).toHaveTitle("Integrations · forecast");
-  await expect(page.getByRole("region", { name: "Buffer" })).toContainText("read-only access");
+  await expect(page.getByRole("region", { name: "Buffer", exact: true })).toContainText(
+    "read-only access",
+  );
   // The old address still works.
   await page.goto("/connect");
   await expect(page).toHaveURL(/\/settings\/integrations$/);

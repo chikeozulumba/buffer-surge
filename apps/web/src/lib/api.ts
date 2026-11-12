@@ -10,6 +10,7 @@ import {
 } from "@surge/shared/alerts";
 import { type AudiencePlatform, integrationsResponse } from "@surge/shared/audience";
 import { benchmarkResponse } from "@surge/shared/benchmarks";
+import { bufferKeyStatus } from "@surge/shared/buffer-key";
 import {
   captionsRequestStatus,
   captionsResponse,
@@ -43,6 +44,7 @@ import {
   syncStatusResponse,
 } from "@surge/shared/posts";
 import {
+  type NoticeId,
   type NotificationSettings,
   type PreferencesUpdate,
   preferencesResponse,
@@ -164,6 +166,38 @@ export const api = {
   preferences: () => getJson("/api/preferences", preferencesResponse),
   /** A tour finished or dismissed: don't start it again. */
   markTourSeen: (tour: TourId) => putJson("/api/preferences/tours", { tour }, preferencesResponse),
+  dismissNotice: (notice: NoticeId) =>
+    putJson("/api/preferences/notices", { notice }, preferencesResponse),
+  // ── Buffer API key (post results) ──
+  bufferKey: () => getJson("/api/integrations/buffer-key", bufferKeyStatus),
+  /** Save a personal key; Buffer's reason when it's turned down is the error message. */
+  saveBufferKey: async (key: string) => {
+    const res = await fetch("/api/integrations/buffer-key", {
+      method: "PUT",
+      credentials: "include",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ key }),
+    });
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const message =
+        body && typeof body === "object" && "error" in body && typeof body.error === "string"
+          ? body.error
+          : "Couldn't save the key. Try again.";
+      throw new ApiError(res.status, message);
+    }
+    return bufferKeyStatus.parse(body);
+  },
+  removeBufferKey: async () => {
+    const res = await fetch("/api/integrations/buffer-key", {
+      method: "DELETE",
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok)
+      throw new ApiError(res.status, `DELETE /api/integrations/buffer-key → ${res.status}`);
+    return bufferKeyStatus.parse(await res.json());
+  },
   /** "Take the tour": forget finished tours. */
   async resetTours() {
     const res = await fetch("/api/preferences/tours", {

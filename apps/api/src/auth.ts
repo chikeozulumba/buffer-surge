@@ -51,7 +51,7 @@ export function createAuth(
           bufferProvider({
             clientId: env.BUFFER_CLIENT_ID,
             clientSecret: env.BUFFER_CLIENT_SECRET,
-            insights: env.BUFFER_INSIGHTS_SCOPE !== "off",
+            insights: env.BUFFER_INSIGHTS_SCOPE === "on",
             ...(opts.fetch ? { fetch: opts.fetch } : {}),
           }),
         ],

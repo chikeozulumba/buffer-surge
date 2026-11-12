@@ -16,7 +16,7 @@ export function bufferProvider(opts: {
   clientId: string;
   clientSecret: string;
   /** Ask for insights:read (posts' results). Buffer refuses the whole sign-in
-   * with invalid_scope if the app client isn't allowed it. Default true. */
+   * with invalid_scope if the app client isn't allowed it. Default false. */
   insights?: boolean;
   fetch?: typeof fetch;
 }): GenericOAuthConfig<"buffer"> {
@@ -30,7 +30,7 @@ export function bufferProvider(opts: {
     authentication: "post",
     // Sent with the code-for-token exchange; Buffer asks requests to identify the app.
     authorizationHeaders: { "user-agent": USER_AGENT },
-    scopes: bufferScopes({ insights: opts.insights ?? true }),
+    scopes: bufferScopes({ insights: opts.insights ?? false }),
     pkce: true,
     prompt: "consent",
     // Keep name and avatar in step with Buffer on every sign-in.

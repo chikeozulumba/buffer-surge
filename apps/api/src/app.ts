@@ -7,6 +7,7 @@ import { accountRoutes } from "./routes/account.ts";
 import { accuracyRoutes } from "./routes/accuracy.ts";
 import { alertRoutes, type RequestAlertCheck } from "./routes/alerts.ts";
 import { benchmarkRoutes } from "./routes/benchmarks.ts";
+import { bufferKeyRoutes } from "./routes/buffer-key.ts";
 import { captionRoutes } from "./routes/captions.ts";
 import { compareRoutes } from "./routes/compare.ts";
 import { countryRoutes } from "./routes/countries.ts";
@@ -49,6 +50,7 @@ export function createApp({
   requestAlertCheck = async () => {},
   emailWebhookSecret = null,
   integrations = null,
+  bufferKeySecret = null,
   log = true,
 }: {
   auth: Auth;
@@ -64,6 +66,8 @@ export function createApp({
   emailWebhookSecret?: string | null;
   /** Audience connections; null (tests, no secret) leaves the routes out. */
   integrations?: Parameters<typeof integrationRoutes>[1] | null;
+  /** Encrypts users' Buffer API keys; null leaves the key routes out. */
+  bufferKeySecret?: string | null;
   log?: boolean;
 }) {
   const app = new Hono<AppEnv>().basePath("/api");
@@ -136,6 +140,8 @@ export function createApp({
   app.route("/", compareRoutes(db, requestForecast, forecastJobState));
   app.route("/", countryRoutes(db, requestForecast, forecastJobState, undefined, trends));
   if (integrations) app.route("/", integrationRoutes(db, integrations));
+  if (bufferKeySecret)
+    app.route("/", bufferKeyRoutes(db, { secret: bufferKeySecret, requestSync }));
   app.route("/", trendsRoutes(db, trends));
 
   return app;

@@ -27,6 +27,7 @@ const app = createApp({
   forecastJobState: trends.forecastJobState,
   requestAlertCheck: trends.requestAlertCheck,
   emailWebhookSecret: env.EMAIL_WEBHOOK_SECRET ?? null,
+  bufferKeySecret: env.BETTER_AUTH_SECRET,
   integrations: {
     apps: audienceApps(env),
     baseUrl: env.BETTER_AUTH_URL,

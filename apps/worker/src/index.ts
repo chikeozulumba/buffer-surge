@@ -33,6 +33,7 @@ import { runAlertAction } from "./alert-actions.ts";
 import { syncAudience } from "./audience-sync.ts";
 import { rebuildBenchmarks } from "./benchmarks.ts";
 import { createBudget, rateLimitDelayMs } from "./buffer-budget.ts";
+import { bufferKeyStore } from "./buffer-keys.ts";
 import { syncBufferConnection } from "./buffer-sync.ts";
 import { createTokenManager } from "./buffer-tokens.ts";
 import { refreshHolidays, refreshNews } from "./country-context.ts";
@@ -81,6 +82,7 @@ function reportFinal(queue: string, job: Job | undefined, err: Error) {
 const connection = createRedis(env.REDIS_URL);
 const { db, sql } = createDb(env.DATABASE_URL);
 
+const bufferKeys = bufferKeyStore(db, env.BETTER_AUTH_SECRET);
 const tokens = createTokenManager({
   db,
   secret: env.BETTER_AUTH_SECRET,
@@ -119,6 +121,8 @@ const bufferSync = new Worker<BufferSyncPayload>(
           enqueueMetricSnapshots,
           enqueueRechecks,
           onRateLimit: budget.record,
+          metricsKey: bufferKeys.get,
+          onMetricsKeyRejected: bufferKeys.reject,
         },
         connectionId,
       );

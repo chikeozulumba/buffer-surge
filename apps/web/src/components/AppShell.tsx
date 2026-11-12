@@ -7,6 +7,7 @@ import { PRIVACY_URL, TERMS_URL } from "@/lib/site";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "./alerts/NotificationBell";
+import { BufferKeyNotice } from "./BufferKeyNotice";
 import { IconExports, IconPosts, IconSettings, IconSignOut, IconTour, IconTrends } from "./icons";
 import { ThemePicker } from "./ThemePicker";
 import { replayTours } from "./Tour";
@@ -206,6 +207,7 @@ export function AppShell({
             You're offline. Forecast shows what it last loaded and catches up when you reconnect.
           </p>
         )}
+        <BufferKeyNotice />
         {children}
       </main>
 

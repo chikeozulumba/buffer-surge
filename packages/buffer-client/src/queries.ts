@@ -153,7 +153,8 @@ export const QUERIES = {
 
   /**
    * Metrics of sent posts in an organization, most recently due first, so a
-   * reader can stop once it's past the 8-day snapshot window (scope posts:read).
+   * reader can stop once it's past the 8-day snapshot window. Buffer returns
+   * metrics only to a personal API key (insightsRead), not to app clients.
    */
   sentPostMetrics: {
     document: `query SentPostMetrics($organizationId: OrganizationId!, $first: Int!, $after: String) {

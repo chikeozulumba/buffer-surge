@@ -301,7 +301,7 @@ export function CountryAnalysis({
                 </ul>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-ink-3 text-xs">
                   <span>
-                    {a.llmMode === "live" ? "Written by Claude from the data below" : "Rule-based"}
+                    {a.llmMode === "live" ? "AI assistant generated" : "Rule-based"}
                     {a.stale && ", now out of date"}
                   </span>
                   {a.stale && !waiting && (

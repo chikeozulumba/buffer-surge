@@ -36,15 +36,15 @@ Next steps: native results from more networks, team workspaces, a weekly plannin
 
 Each post runs through one pipeline (`services/ml/surge_ml/pipeline.py`): topics → embeddings and trend matching → flags → features → reach model → drivers → explanation. Only the reach model sets the numbers. Language models supply inputs and words, never the forecast figure itself, and if any LLM call fails the forecast still goes out using rule-based fallbacks.
 
-| Model                                         | Where it runs                     | What it contributes to the forecast                                                                                                                                                                                                                                                                                              |
-| --------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **LightGBM quantile regression** (24 models)  | ml service on Railway, CPU        | **The forecast itself.** One model per day (0–7) per quantile (P10, P50, P90) predicts cumulative reach, learned as the lift or drop from the channel's usual curve. Features: caption shape, media, local hour and weekday, channel history, trend relevance and the sensitive flag. Sorted so the band never crosses or falls. |
-| **Split-conformal calibration**               | at training                       | Widens the P10–P90 band per day on held-out recent posts so it covers about 80% of real outcomes.                                                                                                                                                                                                                                |
-| **Baselines and priors** (statistical)        | ml service                        | Cold start. With fewer than 5 complete posts, the channel's own recent P10/P50/P90 (from 3 posts) or network-wide priors stand in, adjusted for the post's content, media, timing, trend fit and sensitivity, capped at about ±35%. They are also the naive bar LightGBM must beat.                                              |
-| **SHAP** (TreeExplainer)                      | ml service                        | The **drivers**: how much each factor (time, media, hashtags, trend fit, history…) moved the day-7 median, shown as a multiplier.                                                                                                                                                                                                |
-| **BGE-M3** embeddings (sentence-transformers) | ml service, self-hosted           | **Trend fit.** Embeds the post, its topics and every live trend, then uses cosine similarity to find the closest trend per country. This drives the country map, "matched trend" and the trend-fit score.                                                                                                                        |
-| **Jev** (`typesafe/jev-1.13`, OpenRouter)     | Decisions API: typed questions in | **Two forecast inputs.** _Trend relevance_ (0–4 scale) is a model feature and adds up to about +13% in the baselines. _Sensitive moment_ (yes/no plus kind: tragedy, disaster, conflict, loss) cuts the forecast by about 14% and raises the warning flag.                                                                       |
-| **Claude Haiku 5.5** (`claude-haiku-5-5`)     | Anthropic API                     | **Language around the numbers.** Extracts the post's topics (fed to the embeddings), writes the short plain-English explanation of each forecast, drafts caption rewrites (each rewrite then gets its own LightGBM/baseline forecast), and writes the per-country "how it could land" note.                                      |
+| Model                                         | Where it runs                     | What it contributes to the forecast                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **LightGBM quantile regression** (24 models)  | ml service on Railway, CPU        | **The forecast itself.** One model per day (0–7) per quantile (P10, P50, P90) predicts cumulative reach, learned as the lift or drop from the channel's usual curve. Features: caption shape, media, local hour and weekday, channel history, trend relevance and the sensitive flag. Sorted so the band never crosses or falls.                                          |
+| **Split-conformal calibration**               | at training                       | Widens the P10–P90 band per day on held-out recent posts so it covers about 80% of real outcomes.                                                                                                                                                                                                                                                                         |
+| **Baselines and priors** (statistical)        | ml service                        | Cold start. Until a LightGBM model passes the release gate (training needs 60 posts with results across all accounts), the channel's own recent P10/P50/P90 (from 3 posts with results) or network-wide priors stand in, adjusted for the post's content, media, timing, trend fit and sensitivity, capped at about ±35%. They are also the naive bar LightGBM must beat. |
+| **SHAP** (TreeExplainer)                      | ml service                        | The **drivers**: how much each factor (time, media, hashtags, trend fit, history…) moved the day-7 median, shown as a multiplier.                                                                                                                                                                                                                                         |
+| **BGE-M3** embeddings (sentence-transformers) | ml service, self-hosted           | **Trend fit.** Embeds the post, its topics and every live trend, then uses cosine similarity to find the closest trend per country. This drives the country map, "matched trend" and the trend-fit score.                                                                                                                                                                 |
+| **Jev** (`typesafe/jev-1.13`, OpenRouter)     | Decisions API: typed questions in | **Two forecast inputs.** _Trend relevance_ (0–4 scale) is a model feature and adds up to about +13% in the baselines. _Sensitive moment_ (yes/no plus kind: tragedy, disaster, conflict, loss) cuts the forecast by about 14% and raises the warning flag.                                                                                                                |
+| **Claude Haiku 5.5** (`claude-haiku-5-5`)     | Anthropic API                     | **Language around the numbers.** Extracts the post's topics (fed to the embeddings), writes the short plain-English explanation of each forecast, drafts caption rewrites (each rewrite then gets its own LightGBM/baseline forecast), and writes the per-country "how it could land" note.                                                                               |
 
 **Release gate.** Every Sunday a new LightGBM model is backtested on a time split. It's promoted only if it beats the naive channel baseline on pinball loss with P10–P90 coverage near 80%; otherwise the previous model or the baselines keep serving. Every forecast records the method and model version that produced it.
 
@@ -77,3 +77,51 @@ Record against the live app with your own Buffer account. Before recording, have
 - [ ] Optional: verify `postforecast.xyz` in Resend so alert emails send (in-app alerts work regardless).
 - [ ] Recorded the video (≤ 2:00), uploaded it unlisted, and pasted the link.
 - [ ] Keep Railway and Cloudflare running until 20 November. Paid news APIs (NewsData.io, GNews, Event Registry) bill beyond their free tiers during judging; remove their keys from the worker if that's a concern.
+
+## Features
+
+Every feature is read-only towards Buffer: Forecast suggests, and the user makes any change in Buffer.
+
+**Forecasts**
+
+- **7-day reach forecast** for every draft, scheduled and sent post: cumulative most-likely figure (P50) and a P10–P90 range per day, as a chart and a table.
+- **Drivers:** what lifts or holds back each forecast (timing, media, hashtags, links, caption length, trend fit, channel history, sensitivity), each as a multiplier.
+- **Plain-English explanation** of each forecast, and a label saying what it rests on: typical posts, this channel's results, or the forecasting model.
+- **Works from day one:** network-wide priors for new channels, moving to the channel's own baseline and then the trained model as results arrive.
+- **Pre-publish re-check:** every scheduled post is forecast again 30 minutes before it goes out, against live trends, showing whether the forecast moved, new trend matches and any new sensitive flag.
+- **Forecast vs actual:** once a post is out, its results drawn over the forecast band, with the error against the median and how many days landed in range.
+- **Accuracy page** (`/accuracy`): typical error, share of results inside the range (aim about 80%) and bias across the last 180 days, by forecast basis.
+
+**Recommendations**
+
+- **Best times to post:** the top 3 slots over the next 7 days in the channel's local time, each with its expected change against the current time.
+- **Caption ideas:** up to three rewrites, each forecast against the original. Rewrites forecast to do worse are dropped unless they avoid a sensitive moment. **Copy caption** to paste into Buffer.
+- **Sensitive-moment warning:** flags posts that could read as tone-deaf next to a tragedy, disaster, conflict or loss in the news, with the reason.
+
+**Trends and countries**
+
+- **Trends page:** live trends for up to 10 countries from Google Trends, X, YouTube, Wikipedia and Mastodon, each with an expiry clock, refreshed hourly or on its source's schedule.
+- **Target countries:** pick up to five at sign-up. Every forecast is matched against what's trending in each.
+- **Trend-fit map:** a world map and list shading each country by how closely the post matches what's trending there.
+- **Country analysis:** per country, the post's local publish time (and whether it's night anywhere), public holidays near the post's date, the last 48 hours of political and crisis headlines (GDELT, Google News and others), Google search interest in the post's topic, World Bank country facts, languages spoken, and a "how it could land" note with each factor marked helps, hurts or watch.
+- **Compare:** score one post against up to five chosen trends from any country or source.
+
+**Channels and audience**
+
+- **Channels tab:** for a post sent to several channels, each channel's share of expected reach and a strong, typical or weak rating against that channel's usual result, with X's own trend lift taken out so X isn't favoured.
+- **Audience insights** (optional): connect an Instagram business account or YouTube channel to see where your own followers are, and lead each country note with them.
+- **Benchmarks** (opt-in): how similar posts usually do across Forecast users (platform, content type, time of day), shown only for groups of 20 or more accounts.
+
+**Alerts**
+
+- **Trend alerts on scheduled posts:** pick up to 9 keywords, countries, sources and up to 3 triggers. Forecast scores the trend around the post every 15 minutes to 4 hours and acts when it rises or falls: an in-app notification, an email (with quiet hours), a suggested posting time, or trend-tied caption ideas.
+- **Alerts views:** a score chart with fire markers on the post page, `/alerts`, a notification bell, and alert precision on `/accuracy`.
+
+**Account, data and app**
+
+- **Sign in with Buffer** (OAuth with PKCE, read-only scopes). There's no password and no other sign-in method.
+- **Automatic sync** of drafts, scheduled and sent posts every 15 minutes, with **Sync now** and a reconnect banner if access is revoked.
+- **Post results** via the user's personal Buffer API key (stored encrypted), backfilled 180 days so channels get their own baseline straight away.
+- **Exports:** forecasts, results and best slots as CSV or PDF for any date range, channel or status.
+- **Guided tour** on first visit, light, dark and pitch-black themes, and a phone layout with a bottom tab bar.
+- **Public site** with landing page, data sources, terms and privacy policy at postforecast.xyz.

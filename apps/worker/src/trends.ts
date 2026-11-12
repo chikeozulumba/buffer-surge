@@ -124,20 +124,63 @@ export type CachedKeywordInterest = Omit<KeywordInterest, "points" | "fetchedAt"
   points: { ts: string; value: number }[];
 };
 
+/** Redis counter of paid vendor reads on one UTC day. */
+const vendorCallsKey = (now: Date) =>
+  `surge:trends-keyword:calls:${now.toISOString().slice(0, 10)}`;
+
+/** Seconds until the next UTC midnight (at least a minute). */
+const untilMidnightS = (now: Date) => {
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
+  return Math.max(60, Math.ceil((next.getTime() - now.getTime()) / 1000));
+};
+
 /**
- * Keyword interest for one term in one country: served from Redis for an
- * hour, otherwise read from the trend vendor, stored in trend_series and
- * cached.
+ * Claims one of the day's paid vendor reads: false once `limit` reads have
+ * been made today (UTC), so the paid API is never called past the cap.
+ */
+export async function claimVendorCall(redis: Redis, limit: number, now = new Date()) {
+  const key = vendorCallsKey(now);
+  const n = await redis.incr(key);
+  if (n === 1) await redis.expire(key, 2 * 24 * 3600);
+  return n <= limit;
+}
+
+/**
+ * Keyword interest for one term in one country: served from Redis for a
+ * day, otherwise read from the trend vendor, stored in trend_series and
+ * cached. With a `dailyLimit` (paid vendors), reads past the day's cap are
+ * not made: an empty result is cached until midnight UTC instead, so the
+ * page says the figures aren't available rather than waiting.
  */
 export async function keywordInterestJob(
-  { db, redis, vendor }: { db: Db; redis: Redis; vendor: TrendVendor },
+  {
+    db,
+    redis,
+    vendor,
+    dailyLimit,
+    now = () => new Date(),
+  }: { db: Db; redis: Redis; vendor: TrendVendor; dailyLimit?: number; now?: () => Date },
   term: string,
   country: string,
-): Promise<{ cached: boolean; data: CachedKeywordInterest }> {
+): Promise<{ cached: boolean; limited?: boolean; data: CachedKeywordInterest }> {
   const normalized = normalizeTerm(term);
   const key = keywordCacheKey(country, normalized);
   const hit = await redis.get(key);
   if (hit) return { cached: true, data: JSON.parse(hit) as CachedKeywordInterest };
+
+  if (dailyLimit !== undefined && !(await claimVendorCall(redis, dailyLimit, now()))) {
+    const data: CachedKeywordInterest = {
+      term,
+      country: country.toUpperCase(),
+      vendor: vendor.name,
+      sample: false,
+      fetchedAt: now().toISOString(),
+      points: [],
+    };
+    await redis.set(key, JSON.stringify(data), "EX", untilMidnightS(now()));
+    return { cached: false, limited: true, data };
+  }
 
   const interest = await vendor.keywordInterest(term, country, {
     signal: AbortSignal.timeout(20_000),

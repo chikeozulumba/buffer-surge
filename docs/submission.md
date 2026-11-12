@@ -4,17 +4,17 @@ Deadline: **13 November 2026, 11:59 pm PT**. Judging runs 16–20 November; the 
 
 ## Form fields
 
-| Field | Value |
-|---|---|
-| Project name | Forecast |
-| Public link | https://postforecast.xyz (app: https://app.postforecast.xyz) |
-| Buffer API app client ID | `E0MZEJjcJ_XhC3G_0xqdOjdau1OBVUQyTLArGj6A00A` |
-| Demo video (≤ 2 min) | _link once recorded (YouTube unlisted or Loom)_ |
-| Entrant legal name | _your full legal name_ |
-| Email | _the email on the Buffer account you registered with_ |
-| Social handles | _for credit_ |
-| Build-in-public links (optional, up to 5) | _any posts you shared while building_ |
-| New work | All of it: the project started on 3 November 2026, inside the build window. |
+| Field                                     | Value                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| Project name                              | Forecast                                                                    |
+| Public link                               | https://postforecast.xyz (app: https://app.postforecast.xyz)                |
+| Buffer API app client ID                  | `E0MZEJjcJ_XhC3G_0xqdOjdau1OBVUQyTLArGj6A00A`                               |
+| Demo video (≤ 2 min)                      | _link once recorded (YouTube unlisted or Loom)_                             |
+| Entrant legal name                        | _your full legal name_                                                      |
+| Email                                     | _the email on the Buffer account you registered with_                       |
+| Social handles                            | _for credit_                                                                |
+| Build-in-public links (optional, up to 5) | _any posts you shared while building_                                       |
+| New work                                  | All of it: the project started on 3 November 2026, inside the build window. |
 
 ## Written summary (about 300 words)
 
@@ -34,16 +34,16 @@ Next steps: native results from more networks, team workspaces, a weekly plannin
 
 Record against the live app with your own Buffer account. Before recording, have 3–4 drafts or scheduled posts in Buffer, at least one sent to two or more channels, and your personal API key added in Settings → Integrations.
 
-| Time | Screen | Voiceover |
-|---|---|---|
-| 0:00–0:08 | postforecast.xyz, the hero types its captions | "You find out how a post did a week after it went out. Forecast tells you before." |
-| 0:08–0:22 | Click **Sign in with Buffer**, Buffer's consent screen, back on Welcome, pick countries | "Sign in with Buffer, read-only. Pick the countries your audience is in." |
-| 0:22–0:40 | In Buffer, schedule a new post. In Forecast, click **Sync now**; the post appears with its forecast | "That's a post I just scheduled in Buffer, read live through the API, and already forecast." |
-| 0:40–1:00 | Post page: 7-day forecast and range, drivers, trend fit by country, the map | "Seven days of reach with a range, what's driving it, and how it fits what's trending in each country." |
-| 1:00–1:15 | Recommendations: better time, caption ideas with their forecasts | "A better slot in local time, and caption rewrites, each forecast against mine." |
-| 1:15–1:30 | Channels tab: the doughnut, then untick **Leave out the lift from X trends** | "The same post across my channels. X trends would favour X, so Forecast takes that out to compare fairly." |
-| 1:30–1:45 | A sent post: forecast against actual; the pre-publish check strip | "With my Buffer API key, results come in: here's the forecast against what happened. And before a scheduled post goes out, it's checked again." |
-| 1:45–1:55 | Back to the landing page | "Forecast: plan with the numbers before you publish. postforecast.xyz." |
+| Time      | Screen                                                                                              | Voiceover                                                                                                                                       |
+| --------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00–0:08 | postforecast.xyz, the hero types its captions                                                       | "You find out how a post did a week after it went out. Forecast tells you before."                                                              |
+| 0:08–0:22 | Click **Sign in with Buffer**, Buffer's consent screen, back on Welcome, pick countries             | "Sign in with Buffer, read-only. Pick the countries your audience is in."                                                                       |
+| 0:22–0:40 | In Buffer, schedule a new post. In Forecast, click **Sync now**; the post appears with its forecast | "That's a post I just scheduled in Buffer, read live through the API, and already forecast."                                                    |
+| 0:40–1:00 | Post page: 7-day forecast and range, drivers, trend fit by country, the map                         | "Seven days of reach with a range, what's driving it, and how it fits what's trending in each country."                                         |
+| 1:00–1:15 | Recommendations: better time, caption ideas with their forecasts                                    | "A better slot in local time, and caption rewrites, each forecast against mine."                                                                |
+| 1:15–1:30 | Channels tab: the doughnut, then untick **Leave out the lift from X trends**                        | "The same post across my channels. X trends would favour X, so Forecast takes that out to compare fairly."                                      |
+| 1:30–1:45 | A sent post: forecast against actual; the pre-publish check strip                                   | "With my Buffer API key, results come in: here's the forecast against what happened. And before a scheduled post goes out, it's checked again." |
+| 1:45–1:55 | Back to the landing page                                                                            | "Forecast: plan with the numbers before you publish. postforecast.xyz."                                                                         |
 
 ## Notes for the judges (if the form has room)
 

@@ -127,7 +127,8 @@ export function createTrendsDeps(redisUrl: string, opts: { prefix?: string } = {
     async enqueueKeyword(payload, jobId) {
       await queue.add("fetch", payload, {
         jobId,
-        attempts: 2,
+        // No retry: each attempt is a paid vendor request.
+        attempts: 1,
         removeOnComplete: { age: 3600 },
         removeOnFail: { age: 3600 },
       });

@@ -471,6 +471,17 @@ function SearchInterest({
     );
   }
   const { points, change, term, sample } = interest;
+  if (!points.length) {
+    return (
+      <section aria-label="Google searches">
+        <h4 className="font-bold font-display text-base text-pitch">Google searches</h4>
+        <p className="text-ink-3 text-sm">
+          Search figures for “{term}” in {name} aren't available right now. They're checked again
+          tomorrow.
+        </p>
+      </section>
+    );
+  }
   const w = 240;
   const h = 48;
   const max = Math.max(1, ...points.map((p) => p.value));

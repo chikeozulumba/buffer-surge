@@ -13,6 +13,9 @@ export const envSchema = z.object({
   // Unset: the fake vendor's sample data.
   DATAFORSEO_LOGIN: z.string().min(1).optional(),
   DATAFORSEO_PASSWORD: z.string().min(1).optional(),
+  // Most DataForSEO reads a day (UTC), across all users. Past it, keyword
+  // interest shows as unavailable until midnight UTC.
+  DATAFORSEO_DAILY_LIMIT: z.coerce.number().int().min(0).default(50),
   // X API app Bearer token (paid, billed per read). Unset: no X trends.
   X_BEARER_TOKEN: z.string().min(1).optional(),
   // YouTube Data API v3 key (free quota) for trending videos per country. Unset: no YouTube trends.

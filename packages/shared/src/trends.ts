@@ -34,8 +34,11 @@ export const TRENDS_POLL_EVERY_MS = 60 * 60 * 1000;
  */
 export const TREND_TTL_MS = 2 * 60 * 60 * 1000;
 
-/** Keyword interest is cached this long per term and country. */
-export const KEYWORD_CACHE_TTL_S = 60 * 60;
+/**
+ * Keyword interest is cached this long per term and country. A day: the
+ * vendor is paid per request, and a 7-day curve barely moves in a day.
+ */
+export const KEYWORD_CACHE_TTL_S = 24 * 60 * 60;
 
 /** Redis key for cached keyword interest; written by the worker, read by the api. */
 export const keywordCacheKey = (country: string, normalizedTerm: string) =>

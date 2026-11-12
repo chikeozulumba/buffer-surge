@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { schema } from "@surge/db";
 import { keywordCacheKey, QUEUES, TREND_TTL_MS } from "@surge/shared";
-import { createFakeTrendVendor, TRENDING_NOW_RSS_URL, type TrendVendor } from "@surge/sources";
+import {
+  createFakeTrendVendor,
+  normalizeTerm,
+  TRENDING_NOW_RSS_URL,
+  type TrendVendor,
+} from "@surge/sources";
 import { Queue } from "bullmq";
 import { and, eq, inArray } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
@@ -143,7 +148,7 @@ describe("pollTrendingNow", () => {
 });
 
 describe("keywordInterestJob", () => {
-  it("reads the vendor once, then serves the cache for an hour", async () => {
+  it("reads the vendor once, then serves the cache for a day", async () => {
     const fake = createFakeTrendVendor({ now: () => new Date("2026-11-03T12:00:00Z") });
     const vendor: TrendVendor = { name: fake.name, keywordInterest: vi.fn(fake.keywordInterest) };
     const term = `Surge Test ${randomUUID().slice(0, 8)}`;
@@ -157,8 +162,8 @@ describe("keywordInterestJob", () => {
 
     const key = keywordCacheKey(C1, term.toLowerCase());
     const ttl = await redis.ttl(key);
-    expect(ttl).toBeGreaterThan(3500);
-    expect(ttl).toBeLessThanOrEqual(3600);
+    expect(ttl).toBeGreaterThan(24 * 3600 - 100);
+    expect(ttl).toBeLessThanOrEqual(24 * 3600);
 
     const series = await db
       .select()
@@ -166,6 +171,36 @@ describe("keywordInterestJob", () => {
       .where(and(eq(schema.trendSeries.country, C1), eq(schema.trendSeries.source, "vendor:fake")));
     expect(series).toHaveLength(7 * 24);
     await redis.del(key);
+  });
+
+  it("stops calling a paid vendor once the day's limit is spent", async () => {
+    // A day no real run uses; its counter is cleared first.
+    const day = new Date("2031-05-14T22:00:00Z");
+    const callsKey = `surge:trends-keyword:calls:${day.toISOString().slice(0, 10)}`;
+    await redis.del(callsKey);
+    const fake = createFakeTrendVendor({ now: () => day });
+    const vendor: TrendVendor = { name: "paid", keywordInterest: vi.fn(fake.keywordInterest) };
+    const deps = { db, redis, vendor, dailyLimit: 2, now: () => day };
+    const terms = [0, 1, 2].map((i) => `Surge Cap ${randomUUID().slice(0, 8)} ${i}`);
+
+    const results = [];
+    for (const term of terms) results.push(await keywordInterestJob(deps, term, C1));
+
+    expect(vendor.keywordInterest).toHaveBeenCalledTimes(2);
+    expect(results.map((r) => r.limited ?? false)).toEqual([false, false, true]);
+    const capped = results[2]?.data;
+    expect(capped?.points).toEqual([]);
+    expect(capped?.sample).toBe(false);
+    // Cached until midnight UTC (2 h away), so the page stops waiting.
+    const ttl = await redis.ttl(keywordCacheKey(C1, normalizeTerm(terms[2] ?? "")));
+    expect(ttl).toBeGreaterThan(7000);
+    expect(ttl).toBeLessThanOrEqual(7200);
+    // A cached term is still served past the cap.
+    const again = await keywordInterestJob(deps, terms[0] ?? "", C1);
+    expect(again.cached).toBe(true);
+    expect(vendor.keywordInterest).toHaveBeenCalledTimes(2);
+
+    await redis.del(callsKey, ...terms.map((t) => keywordCacheKey(C1, normalizeTerm(t))));
   });
 });
 

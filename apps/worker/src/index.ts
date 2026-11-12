@@ -196,10 +196,18 @@ const trendsKeyword = new Worker<TrendsKeywordPayload>(
   QUEUES.trendsKeyword,
   async (job) => {
     const { term, country } = trendsKeywordPayload.parse(job.data);
-    const { cached } = await keywordInterestJob({ db, redis: connection, vendor }, term, country);
-    return { cached };
+    // The fake vendor is free; a paid one is capped per day.
+    const dailyLimit = vendor.name === "fake" ? undefined : env.DATAFORSEO_DAILY_LIMIT;
+    const { cached, limited } = await keywordInterestJob(
+      { db, redis: connection, vendor, ...(dailyLimit === undefined ? {} : { dailyLimit }) },
+      term,
+      country,
+    );
+    if (limited) console.warn(`trends-keyword: daily limit of ${dailyLimit} reached`);
+    return { cached, limited: limited ?? false };
   },
-  { connection, concurrency: 4 },
+  // One paid read at a time.
+  { connection, concurrency: 1 },
 );
 trendsKeyword.on("failed", (job, err) => {
   console.error(`trends-keyword ${job?.data.term ?? "?"} failed: ${err.message}`);

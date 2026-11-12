@@ -133,7 +133,7 @@ export function trendsRoutes(db: Db, deps: TrendsDeps) {
     return c.json({ trends });
   });
 
-  // Keyword interest: from the 1-hour cache, else queue a fetch and ask the client to poll.
+  // Keyword interest: from the 1-day cache, else queue a fetch and ask the client to poll.
   app.get("/trends/keyword", async (c) => {
     const parsed = keywordQuery.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid query" }, 400);

@@ -233,7 +233,7 @@ importers:
 
   apps/site:
     devDependencies:
-      '@fontsource-variable/bricolage-grotesque':
+      '@fontsource-variable/fraunces':
         specifier: 5.3.0
         version: 5.3.0
       '@fontsource-variable/google-sans':
@@ -278,7 +278,7 @@ importers:
       '@dnd-kit/utilities':
         specifier: 3.2.2
         version: 3.2.2(react@19.3.1)
-      '@fontsource-variable/bricolage-grotesque':
+      '@fontsource-variable/fraunces':
         specifier: 5.3.0
         version: 5.3.0
       '@fontsource-variable/google-sans':
@@ -1235,8 +1235,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/bricolage-grotesque@5.3.0':
-    resolution: {integrity: sha512-TLi9Q4hJjS2UvoTMRSS2nHu6c4R56lAw60NR9QYtVRCHn0XtsFpiEhNffZ8Glsoxu6wEEwLKBP8lb94J52PNBA==}
+  '@fontsource-variable/fraunces@5.3.0':
+    resolution: {integrity: sha512-9BYGySn4AHEJdgp9Z28tQ3X+laJMEOITXkQarZXeloWQZDq5oOvXJ3kDA8c7MGIfpogIaZfjrQBqmda8POOCKA==}
 
   '@fontsource-variable/google-sans@5.3.2':
     resolution: {integrity: sha512-fN+fO2Ffm+n2G5K+UK4ynP5WrWT+M/dbBs9HZaYcgAT5evhefJJH2MlGj8yMz+8slQmhjWAqPJyJ1sELkUM4Uw==}
@@ -3765,7 +3765,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/bricolage-grotesque@5.3.0': {}
+  '@fontsource-variable/fraunces@5.3.0': {}
 
   '@fontsource-variable/google-sans@5.3.2': {}
 

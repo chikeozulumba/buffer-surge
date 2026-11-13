@@ -137,3 +137,31 @@ Every feature is read-only towards Buffer: Forecast suggests, and the user makes
 **The Buffer API.** Sign in with Buffer uses OAuth 2.0 authorization code with PKCE and `offline_access`. Refreshes are serialized per account because refresh tokens are single-use. Forecast reads the GraphQL `account`, `organizations`, `channels` and `posts` queries (drafts, scheduled and sent, paginated) every 15 minutes. Post results come from `SentPostMetrics`, read with the user's own personal API key, since Buffer serves metrics only to personal keys. It's read-only by construction: an allow-listed client throws on any mutation, and a test proves it. It also sends an identifying User-Agent and paces itself on Buffer's rate-limit headers with jittered `Retry-After` backoff.
 
 **What's next.** A weekly planning digest that ranks next week's queue by forecast. Per-network calibration as results accumulate. Team workspaces with shared alerts. Native results from more networks. And, if Buffer ever offers write access, one-click "apply this time" or "use this caption".
+
+## Recommended future features
+
+Ranked by value to users against effort. Each builds on data Forecast already collects, and all stay read-only towards Buffer unless Buffer offers write access.
+
+**Next (small, high value)**
+
+1. **Weekly planning digest.** A Monday email and in-app page that ranks next week's Buffer queue by forecast and flags the weakest posts, slot clashes and gaps on strong days. Uses existing forecasts, best slots and the alert email pipeline.
+2. **Queue view with forecasts.** A calendar of scheduled posts, each coloured by its forecast against the channel's usual result, so weak days stand out at a glance. It's a new view over existing data.
+3. **"Why it changed" history.** A timeline per post of each forecast revision and its cause (caption edit, reschedule, new trend, sensitive flag), built from `post_changes` and the re-check results already stored.
+4. **Per-network calibration report.** Coverage and bias per platform and channel on `/accuracy`, with forecasts automatically widened or shifted where a channel is consistently off. It improves trust as results accumulate.
+
+**Later (medium)**
+
+5. **Competitor and peer benchmark.** Track a few public accounts per niche and show how a post's forecast compares with what similar accounts get. It's already in the release 3 plan, and extends the opt-in benchmarks.
+6. **Media kit.** A shareable, read-only page per channel with typical reach, best times, audience countries and forecast accuracy, for creators pitching brands. Also in the release 3 plan.
+7. **Content mix insights.** Which topics, formats and caption styles have done best for this channel over 90 days, from post topics, embeddings and results. Answers "what should I post more of?"
+8. **Campaign forecasts.** Group posts into a campaign (by tag or date range) and forecast its combined 7-day reach with a range, against a goal the user sets.
+9. **Image and video signals.** Score the attached media (faces, text overlay, length, aspect ratio) as model features, since media is often the biggest driver after timing. Needs a vision model, so it's a paid call; ask before adding.
+10. **Team workspaces.** Shared views, roles and alert routing for agencies and teams that share Buffer organizations, with comments on a post's forecast.
+
+**Exploratory**
+
+11. **Boost suggestion.** For posts forecast to beat the channel's usual result, suggest boosting and estimate the paid lift. It's in the release 3 plan, and needs ad-platform data.
+12. **Forecast-aware caption assistant in the editor.** A browser extension that shows the forecast and caption ideas inside Buffer's composer as you type, so the check happens where the post is written.
+13. **Write actions, if Buffer allows them.** One-click "move to this time" or "use this caption" back into Buffer. Today Forecast is read-only by design, and the user makes changes in Buffer.
+14. **Slack and Teams alerts.** Send trend alerts and the weekly digest to a team channel as well as email.
+15. **Public API and webhooks.** Expose forecasts and alerts so teams can pull them into their own dashboards or reporting.

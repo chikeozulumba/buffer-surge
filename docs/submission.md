@@ -125,3 +125,15 @@ Every feature is read-only towards Buffer: Forecast suggests, and the user makes
 - **Exports:** forecasts, results and best slots as CSV or PDF for any date range, channel or status.
 - **Guided tour** on first visit, light, dark and pitch-black themes, and a phone layout with a bottom tab bar.
 - **Public site** with landing page, data sources, terms and privacy policy at postforecast.xyz.
+
+## Answer: problem, audience, Buffer API, next steps (about 300 words)
+
+> In about 300 words. What problem it solves, who it's for, which parts of the Buffer API it uses, and what you'd build next.
+
+**The problem.** Social teams plan and schedule in Buffer, but only find out whether a post worked a week after it went out, when the trend has moved on and the slot is gone. Analytics look backwards. Forecast answers the question before you publish: every draft, scheduled and sent post gets a 7-day reach forecast with a likely figure and a range, the drivers behind it, and how well it fits what people in your target countries are searching for and talking about right now. It suggests better local posting times and caption rewrites, each with its own forecast. It re-checks scheduled posts 30 minutes before they go out, flags sensitive moments, and once a post is out, shows the result against the forecast.
+
+**Who it's for.** Creators, small teams and social media managers who post to several networks and countries from Buffer and want to plan with numbers rather than guesses.
+
+**The Buffer API.** Sign in with Buffer uses OAuth 2.0 authorization code with PKCE and `offline_access`. Refreshes are serialized per account because refresh tokens are single-use. Forecast reads the GraphQL `account`, `organizations`, `channels` and `posts` queries (drafts, scheduled and sent, paginated) every 15 minutes. Post results come from `SentPostMetrics`, read with the user's own personal API key, since Buffer serves metrics only to personal keys. It's read-only by construction: an allow-listed client throws on any mutation, and a test proves it. It also sends an identifying User-Agent and paces itself on Buffer's rate-limit headers with jittered `Retry-After` backoff.
+
+**What's next.** A weekly planning digest that ranks next week's queue by forecast. Per-network calibration as results accumulate. Team workspaces with shared alerts. Native results from more networks. And, if Buffer ever offers write access, one-click "apply this time" or "use this caption".

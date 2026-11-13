@@ -53,19 +53,19 @@ In development the Vite dev server (with the Cloudflare plugin) runs the same Wo
 
 ### Environment variables
 
-| Variable | Used by | Notes |
-| --- | --- | --- |
-| `DATABASE_URL` | api, worker, ml | Postgres connection string |
-| `REDIS_URL` | api, worker, ml | BullMQ connection |
-| `BETTER_AUTH_SECRET` | api | 32+ random characters (`openssl rand -base64 32`) |
-| `BETTER_AUTH_URL` | api | Public web origin, e.g. `https://app.example.com`; `http://localhost:5173` in dev |
-| `ENCRYPTION_KEY` | api, worker | 32-byte key for AES-256-GCM encryption of Buffer keys |
-| `API_ORIGIN` | web Worker | Railway API URL the Worker forwards to |
-| `ANTHROPIC_API_KEY` | ml | Claude Haiku 5.5 (`claude-haiku-5-5`) |
-| `OPENROUTER_API_KEY` | ml | Jev (`typesafe/jev-1.13`) |
-| `TRENDS_VENDOR_API_KEY` | worker | Keyword interest by country |
-| `X_BEARER_TOKEN` | worker | Release 2 only |
-| `SENTRY_DSN` | all | Error tracking |
+| Variable                | Used by         | Notes                                                                             |
+| ----------------------- | --------------- | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`          | api, worker, ml | Postgres connection string                                                        |
+| `REDIS_URL`             | api, worker, ml | BullMQ connection                                                                 |
+| `BETTER_AUTH_SECRET`    | api             | 32+ random characters (`openssl rand -base64 32`)                                 |
+| `BETTER_AUTH_URL`       | api             | Public web origin, e.g. `https://app.example.com`; `http://localhost:5173` in dev |
+| `ENCRYPTION_KEY`        | api, worker     | 32-byte key for AES-256-GCM encryption of Buffer keys                             |
+| `API_ORIGIN`            | web Worker      | Railway API URL the Worker forwards to                                            |
+| `ANTHROPIC_API_KEY`     | ml              | Claude Haiku 5.5 (`claude-haiku-5-5`)                                             |
+| `OPENROUTER_API_KEY`    | ml              | Jev (`typesafe/jev-1.13`)                                                         |
+| `TRENDS_VENDOR_API_KEY` | worker          | Keyword interest by country                                                       |
+| `X_BEARER_TOKEN`        | worker          | Release 2 only                                                                    |
+| `SENTRY_DSN`            | all             | Error tracking                                                                    |
 
 ## Implementation notes
 
@@ -95,15 +95,15 @@ In development the Vite dev server (with the Cloudflare plugin) runs the same Wo
 
 ### Jobs (Redis + BullMQ)
 
-| Queue | Consumer | Trigger |
-| --- | --- | --- |
-| `buffer-sync` | worker (Node) | Every 15 min per connection: read posts, record `post_changes`, enqueue forecasts for new or changed posts |
-| `metric-snapshot` | worker | Daily per published post, days 0–7 |
-| `trends-rss` | worker | Hourly per country (10 countries) |
-| `trends-keyword` | worker | On demand; cached in Redis for 1 h per term and country |
-| `x-trends` | worker | Hourly per country (release 2) |
-| `forecast` | ml (Python) | New or changed post; delayed job 30 min before each due time |
-| `train` | ml | Weekly, Sunday 02:00 UTC |
+| Queue             | Consumer      | Trigger                                                                                                    |
+| ----------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
+| `buffer-sync`     | worker (Node) | Every 15 min per connection: read posts, record `post_changes`, enqueue forecasts for new or changed posts |
+| `metric-snapshot` | worker        | Daily per published post, days 0–7                                                                         |
+| `trends-rss`      | worker        | Hourly per country (10 countries)                                                                          |
+| `trends-keyword`  | worker        | On demand; cached in Redis for 1 h per term and country                                                    |
+| `x-trends`        | worker        | Hourly per country (release 2)                                                                             |
+| `forecast`        | ml (Python)   | New or changed post; delayed job 30 min before each due time                                               |
+| `train`           | ml            | Weekly, Sunday 02:00 UTC                                                                                   |
 
 Queue names and payload schemas live in `packages/shared` and are mirrored in Python as Pydantic models.
 
@@ -115,16 +115,16 @@ Queue names and payload schemas live in `packages/shared` and are mirrored in Py
 
 ## Milestones
 
-| # | Build | Done when |
-| --- | --- | --- |
-| M0 | Monorepo, Docker Compose, CI (lint, typecheck, test) | `pnpm dev` starts all apps; CI is green |
-| M1 | Drizzle migrations; Better Auth (full name, email, password); sign-in UI through the Worker | A user can sign up, sign in and out at localhost:5173; migrations apply to an empty database |
-| M2 | Buffer connection, encrypted keys, `buffer-sync`, posts list | Drafts, scheduled and sent posts appear; the allow-list test rejects any mutation |
-| M3 | RSS poller, vendor adapter (fake first), Trends page | Trends refresh hourly and show with an expiry clock |
-| M4 | `metric-snapshot` job | `post_metrics_daily` fills for days 0–7 (fixture-backed in tests) |
-| M5 | ML v1: extraction, Jev flags, embeddings, baseline + LightGBM, `forecast` job | Every post gets P10/P50/P90 and drivers; the backtest script prints error vs the naive baseline |
-| M6 | Post detail page, best slots, sensitive flag, forecast vs actual, pre-publish re-check | Release 1 acceptance criteria in the product spec pass |
-| M7 | CSV/PDF exports; deploy to Railway and Cloudflare | Production smoke test passes end to end |
+| #   | Build                                                                                       | Done when                                                                                       |
+| --- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| M0  | Monorepo, Docker Compose, CI (lint, typecheck, test)                                        | `pnpm dev` starts all apps; CI is green                                                         |
+| M1  | Drizzle migrations; Better Auth (full name, email, password); sign-in UI through the Worker | A user can sign up, sign in and out at localhost:5173; migrations apply to an empty database    |
+| M2  | Buffer connection, encrypted keys, `buffer-sync`, posts list                                | Drafts, scheduled and sent posts appear; the allow-list test rejects any mutation               |
+| M3  | RSS poller, vendor adapter (fake first), Trends page                                        | Trends refresh hourly and show with an expiry clock                                             |
+| M4  | `metric-snapshot` job                                                                       | `post_metrics_daily` fills for days 0–7 (fixture-backed in tests)                               |
+| M5  | ML v1: extraction, Jev flags, embeddings, baseline + LightGBM, `forecast` job               | Every post gets P10/P50/P90 and drivers; the backtest script prints error vs the naive baseline |
+| M6  | Post detail page, best slots, sensitive flag, forecast vs actual, pre-publish re-check      | Release 1 acceptance criteria in the product spec pass                                          |
+| M7  | CSV/PDF exports; deploy to Railway and Cloudflare                                           | Production smoke test passes end to end                                                         |
 
 Release 2 and 3 features (X data, caption variants, competitor benchmark, media kit, boost link) start only after you approve them.
 
@@ -139,13 +139,13 @@ Release 2 and 3 features (X data, caption variants, competitor benchmark, media 
 
 **Railway** (one project, private networking between services):
 
-| Service | Source | Notes |
-| --- | --- | --- |
-| `api` | `apps/api` Dockerfile | Only service with a public domain; pre-deploy command `pnpm db:migrate` |
-| `worker` | `apps/worker` Dockerfile | No public domain |
-| `ml` | `services/ml` Dockerfile | Volume at `/models`; no public domain |
-| `postgres` | TimescaleDB template (timescaledb-ha, PostgreSQL 18, includes pgvector) | Persistent volume |
-| `redis` | Railway Redis | Private network only |
+| Service    | Source                                                                  | Notes                                                                   |
+| ---------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `api`      | `apps/api` Dockerfile                                                   | Only service with a public domain; pre-deploy command `pnpm db:migrate` |
+| `worker`   | `apps/worker` Dockerfile                                                | No public domain                                                        |
+| `ml`       | `services/ml` Dockerfile                                                | Volume at `/models`; no public domain                                   |
+| `postgres` | TimescaleDB template (timescaledb-ha, PostgreSQL 18, includes pgvector) | Persistent volume                                                       |
+| `redis`    | Railway Redis                                                           | Private network only                                                    |
 
 Use `*.railway.internal` hostnames for Postgres and Redis, and keep each service's settings in a `railway.json` file.
 

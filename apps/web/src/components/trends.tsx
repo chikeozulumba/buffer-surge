@@ -1,5 +1,6 @@
 import { TREND_TTL_MS, type TrendSummary, trendSourceUnit } from "@surge/shared/trends";
 import { button } from "@surge/ui";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 const MIN = 60_000;
@@ -72,6 +73,52 @@ function trendingFor(startedAt: string, now: number) {
   return `trending for ${h} hour${h === 1 ? "" : "s"}`;
 }
 
+/** Theme-aware tints for picture placeholders (each pair keeps AA text contrast). */
+const PLACEHOLDER_TONES = [
+  "bg-highlight text-primary",
+  "bg-accent/15 text-success",
+  "bg-warn/10 text-warn",
+  "bg-fill text-neutral",
+] as const;
+
+/** A stable tone per term, so a trend keeps its colour across refreshes. */
+function placeholderTone(term: string) {
+  let h = 0;
+  for (const ch of term) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return PLACEHOLDER_TONES[h % PLACEHOLDER_TONES.length];
+}
+
+/** The trend's picture, or a tinted tile with its first letter when there's none (or it fails to load). */
+export function TrendPicture({ term, picture }: { term: string; picture: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (picture && !failed) {
+    return (
+      <img
+        alt=""
+        className="size-12 flex-none rounded-tile border border-line bg-canvas object-cover"
+        height={48}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        referrerPolicy="no-referrer"
+        src={picture}
+        width={48}
+      />
+    );
+  }
+  const letter = [...term.replace(/^[#@\s]+/, "")][0]?.toLocaleUpperCase() ?? "#";
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-12 flex-none select-none place-items-center rounded-tile font-display font-semibold text-xl leading-none",
+        placeholderTone(term),
+      )}
+    >
+      {letter}
+    </span>
+  );
+}
+
 export function TrendRow({
   trend,
   rank,
@@ -101,19 +148,7 @@ export function TrendRow({
       <span className="text-right font-semibold text-ink-3 text-sm tabular-nums max-[640px]:hidden">
         {rank}
       </span>
-      {trend.picture ? (
-        <img
-          alt=""
-          className="size-12 flex-none rounded-tile border border-line bg-canvas object-cover"
-          height={48}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          src={trend.picture}
-          width={48}
-        />
-      ) : (
-        <span aria-hidden className="size-12 rounded-tile bg-canvas" />
-      )}
+      <TrendPicture picture={trend.picture} term={trend.term} />
       <div className="min-w-0">
         <h3 className="truncate font-semibold text-base text-ink">{trend.term}</h3>
         <p className="truncate text-ink-3 text-sm">{meta}</p>

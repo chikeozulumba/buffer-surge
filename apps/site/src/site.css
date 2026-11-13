@@ -168,6 +168,37 @@
   font-weight: 500;
   color: var(--color-ink-3);
 }
+/* The Buffer card: the account Forecast is built on. Name only, no logo
+   (Buffer's API terms §11 need written approval to show its marks). */
+.src-primary {
+  border-color: var(--color-line-strong);
+}
+.src-bar {
+  width: 4px;
+  height: 20px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--color-pitch);
+}
+.src-link {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--color-ink-2);
+  text-decoration: none;
+}
+.src-link:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.src-note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+  font-size: 13px;
+  color: var(--color-ink-3);
+}
 .src-what {
   margin-top: 8px;
   color: var(--color-ink-2);
